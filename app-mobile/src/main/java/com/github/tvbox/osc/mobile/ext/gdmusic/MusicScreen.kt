@@ -94,8 +94,21 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     }
     var dark by remember { mutableStateOf(MusicStore.getBoolean("dark", false)) }
     var playerStyle by remember {
-        mutableStateOf(runCatching { PlayerStyle.valueOf(MusicStore.getString("playerStyle", "VINYL")) }
-            .getOrDefault(PlayerStyle.VINYL))
+        mutableStateOf(runCatching { PlayerStyle.valueOf(MusicStore.getString("playerStyle", "CLASSIC")) }
+            .getOrDefault(PlayerStyle.CLASSIC))
+    }
+    // 一次性迁移：更新后播放页样式直接变经典，只迁一次，之后尊重手动选择
+    LaunchedEffect(Unit) {
+        MusicStore.init(context)
+        if (!MusicStore.getBoolean("playerStyleClassicMigrated", false)) {
+            MusicStore.putString("playerStyle", PlayerStyle.CLASSIC.name)
+            MusicStore.putBoolean("playerStyleClassicMigrated", true)
+            playerStyle = PlayerStyle.CLASSIC
+        } else {
+            playerStyle = runCatching {
+                PlayerStyle.valueOf(MusicStore.getString("playerStyle", "CLASSIC"))
+            }.getOrDefault(PlayerStyle.CLASSIC)
+        }
     }
     var fullscreen by remember { mutableStateOf(MusicStore.getBoolean("fullscreen", true)) }
     var showPlayer by remember { mutableStateOf(false) }
