@@ -540,7 +540,6 @@ private fun CatManageSheet(onClose: () -> Unit) {
 }
 
 @Composable
-@Composable
 private fun DyRail(
     avatar: String,
     commentCount: Long,
