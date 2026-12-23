@@ -13,6 +13,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.UUID
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -58,6 +59,16 @@ class LocalConfigImporter(
         val name = displayName(uri)
         requireName(name)
         managedPackage(committed, uri, tree = false, entryName = name, mode = mode) { staging, destination ->
+            if (name.endsWith(".zip", ignoreCase = true)) {
+                // 猫源压缩包：整包解到导入目录，入口认 index.js.md5（或包内唯一配置）
+                val relative = extractZip(uri, staging, Budget())
+                validatePackageReferences(staging, File(staging, relative), relative)
+                return@managedPackage config(
+                    File(destination, relative), copied = true, root = destination,
+                    relative = relative, linked = false,
+                    displayName = name.dropLast(4).ifBlank { "猫源包" },
+                )
+            }
             val copied = File(staging, name)
             copyFile(uri, copied, Budget())
             val references = localReferences(copied)
@@ -207,6 +218,8 @@ class LocalConfigImporter(
             val document = DocumentsContract.buildDocumentUriUsingTree(source.uri, DocumentsContract.getTreeDocumentId(source.uri))
             if (!isDirectory(document)) throw IOException("原配置文件夹已不存在或无权读取，请重新授权")
             copyDirectory(document, destination, destination, "", 0, Budget(), mutableSetOf(), mutableListOf())
+        } else if (source.entryName.endsWith(".zip", ignoreCase = true)) {
+            extractZip(source.uri, destination, Budget())
         } else {
             requireName(source.entryName)
             copyFile(source.uri, File(destination, source.entryName), Budget())
@@ -217,6 +230,11 @@ class LocalConfigImporter(
     private fun validateSourceEntry(source: LocalConfigSources.Source, directory: File) {
         if (source.entryName.isBlank()) throw IOException("配置文件夹尚未选择入口，请先选择要使用的配置")
         val root = directory.canonicalFile
+        if (!source.tree && source.entryName.endsWith(".zip", ignoreCase = true)) {
+            val relative = findZipEntry(root)
+            validatePackageReferences(root, File(root, relative), relative)
+            return
+        }
         val entry = File(root, source.entryName).canonicalFile
         if (entry == root || !entry.toPath().startsWith(root.toPath()) || !entry.isFile) {
             throw IOException("原配置入口已不存在或路径无效：${source.entryName}，已保留现有副本")
@@ -229,6 +247,93 @@ class LocalConfigImporter(
                 throw NeedDirectoryException("原配置新增了本地配套文件引用（${references.first().take(120)}），请重新选择包含全部依赖的“配置文件夹”；已保留现有副本。")
             }
         }
+    }
+
+
+    /** 解压猫源/配置 zip 到 staging，返回入口相对路径。防越界、重复、超限。 */
+    private suspend fun extractZip(uri: Uri, staging: File, budget: Budget): String {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("文件提供方无法打开所选压缩包")
+        val seen = hashSetOf<String>()
+        val candidates = mutableListOf<String>()
+        var hasIndexJs = false
+        ZipInputStream(input.buffered()).use { zip ->
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val entry = zip.nextEntry ?: break
+                var name = entry.name.replace('\\', '/')
+                while (name.startsWith("./")) name = name.drop(2)
+                if (name.isBlank() || name.startsWith("__MACOSX/") || name.endsWith("/.DS_Store")) continue
+                if (++budget.entries > limits.maxEntries) throw IOException("压缩包文件和目录数量超过 ${limits.maxEntries} 项上限")
+                val segments = name.trimEnd('/').split('/')
+                if (segments.size > limits.maxDepth || segments.any { it.isBlank() || it == "." || it == ".." }) {
+                    throw IOException("压缩包包含越界或无效路径：${name.take(120)}")
+                }
+                segments.forEach(::requireName)
+                val relative = segments.joinToString("/")
+                if (!seen.add(relative.lowercase(java.util.Locale.ROOT))) {
+                    throw IOException("压缩包包含重复路径：$relative")
+                }
+                val target = File(staging, relative)
+                if (!target.canonicalFile.toPath().startsWith(staging.canonicalFile.toPath())) {
+                    throw IOException("压缩包包含越界路径：$relative")
+                }
+                if (entry.isDirectory || name.endsWith("/")) {
+                    makeDirectory(target)
+                } else {
+                    if (++budget.files > limits.maxFiles) throw IOException("压缩包文件数量超过 ${limits.maxFiles} 个上限")
+                    target.parentFile?.let(::makeDirectory)
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var bytes = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            bytes += count
+                            budget.bytes += count
+                            if (bytes > limits.maxFileBytes) throw IOException("压缩包中的文件超过 ${limits.maxFileBytes / (1024 * 1024)} MB 上限：${target.name}")
+                            if (budget.bytes > limits.maxTotalBytes) throw IOException("压缩包解压后超过 ${limits.maxTotalBytes / (1024 * 1024)} MB 上限")
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                    if (target.name.equals("index.js", ignoreCase = true)) hasIndexJs = true
+                    if (LocalConfig.isConfigEntry(target.name) && target.length() in 1..limits.maxConfigBytes) {
+                        candidates += relative
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        if (budget.files == 0) throw IOException("压缩包是空的，或不是有效的 zip 文件")
+        return selectZipEntry(candidates, hasIndexJs)
+    }
+
+    /** 刷新/备份时在已解压目录里重新定位入口。 */
+    private fun findZipEntry(root: File): String {
+        val candidates = mutableListOf<String>()
+        var hasIndexJs = false
+        root.walkTopDown().maxDepth(limits.maxDepth).forEach { file ->
+            if (file.isFile) {
+                if (file.name.equals("index.js", ignoreCase = true)) hasIndexJs = true
+                if (LocalConfig.isConfigEntry(file.name) && file.length() in 1..limits.maxConfigBytes) {
+                    candidates += root.toPath().relativize(file.toPath()).toString().replace(File.separatorChar, '/')
+                }
+            }
+        }
+        return selectZipEntry(candidates, hasIndexJs)
+    }
+
+    private fun selectZipEntry(candidates: List<String>, hasIndexJs: Boolean): String {
+        val nodeEntries = candidates.filter { LocalConfig.isNodeEntry(it.substringAfterLast('/')) }
+        if (nodeEntries.isNotEmpty()) {
+            return nodeEntries.sortedWith(compareBy({ it.count { c -> c == '/' } }, { it.length })).first()
+        }
+        if (hasIndexJs) throw IOException("压缩包里有 index.js 但缺少 index.js.md5，请选择完整的猫源压缩包")
+        if (candidates.size == 1) return candidates.single()
+        if (candidates.isEmpty()) throw IOException("压缩包内没有找到配置入口（猫源包需含 index.js.md5 和 index.js）")
+        throw IOException("压缩包内有多个配置文件（${candidates.take(5).joinToString("、")}），请解压后选择配置文件夹")
     }
 
     private fun requireOwnedPackage(root: File) {
@@ -303,12 +408,12 @@ class LocalConfigImporter(
         return File(external, "local_configs")
     }
 
-    private fun config(file: File, copied: Boolean, root: File?, relative: String, linked: Boolean = false): Config {
+    private fun config(file: File, copied: Boolean, root: File?, relative: String, linked: Boolean = false, displayName: String? = null): Config {
         val storage = Environment.getExternalStorageDirectory().canonicalFile
         val canonical = file.canonicalFile
         if (canonical == storage || !canonical.toPath().startsWith(storage.toPath())) throw IOException("本地配置路径不在主存储卷内")
         val path = storage.toPath().relativize(canonical.toPath()).toString().replace(File.separatorChar, '/')
-        return Config("clan://localhost/" + Uri.encode(path, "/"), file.nameWithoutExtension, copied, root, relative, linked)
+        return Config("clan://localhost/" + Uri.encode(path, "/"), displayName ?: file.nameWithoutExtension, copied, root, relative, linked)
     }
 
     private fun requireLocalUri(uri: Uri) {

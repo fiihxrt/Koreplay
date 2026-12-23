@@ -53,11 +53,13 @@ private data class LocalConfigLinkError(val target: LocalConfigTarget, val messa
 internal fun rememberLegacyLocalConfigPicker(
     onPicked: (api: String, name: String) -> Unit,
     onImportCopy: (LocalConfigTarget) -> Unit,
+    onImportCopyUri: (Uri) -> Unit = {},
 ): LegacyLocalConfigPicker {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picked by rememberUpdatedState(onPicked)
     val importCopy by rememberUpdatedState(onImportCopy)
+    val importCopyUri by rememberUpdatedState(onImportCopyUri)
     var busy by remember { mutableStateOf(false) }
     var candidates by remember { mutableStateOf<List<LinkedLocalConfig>?>(null) }
     var error by remember { mutableStateOf<LocalConfigLinkError?>(null) }
@@ -92,10 +94,16 @@ internal fun rememberLegacyLocalConfigPicker(
 
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) read(LocalConfigTarget.FILE) {
+            val path = withContext(Dispatchers.IO) { LocalConfig.fromContentUri(context, uri) }
+            if (path?.endsWith(".zip", ignoreCase = true) == true ||
+                uri.toString().endsWith(".zip", ignoreCase = true)
+            ) {
+                // 猫源 zip 包：转导入副本解包
+                withContext(Dispatchers.Main.immediate) { importCopyUri(uri) }
+                return@read
+            }
             val config = withContext(Dispatchers.IO) {
-                val path = LocalConfig.fromContentUri(context, uri)
-                    ?: throw IOException("读不到这个文件的真实路径，请从手机存储里选择原文件，或改用“导入副本”。")
-                linkedLocalConfig(File(path))
+                linkedLocalConfig(File(path ?: throw IOException("读不到这个文件的真实路径，请从手机存储里选择原文件，或改用“导入副本”。")))
             }
             accept(config)
         }

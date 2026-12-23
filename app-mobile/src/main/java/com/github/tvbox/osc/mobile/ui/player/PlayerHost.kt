@@ -742,7 +742,11 @@ private fun PosterLayer(poster: String, resolving: Boolean, canPlay: Boolean, on
             )
         }
         if (resolving) {
-            DiscLoading(modifier = Modifier.align(Alignment.Center), size = 72.dp)
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.2.dp,
+                modifier = Modifier.align(Alignment.Center).size(24.dp),
+            )
         } else {
             Box(
                 Modifier
@@ -1033,7 +1037,11 @@ private fun InlineTransport(
             contentAlignment = Alignment.Center,
         ) {
             if (isBuffering(session)) {
-                DiscLoading(size = 34.dp)
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.2.dp,
+                    modifier = Modifier.size(22.dp),
+                )
             } else {
                 Icon(
                     imageVector = if (session.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1369,7 +1377,11 @@ private fun FullscreenTransport(
             contentAlignment = Alignment.Center,
         ) {
             if (isBuffering(session)) {
-                DiscLoading(size = 34.dp)
+                CircularProgressIndicator(
+                    color = Color(0xF5FFFFFF),
+                    strokeWidth = 2.3.dp,
+                    modifier = Modifier.size(22.dp),
+                )
             } else {
                 Icon(
                     imageVector = if (session.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,

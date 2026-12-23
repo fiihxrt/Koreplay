@@ -141,6 +141,14 @@ fun rememberLocalConfigActions(title: String, onPicked: (api: String, name: Stri
             selectedMode = LocalConfigImporter.Mode.COPY
             launchPicker(target)
         },
+        // zip 无法原路径关联，选到后直接转导入副本解包，不用再选一次
+        onImportCopyUri = { uri ->
+            selectedMode = LocalConfigImporter.Mode.COPY
+            launchImport {
+                retainPermission(uri)
+                accept(importer.importFile(uri, LocalConfigImporter.Mode.COPY))
+            }
+        },
     )
     val reading = busy || linkedPicker.busy
 

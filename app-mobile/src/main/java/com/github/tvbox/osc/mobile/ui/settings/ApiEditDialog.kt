@@ -109,9 +109,9 @@ fun ApiEditDialog(
             )
         }
         SettingsFormHint(
-            "“本地配置”按上方方式读取所选文件。导入副本时如需 jar、py 等配套资源，会提示选择完整文件夹。" +
-                "两种读取方式都支持长按首页左上角强制刷新。",
-            tags = listOf("JSON", "Node.js", "clan://", "本地"),
+            "“本地配置”可直接选猫源 .zip 压缩包，自动解包并认 index.js.md5 入口；" +
+                "其它文件按上方方式读取。两种读取方式都支持长按首页左上角强制刷新。",
+            tags = listOf("ZIP 猫源包", "JSON", "Node.js", "clan://", "本地"),
         )
     }
 }
