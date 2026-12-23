@@ -177,6 +177,8 @@ fun NodeWebviewScreen(
     url: String,
     title: String?,
     onBack: () -> Unit,
+    // 网页站源（type=7）直接全屏进入；配置中心等入口带顶栏打开
+    startFullscreen: Boolean = false,
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -224,7 +226,7 @@ fun NodeWebviewScreen(
     var progress by remember { mutableIntStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
-    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    var fullscreen by rememberSaveable { mutableStateOf(startFullscreen) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var blankPage by remember { mutableStateOf(false) }
     var bodyMissing by remember { mutableStateOf(false) }
@@ -626,8 +628,9 @@ fun NodeWebviewScreen(
         val view = webView
         when {
             menuOpen -> menuOpen = false
-            fullscreen -> fullscreen = false
+            // 返回先退网页历史，退完再退全屏、最后关页（网页站源全屏进入时尤其如此）
             view != null && view.canGoBack() -> view.goBack()
+            fullscreen -> fullscreen = false
             else -> closeBrowser()
         }
     }
@@ -1029,8 +1032,8 @@ fun NodeWebviewScreen(
             Box(Modifier.fillMaxSize().background(scheme.background)) {
                 BackHandler {
                     when {
-                        fullscreen -> fullscreen = false
                         popup.canGoBack() -> popup.goBack()
+                        fullscreen -> fullscreen = false
                         else -> popupWebView = null
                     }
                 }
