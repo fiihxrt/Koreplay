@@ -5,6 +5,7 @@ import android.media.MediaPlayer
 import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,6 +115,21 @@ object HuijingStore {
         if (favorites.contains(title)) favorites.remove(title) else favorites.add(0, title)
         save("favorites", favorites)
     }
+    val defaultCats = listOf("推荐", "精选", "游戏", "影视", "美食", "音乐", "二次元", "知识", "小剧场")
+    val cats = mutableStateListOf<String>()
+    var dyCookie by mutableStateOf("")
+    fun loadCats() {
+        if (cats.isEmpty()) {
+            val saved = load("dyCats")
+            cats.addAll(saved.ifEmpty { defaultCats })
+        }
+        dyCookie = prefs?.getString("dyCookie", "") ?: ""
+    }
+    fun saveCats() = save("dyCats", cats)
+    fun setDyCookie(c: String) {
+        dyCookie = c
+        prefs?.edit()?.putString("dyCookie", c)?.apply()
+    }
 }
 
 private enum class HjTab(val label: String, val icon: ImageVector) {
@@ -210,23 +226,27 @@ private fun SearchBar(hint: String, onSearch: (String) -> Unit) {
 }
 
 // ---------------- 抖推：抖音竖屏流 / 聚推 ----------------
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DouyinPane() {
-    var mode by remember { mutableStateOf(0) } // 0抖音 1聚推
+    var mode by remember { mutableStateOf(0) }
     var videos by remember { mutableStateOf<List<HuijingApi.DyVideo>>(emptyList()) }
     var dramas by remember { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
-    LaunchedEffect(mode, reload) {
+    var cat by remember { mutableStateOf("推荐") }
+    var manage by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { HuijingStore.loadCats() }
+    LaunchedEffect(mode, reload, cat) {
         loading = true; error = null
         runCatching {
-            if (mode == 0) videos = HuijingApi.douyinFeed()
+            if (mode == 0) videos = HuijingApi.douyinFeed(cat)
             else dramas = HuijingApi.hongguoHome().second
-        }.onFailure { error = if (mode == 0) "抖音流加载失败：${it.message ?: ""}（游客接口可能被风控）"
+        }.onFailure { error = if (mode == 0) "抖音流加载失败：${it.message ?: ""}（游客接口可能被风控，可在我的里登录抖音）"
             else "聚推加载失败：${it.message ?: ""}（确认猫包已加载）" }
         if (mode == 0 && videos.isEmpty() && error == null)
-            error = "抖音游客流没拿到视频（接口需签名/被风控），先看聚推"
+            error = "抖音游客流没拿到视频（接口需签名/被风控），先看聚推或登录抖音"
         loading = false
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -235,23 +255,109 @@ private fun DouyinPane() {
             mode == 0 -> DyFeed(videos)
             else -> DramaFeed(dramas)
         }
-        Row(
-            Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(26.dp),
-        ) {
-            listOf("抖音", "聚推").forEachIndexed { i, name ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("‹", color = Color.White, fontSize = 26.sp)
+                Spacer(Modifier.width(8.dp))
+                Text("汇璟", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                listOf("抖音", "聚推").forEachIndexed { i, name ->
                     Text(
-                        name, fontSize = 17.sp,
+                        name, fontSize = 16.sp,
                         color = if (mode == i) Color.White else Color.White.copy(alpha = 0.55f),
                         fontWeight = if (mode == i) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.clickable { mode = i },
-                    )
-                    if (mode == i) Box(
-                        Modifier.padding(top = 4.dp).width(22.dp).height(3.dp)
-                            .clip(RoundedCornerShape(2.dp)).background(Accent),
+                        modifier = Modifier.clickable { mode = i }.padding(horizontal = 10.dp),
                     )
                 }
+            }
+            if (mode == 0) {
+                Spacer(Modifier.height(8.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    items(HuijingStore.cats) { name ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                name, fontSize = 15.sp,
+                                color = if (cat == name) Color.White else Color.White.copy(alpha = 0.6f),
+                                fontWeight = if (cat == name) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.combinedClickable(
+                                    onClick = { cat = name },
+                                    onLongClick = { manage = true },
+                                ),
+                            )
+                            if (cat == name) Box(
+                                Modifier.padding(top = 4.dp).width(20.dp).height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp)).background(Accent),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (manage) CatManageSheet { manage = false }
+    }
+}
+
+@Composable
+private fun CatManageSheet(onClose: () -> Unit) {
+    var newCat by remember { mutableStateOf("") }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { onClose() },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                .background(Card).clickable { }.padding(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("自定义类目", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("恢复默认", color = Dim, fontSize = 13.sp, modifier = Modifier.clickable {
+                    HuijingStore.cats.clear(); HuijingStore.cats.addAll(HuijingStore.defaultCats); HuijingStore.saveCats()
+                })
+                Spacer(Modifier.width(16.dp))
+                Text("完成", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onClose() })
+            }
+            Spacer(Modifier.height(12.dp))
+            HuijingStore.cats.forEachIndexed { i, name ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text("↑", color = Dim, fontSize = 16.sp, modifier = Modifier.clickable {
+                        if (i > 0) { HuijingStore.cats.removeAt(i); HuijingStore.cats.add(i - 1, name); HuijingStore.saveCats() }
+                    }.padding(horizontal = 10.dp))
+                    Text("↓", color = Dim, fontSize = 16.sp, modifier = Modifier.clickable {
+                        if (i < HuijingStore.cats.lastIndex) { HuijingStore.cats.removeAt(i); HuijingStore.cats.add(i + 1, name); HuijingStore.saveCats() }
+                    }.padding(horizontal = 10.dp))
+                    Text("删除", color = Accent, fontSize = 13.sp, modifier = Modifier.clickable {
+                        HuijingStore.cats.removeAt(i); HuijingStore.saveCats()
+                    }.padding(start = 8.dp))
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    newCat, { newCat = it }, placeholder = { Text("新增类目", color = Dim, fontSize = 14.sp) },
+                    singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(50),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedContainerColor = Bg, unfocusedContainerColor = Bg,
+                        focusedBorderColor = Accent, unfocusedBorderColor = Line,
+                    ),
+                )
+                Text(
+                    "添加", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent).clickable {
+                        val n = newCat.trim()
+                        if (n.isNotEmpty() && !HuijingStore.cats.contains(n)) {
+                            HuijingStore.cats.add(n); HuijingStore.saveCats(); newCat = ""
+                        }
+                    }.padding(horizontal = 18.dp, vertical = 10.dp),
+                )
             }
         }
     }
@@ -309,7 +415,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>) {
                     factory = { ctx ->
                         VideoView(ctx).apply {
                             setVideoPath(v.playUrl)
-                            setOnPreparedListener { it.isLooping = true; it.setPlaybackSpeed(speed); start() }
+                            setOnPreparedListener { it.isLooping = true; it.playbackParams = it.playbackParams.setSpeed(speed); start() }
                         }
                     },
                     update = { it.setVideoPath(v.playUrl) },
@@ -682,6 +788,7 @@ private fun MinePane() {
                 }
             }
         }
+        item { DyLoginSection() }
         item {
             Text(
                 "观看历史", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
@@ -718,6 +825,88 @@ private fun MinePane() {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             )
             Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        }
+    }
+}
+
+
+@Composable
+private fun DyLoginSection() {
+    var phone by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { HuijingStore.loadCats() }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp)).background(Card).padding(16.dp),
+    ) {
+        Text("抖音登录", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (HuijingStore.dyCookie.isNotEmpty()) "已登录，登录态只存本机" else "手机号 + 短信验证码，验证码只填在这里",
+            color = Dim, fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        if (HuijingStore.dyCookie.isNotEmpty()) {
+            Text(
+                "退出登录", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent)
+                    .clickable { HuijingStore.setDyCookie(""); msg = "已退出，登录态已清除" }
+                    .padding(horizontal = 22.dp, vertical = 9.dp),
+            )
+        } else {
+            OutlinedTextField(
+                phone, { phone = it.filter { c -> c.isDigit() }.take(11) },
+                placeholder = { Text("手机号", color = Dim, fontSize = 14.sp) },
+                singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(50),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedContainerColor = Bg, unfocusedContainerColor = Bg,
+                    focusedBorderColor = Accent, unfocusedBorderColor = Line,
+                ),
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    code, { code = it.filter { c -> c.isDigit() }.take(6) },
+                    placeholder = { Text("短信验证码", color = Dim, fontSize = 14.sp) },
+                    singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(50),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedContainerColor = Bg, unfocusedContainerColor = Bg,
+                        focusedBorderColor = Accent, unfocusedBorderColor = Line,
+                    ),
+                )
+                Text(
+                    "发送验证码", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent).clickable {
+                        scope.launch {
+                            msg = runCatching { HuijingApi.dySendCode(phone) }
+                                .getOrElse { "发码失败：${it.message ?: ""}" }
+                        }
+                    }.padding(horizontal = 16.dp, vertical = 11.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "登录", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Accent)
+                    .clickable {
+                        scope.launch {
+                            runCatching { HuijingApi.dyLogin(phone, code) }
+                                .onSuccess { HuijingStore.setDyCookie(it); msg = "登录成功" }
+                                .onFailure { msg = "登录失败：${it.message ?: ""}" }
+                        }
+                    }.padding(vertical = 12.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text("扫码登录：抖音 App 扫码入口待接口验证后开放", color = Dim, fontSize = 12.sp)
+        }
+        msg?.let {
+            Spacer(Modifier.height(10.dp))
+            Text(it, color = Dim, fontSize = 13.sp)
         }
     }
 }

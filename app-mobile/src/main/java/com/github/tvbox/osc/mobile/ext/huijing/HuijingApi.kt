@@ -128,10 +128,10 @@ object HuijingApi {
         val cover: String, val playUrl: String, val likeCount: Long, val commentCount: Long,
     )
 
-    suspend fun douyinFeed(): List<DyVideo> {
+    suspend fun douyinFeed(category: String = "推荐"): List<DyVideo> {
         val url = "https://www.douyin.com/aweme/v1/web/tab/feed/?device_platform=webapp&aid=6383" +
-            "&channel=channel_pc_web&count=10&pull_type=1&refresh_index=1"
-        val body = get(url, referer = "https://www.douyin.com/")
+            "&channel=channel_pc_web&count=10&pull_type=1&refresh_index=1&tag=${enc(category)}"
+        val body = get(url, referer = "https://www.douyin.com/", cookie = HuijingStore.dyCookie)
         val root = JSONObject(body)
         val arr = root.optJSONArray("aweme_list") ?: root.optJSONArray("data") ?: JSONArray()
         val out = mutableListOf<DyVideo>()
@@ -153,6 +153,31 @@ object HuijingApi {
             )
         }
         return out
+    }
+
+    // ---------- 抖音登录（手机号验证码 / 扫码，用户在插件内填） ----------
+    suspend fun dySendCode(phone: String): String {
+        val body = get(
+            "https://www.douyin.com/passport/web/send_code/?aid=6383&mobile=${enc(phone)}" +
+                "&type=3731&is6Digits=1",
+            referer = "https://www.douyin.com/",
+        )
+        val r = JSONObject(body)
+        val desc = r.optString("description").ifEmpty { r.optString("message") }
+        check(r.optInt("error_code", -1) == 0) { desc.ifEmpty { "发码失败（可能需图形验证码/签名）" } }
+        return "验证码已发送"
+    }
+
+    suspend fun dyLogin(phone: String, code: String): String {
+        val body = get(
+            "https://www.douyin.com/passport/web/login/?aid=6383&mobile=${enc(phone)}&code=${enc(code)}",
+            referer = "https://www.douyin.com/",
+        )
+        val r = JSONObject(body)
+        check(r.optInt("error_code", -1) == 0) {
+            r.optString("description").ifEmpty { "登录失败（验证码错误或需图形验证）" }
+        }
+        return body
     }
 
     // ---------- 听书：酷我听书公开接口 ----------
