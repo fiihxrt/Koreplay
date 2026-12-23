@@ -1088,7 +1088,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         }
     }
 
-    /** 字幕翻译（双语）开关，与设置 → 播放设置是同一个开关，播放中切换即时生效 */
+    /** 字幕翻译（双语）开关，与设置 → 字幕板块是同一个开关，播放中切换即时生效 */
     val subtitleTranslate: Boolean get() = PlaybackPrefs.subtitleTranslate
 
     fun setSubtitleTranslate(on: Boolean) {

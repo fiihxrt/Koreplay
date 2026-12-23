@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,15 +58,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.github.tvbox.osc.mobile.ui.player.PlaybackPrefs
 import com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay
 import com.github.tvbox.osc.mobile.ui.theme.ThemeState
+import com.orhanobut.hawk.Hawk
 import com.github.tvbox.osc.mobile.ui.wallpaper.hasValidWallpaper
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 设置页：大标题 + 分组列表（内容源 / 播放 / 个性化 / 服务与存储 / 其他） */
+/** 设置页：大标题 + 分组列表（内容源 / 播放 / 字幕 / 个性化 / 服务与存储 / 其他） */
 @Composable
 fun SettingsScreen(
     onEditApi: () -> Unit,
@@ -99,6 +102,14 @@ fun SettingsScreen(
     val themeConfig by ThemeState.config.collectAsStateWithLifecycle()
     // 从弹幕外观页返回时设置页重新组合，读一次当前快照版本刷新副标题
     val danmakuStyleVersion = com.github.tvbox.osc.player.danmu.DanmuStyle.current().version
+    // 字幕板块的字号 / 上移 / 颜色 / 描边与播放器字幕面板共用同一组 Hawk 键（见 PlayerSession）：
+    // 每次重组现读，在播放器里改过返回设置页也能看到新值；本页改完靠 tick 触发重组现读
+    var subtitleStyleTick by remember { mutableIntStateOf(0) }
+    val subtitleStyle = subtitleStyleTick.let { readSubtitleStylePrefs() }
+    fun updateSubtitleStyle(write: () -> Unit) {
+        write()
+        subtitleStyleTick++
+    }
     val wallpaperState by com.github.tvbox.osc.mobile.ui.wallpaper.WallpaperStore.state
         .collectAsStateWithLifecycle()
     var cacheSize by remember { mutableStateOf<String?>(null) }
@@ -119,7 +130,7 @@ fun SettingsScreen(
     // 扩展插件登记的设置项：order < 0 排在该组本体行前面，其余排在后面；
     // 不认识的分组标题各自成组，放在「其他」前面
     val extensionEntries = remember { com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.settingsEntries }
-    val knownGroups = setOf("内容源", "播放", "个性化", "服务与存储", "其他")
+    val knownGroups = setOf("内容源", "播放", "字幕", "个性化", "服务与存储", "其他")
     fun extensionRows(group: String, before: Boolean) = extensionEntries.filter { it.group == group && (it.order < 0) == before }
     /** 本体最后一行后面还有扩展行时，它要画分隔线 */
     fun hasTrailing(group: String) = extensionRows(group, before = false).isNotEmpty()
@@ -193,6 +204,60 @@ fun SettingsScreen(
             }
         }
         val otherGroups: @Composable () -> Unit = {
+            // 单列时排在「播放」之后、「个性化」之前；宽屏双栏时在右栏顶部，和左栏高度更接近
+            SettingsGroup(
+                "字幕",
+                footer = "字幕翻译在播放器字幕面板里也能一键开关，切换即时生效；字号、上移和样式下次起播生效。" +
+                    "译文联网获取，翻不了时只显示原文，不影响播放。",
+            ) {
+                ExtensionRows("字幕", before = true)
+                SettingsSwitchRow(
+                    title = "字幕翻译（双语）",
+                    icon = Icons.Rounded.Subtitles,
+                    iconColor = SettingsTint.Teal,
+                    subtitle = "外挂 / 内嵌外文字幕下方补一行中文译文；已是中文的字幕不重复翻译",
+                    checked = PlaybackPrefs.subtitleTranslate,
+                    onCheckedChange = { PlaybackPrefs.subtitleTranslate = it },
+                )
+                SettingsBlock {
+                    SettingsSlider(
+                        title = "字幕字号",
+                        valueLabel = "${subtitleStyle.size}",
+                        value = subtitleStyle.size.toFloat(),
+                        range = 12f..72f,
+                        steps = 59,
+                        onValueChange = { v ->
+                            updateSubtitleStyle { Hawk.put("mobile_sub_text_size", v.toInt().coerceIn(12, 72)) }
+                        },
+                    )
+                    SettingsSlider(
+                        title = "字幕上移",
+                        valueLabel = "${subtitleStyle.offsetPercent}%",
+                        value = subtitleStyle.offsetPercent.toFloat(),
+                        range = 0f..60f,
+                        steps = 59,
+                        onValueChange = { v ->
+                            updateSubtitleStyle { Hawk.put("mobile_sub_offset_percent", v.toInt().coerceIn(0, 60)) }
+                        },
+                    )
+                }
+                SettingsBlock(title = "字幕颜色") {
+                    SettingsChoices(
+                        listOf(0 to "白", 1 to "黄", 2 to "粉"),
+                        subtitleStyle.color,
+                        { style -> updateSubtitleStyle { Hawk.put("mobile_sub_color", style) } },
+                    )
+                }
+                SettingsSwitchRow(
+                    title = "字幕描边",
+                    subtitle = "给字幕加描边，亮背景下更清楚",
+                    checked = subtitleStyle.stroke,
+                    onCheckedChange = { on -> updateSubtitleStyle { Hawk.put("mobile_sub_stroke", on) } },
+                    divider = hasTrailing("字幕"),
+                )
+                ExtensionRows("字幕", before = false)
+            }
+
             SettingsGroup("个性化") {
                 ExtensionRows("个性化", before = true)
                 SettingsRow(icon = Icons.Rounded.Palette, iconColor = SettingsTint.Purple, title = "主题与外观", value = themeSubtitle(themeConfig), onClick = onThemeSetting)
@@ -285,6 +350,29 @@ fun SettingsScreen(
     if (showDisclaimer) {
         DisclaimerDialog(onDismiss = { showDisclaimer = false })
     }
+}
+
+/** 字幕样式快照：键名、默认值和范围与播放器字幕面板（PlayerSession）完全一致，两边改的是同一份 */
+private data class SubtitleStylePrefs(
+    val size: Int,
+    val offsetPercent: Int,
+    val color: Int,
+    val stroke: Boolean,
+)
+
+private fun readSubtitleStylePrefs(): SubtitleStylePrefs {
+    // 上移量没存过时沿用旧的位置档位（低 / 中 / 高 = 0% / 10% / 20%），和 PlayerSession 同一条规则
+    val legacyOffset = when (Hawk.get<Int>("mobile_sub_pos", 0)) {
+        1 -> 10
+        2 -> 20
+        else -> 0
+    }
+    return SubtitleStylePrefs(
+        size = Hawk.get<Int>("mobile_sub_text_size", 24).coerceIn(12, 72),
+        offsetPercent = Hawk.get<Int>("mobile_sub_offset_percent", legacyOffset).coerceIn(0, 60),
+        color = Hawk.get<Int>("mobile_sub_color", 0).coerceIn(0, 2),
+        stroke = Hawk.get<Boolean>("mobile_sub_stroke", false),
+    )
 }
 
 /** 壁纸入口副标题：已启用 · 类型 / 未启用 */
