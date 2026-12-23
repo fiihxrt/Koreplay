@@ -312,6 +312,8 @@ fun MobileRoot() {
     // NodeJS：配置页 + 内置 WebView（配置中心）
     var nodeWebviewUrl by remember { mutableStateOf<String?>(null) }
     var nodeWebviewTitle by remember { mutableStateOf<String?>(null) }
+    // 网页站源（type=7）直接全屏打开；配置中心等入口保持带顶栏
+    var nodeWebviewFullscreen by remember { mutableStateOf(false) }
     var detailItem by remember { mutableStateOf<VodItem?>(null) }
     // 详情页的来路：从搜索结果/收藏/历史点进去的，返回时回那一页
     var detailOrigin by remember { mutableStateOf(Page.Tabs) }
@@ -345,10 +347,11 @@ fun MobileRoot() {
         page = Page.Detail
     }
 
-    val enterWebview: (String, String?) -> Unit = { url, title ->
+    fun enterWebview(url: String, title: String?, fullscreen: Boolean = false) {
         if (page != Page.NodeWebview) webviewOrigin = page
         nodeWebviewUrl = url
         nodeWebviewTitle = title
+        nodeWebviewFullscreen = fullscreen
         navForward = true
         page = Page.NodeWebview
     }
@@ -1090,8 +1093,19 @@ fun MobileRoot() {
                                 onLoadMore = homeVm::loadMore,
                                 onRefresh = homeVm::refresh,
                                 onSwitchSite = { key ->
-                                    if (com.github.tvbox.osc.api.ApiConfig.get().getSource(key)?.isPush == true) showPush = true
-                                    else homeVm.switchSiteByKey(key)
+                                    val tapped = com.github.tvbox.osc.api.ApiConfig.get().getSource(key)
+                                    when {
+                                        tapped?.isPush == true -> showPush = true
+                                        // HTML 网页站源（type=7，如 Apple Music/听书/漫画）：不切首页源，
+                                        // 直接全屏 WebView 打开 homeUrl，返回仍回到原来的影视源首页
+                                        tapped?.isWebPage == true -> {
+                                            val base = if (nodeState.port > 0) "http://127.0.0.1:${nodeState.port}" else ""
+                                            val url = tapped.getWebPageUrl(base)
+                                            if (url.isNotEmpty()) enterWebview(url, tapped.name, fullscreen = true)
+                                            else Toast.makeText(context, "网页入口地址为空", Toast.LENGTH_SHORT).show()
+                                        }
+                                        else -> homeVm.switchSiteByKey(key)
+                                    }
                                 },
                                 onReorderSites = homeVm::reorderCustomSites,
                                 onPinSite = homeVm::pinCustomSite,
@@ -1803,11 +1817,16 @@ fun MobileRoot() {
     // WebView 独立覆盖在页面层，不参与转场
     if (page == Page.NodeWebview) {
         nodeWebviewUrl?.let { url ->
-            com.github.tvbox.osc.mobile.ui.node.NodeWebviewScreen(
-                url = url,
-                title = nodeWebviewTitle,
-                onBack = closeNodeWebview,
-            )
+            // 按进入方式分 key：全屏/带顶栏各自一份 rememberSaveable 状态，
+            // 上次退全屏关掉的网页源下次仍全屏进，配置中心也不会继承全屏
+            androidx.compose.runtime.key(nodeWebviewFullscreen) {
+                com.github.tvbox.osc.mobile.ui.node.NodeWebviewScreen(
+                    url = url,
+                    title = nodeWebviewTitle,
+                    startFullscreen = nodeWebviewFullscreen,
+                    onBack = closeNodeWebview,
+                )
+            }
         }
     }
 

@@ -306,10 +306,11 @@ class HomeViewModel : ViewModel() {
         viewModelScope.launch { loadList(refresh = true) }
     }
 
-    /** 按 key 换首页站源 */
+    /** 按 key 换首页站源。网页站源（type=7）由界面拦截开 WebView，不切成首页源。 */
     fun switchSiteByKey(key: String) {
         if (key == _state.value.sourceKey) return
         val bean = ApiConfig.get().getSource(key) ?: return
+        if (bean.isWebPage) return
         ApiConfig.get().setSourceBean(bean)
         startHomeLoad { loadHome() }
     }
@@ -543,7 +544,17 @@ class HomeViewModel : ViewModel() {
         val requestSource = SourceViewModel()
         source = requestSource
 
-        val bean = ApiConfig.get().homeSourceBean
+        var bean = ApiConfig.get().homeSourceBean
+        // 首页源落到网页站源（type=7）时换第一个影视源，免得首页对着没有 /home 的接口空转
+        if (bean.isWebPage) {
+            val fallback = ApiConfig.get().getSwitchSourceBeanList()
+                .firstOrNull { !it.isWebPage && it.hide != 1 }
+                ?: ApiConfig.get().getSwitchSourceBeanList().firstOrNull { !it.isWebPage }
+            if (fallback != null) {
+                ApiConfig.get().setSourceBean(fallback)
+                bean = fallback
+            }
+        }
         homeRequestSourceKey = bean.key
         val sites = sitesOf()
         val manageable = canManageCustomSites(requestApiUrl)

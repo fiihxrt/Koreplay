@@ -72,7 +72,7 @@ class PluginEntry : MobileExtension {
         )
         registry.settingsEntry(
             SettingsEntry("gdmedia.settings", "其他", "悦享（阅读·漫画·听书·音乐·红果）",
-                Icons.Rounded.AutoStories, Color(0xFF0FB5AC), 55,
+                Icons.Rounded.AutoStories, Color(0xFF2F45FF), 55,
                 value = { "gdmedia 1.0.0" }) { nav ->
                 nav.openPage("gdmedia.page")
             }
@@ -101,7 +101,7 @@ private fun GdMediaScreen(bottomPadding: Dp) {
     val port = remember { GdMediaServer.start(context) }
     var current by remember { mutableStateOf(sections[1]) }
     Column(
-        Modifier.fillMaxSize().background(Color.Black).statusBarsPadding()
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()
             .padding(bottom = bottomPadding)
     ) {
         Row(
@@ -112,15 +112,15 @@ private fun GdMediaScreen(bottomPadding: Dp) {
                 val on = s.id == current.id
                 Row(
                     Modifier.clip(RoundedCornerShape(999.dp))
-                        .background(if (on) Color(0xFF0FB5AC) else Color(0xFF1C1C1E))
+                        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
                         .clickable { current = s }
                         .padding(horizontal = 13.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(s.icon, contentDescription = s.label,
-                        tint = Color.White, modifier = Modifier.height(17.dp))
+                        tint = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.height(17.dp))
                     Spacer(Modifier.height(0.dp))
-                    Text(" " + s.label, color = Color.White, fontSize = 14.sp,
+                    Text(" " + s.label, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                 }
             }
@@ -147,18 +147,18 @@ private fun HongguoSection() {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
-        Text("红果短剧", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("红果短剧", color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text(
             "用我们自己的红果源（猫包 Da 红果 / hongguo_kore），不用别家的接口。\n\n" +
                 "先在接口配置里导入猫源 zip 并选中，短剧就会出现在宿主的短剧页；" +
                 "也可以直接搜索剧名，选红果线路播放，画质行和弹幕都是我们包里那套。",
-            color = Color(0xFFB8B8BC), fontSize = 15.sp, lineHeight = 23.sp
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, lineHeight = 23.sp
         )
         Spacer(Modifier.height(22.dp))
         Button(
             onClick = { nav.openSearch("") },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0FB5AC)),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
@@ -167,7 +167,7 @@ private fun HongguoSection() {
         Spacer(Modifier.height(12.dp))
         Text(
             "提示：底部导航的「短剧」页签就是红果短剧的刷剧入口（需猫源已导入）。",
-            color = Color(0xFF8E8E93), fontSize = 13.sp
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
         )
     }
 }

@@ -79,11 +79,12 @@ object NodeJsApiStore {
 
     /**
      * Keep the saved source if present, otherwise use list order. indexs=1 and baseset are valid home
-     * sources, not reasons to skip a source.
+     * sources, not reasons to skip a source. Webpage sources (type=7, e.g. Apple Music) have no
+     * video home and open in a WebView on tap, so they are never the home source.
      */
     fun preferredSource(): com.github.tvbox.osc.bean.SourceBean? {
         val nodes = com.github.tvbox.osc.api.ApiConfig.get().getSwitchSourceBeanList()
-            .filter { com.github.tvbox.osc.api.ApiConfig.isNodeJsSource(it) }
+            .filter { com.github.tvbox.osc.api.ApiConfig.isNodeJsSource(it) && !it.isWebPage }
         val saved = Hawk.get(HawkConfig.HOME_API, "").orEmpty().removePrefix("nodejs_")
         return nodes.firstOrNull { saved.isNotEmpty() && it.key.removePrefix("nodejs_") == saved }
             ?: nodes.firstOrNull { it.hide != 1 }

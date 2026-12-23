@@ -785,6 +785,8 @@ public class ApiConfig {
         logo = DefaultConfig.safeJsonString(infoJson, "logo", "");
         // 远端站点源
         SourceBean firstSite = null;
+        // 网页站源（type=7）没有影视首页，不能当首页源；另记第一个能当首页的源兜底
+        SourceBean firstHomeSite = null;
         for (JsonElement opt : infoJson.get("sites").getAsJsonArray()) {
             JsonObject obj = (JsonObject) opt;
             if (!obj.has("key") || !obj.has("type") || !obj.has("api")) {
@@ -797,8 +799,9 @@ public class ApiConfig {
             sb.setName(obj.has("name")?obj.get("name").getAsString().trim():siteKey);
             sb.setType(obj.get("type").getAsInt());
             sb.setApi(obj.get("api").getAsString().trim());
-            sb.setSearchable(DefaultConfig.safeJsonInt(obj, "searchable", 1));
-            sb.setQuickSearch(DefaultConfig.safeJsonInt(obj, "quickSearch", 1));
+            // 网页站源未声明时默认不参与搜索（猫包 type=7 不给 searchable，默认 1 会让搜索白跑一趟空结果）
+            sb.setSearchable(DefaultConfig.safeJsonInt(obj, "searchable", sb.isWebPage() ? 0 : 1));
+            sb.setQuickSearch(DefaultConfig.safeJsonInt(obj, "quickSearch", sb.isWebPage() ? 0 : 1));
             sb.setPush(DefaultConfig.safeJsonInt(obj, "push", 0));
             sb.setIndexs(DefaultConfig.safeJsonInt(obj, "indexs", 0));
             sb.setChangeable(DefaultConfig.safeJsonInt(obj, "changeable", 1));
@@ -819,15 +822,19 @@ public class ApiConfig {
             sb.setGenre(DefaultConfig.safeJsonString(obj, "genre", ""));
             sb.setHide(DefaultConfig.safeJsonInt(obj, "hide", 0));
             sb.setHeader(DefaultConfig.safeJsonString(obj, "header", ""));
+            sb.setHomeUrl(DefaultConfig.safeJsonString(obj, "homeUrl", ""));
             if (firstSite == null || (firstSite.getHide() == 1 && sb.getHide() != 1)) firstSite = sb;
+            if (firstHomeSite == null && sb.getHide() != 1 && !sb.isWebPage()) firstHomeSite = sb;
             sourceBeanList.put(siteKey, sb);
         }
         if (sourceBeanList != null && sourceBeanList.size() > 0) {
             String home = Hawk.get(HawkConfig.HOME_API, "");
             SourceBean sh = getSource(home);
-            if (sh == null) {
-                assert firstSite != null;
-                setSourceBean(firstSite);
+            // 上次记住的若是网页站源（旧版点开会把它存成首页源），不能恢复成首页，落到第一个影视源
+            if (sh == null || sh.isWebPage()) {
+                SourceBean fallback = firstHomeSite != null ? firstHomeSite : firstSite;
+                assert fallback != null;
+                setSourceBean(fallback);
             }
             else
                 setSourceBean(sh);
@@ -1630,7 +1637,7 @@ public class ApiConfig {
             String selectedKey = selected.startsWith("nodejs_") ? selected.substring(7) : selected;
             for (SourceBean source : sourceBeanList.values()) {
                 String key = source.getKey();
-                if (!selectedKey.isEmpty() && selectedKey.equals(key.startsWith("nodejs_") ? key.substring(7) : key)) {
+                if (!source.isWebPage() && !selectedKey.isEmpty() && selectedKey.equals(key.startsWith("nodejs_") ? key.substring(7) : key)) {
                     setSourceBean(source);
                     break;
                 }

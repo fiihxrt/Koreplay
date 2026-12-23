@@ -6,7 +6,7 @@ public class SourceBean {
     private String key;
     private String name;
     private String api;
-    private int type;   // 0 xml 1 json 3 Spider
+    private int type;   // 0 xml 1 json 3 Spider 4 push 7 网页入口（HTML 站源，如猫包 Apple Music）
     private int searchable; // 是否可搜索
     private int quickSearch; // 是否可以快速搜索
     private int push; // 接口声明的推送站点（传统 push_agent / Node push 无需显式声明）
@@ -25,6 +25,7 @@ public class SourceBean {
     private String genre; // 内容归属的另一种写法，如 shortdrama
     private int hide;
     private String header;
+    private String homeUrl; // type=7 网页入口的页面地址（猫包 /config 的 homeUrl，如 http://127.0.0.1:1344/Music/）
 
     private String safeString(String value) {
         return value == null ? "" : value;
@@ -169,4 +170,32 @@ public class SourceBean {
     public void setHide(int hide) { this.hide = hide; }
     public String getHeader() { return safeString(header); }
     public void setHeader(String header) { this.header = safeString(header); }
+    public String getHomeUrl() { return safeString(homeUrl); }
+    public void setHomeUrl(String homeUrl) { this.homeUrl = safeString(homeUrl); }
+
+    /** HTML 网页站源（webhome 类）：猫包 /config 里 type=7、带 homeUrl，点开应进 WebView 而不是影视首页/详情。 */
+    public boolean isWebPage() {
+        return type == 7;
+    }
+
+    /**
+     * 网页站源要打开的页面地址。优先配置声明的 homeUrl（猫包已给绝对地址，
+     * 如 1344/7777/8888 独立端口或主服务 /spider/webpage/7/&lt;hash&gt;/web）；
+     * 缺失时按猫包 webpage spider 的约定回退到 api + "/web"
+     * （api 是本地 Node 相对路径时用 nodeBaseUrl 拼主机端口），
+     * api 本身是 http(s) 地址时直接打开 api。解析不出返回空串。
+     */
+    public String getWebPageUrl(String nodeBaseUrl) {
+        String base = safeString(nodeBaseUrl).trim();
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        String home = getHomeUrl().trim();
+        if (home.startsWith("http://") || home.startsWith("https://")) return home;
+        if (home.startsWith("/") && !base.isEmpty()) return base + home;
+        String apiPath = getApi().trim();
+        if (apiPath.startsWith("/spider/") && !base.isEmpty()) {
+            return base + (apiPath.endsWith("/") ? apiPath + "web" : apiPath + "/web");
+        }
+        if (apiPath.startsWith("http://") || apiPath.startsWith("https://")) return apiPath;
+        return "";
+    }
 }
