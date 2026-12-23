@@ -41,8 +41,8 @@ object PlaybackPrefs {
     const val STYLE_CLASSIC = 0
     const val STYLE_CINEMA = 1
 
-    /** 播放器控件样式：0 经典（默认），1 影院；包一层 Compose 状态，改了正在播放的控件立即换 */
-    private val controlStyleState = mutableIntStateOf(Hawk.get(KEY_CONTROL_STYLE, STYLE_CLASSIC))
+    /** 播放器控件样式：0 经典，1 影院（GDriplay 默认黑底影院风）；包一层 Compose 状态，改了正在播放的控件立即换 */
+    private val controlStyleState = mutableIntStateOf(Hawk.get(KEY_CONTROL_STYLE, STYLE_CINEMA))
 
     var controlStyle: Int
         get() = controlStyleState.intValue
@@ -140,9 +140,9 @@ object PlaybackPrefs {
         get() = Hawk.get(KEY_AUTO_PLAY, true)
         set(value) { Hawk.put(KEY_AUTO_PLAY, value) }
 
-    /** 起播准备期间用封面垫底；关掉是黑底加加载圈 */
+    /** 起播准备期间用封面垫底；GDriplay 默认关，黑底加光碟旋转加载 */
     var playerBackground: Boolean
-        get() = Hawk.get(KEY_PLAYER_BG, true)
+        get() = Hawk.get(KEY_PLAYER_BG, false)
         set(value) { Hawk.put(KEY_PLAYER_BG, value) }
 
     var autoNext: Boolean
