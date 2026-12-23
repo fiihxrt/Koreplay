@@ -1,6 +1,12 @@
 package com.github.tvbox.osc.mobile.ext.huijing
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.media.MediaPlayer
 import android.widget.VideoView
 import androidx.compose.foundation.background
@@ -152,7 +158,18 @@ private enum class HjTab(val label: String, val icon: ImageVector) {
 @Composable
 fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { HuijingStore.init(context) }
+    LaunchedEffect(Unit) { HuijingStore.init(context); HjLog.add("ui", "进入汇璟") }
+    // 沉浸全屏：进汇璟藏状态栏（只藏一次，照 GD音乐/MusicK 写法），退出恢复；不反复强藏免卡滑动
+    DisposableEffect(Unit) {
+        val controller = (context as? Activity)?.window?.insetsController
+        controller?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsets.Type.statusBars())
+        HjLog.add("ui", "隐藏状态栏 controller=${controller != null}")
+        onDispose {
+            controller?.show(WindowInsets.Type.statusBars())
+            HjLog.add("ui", "恢复状态栏")
+        }
+    }
     var mode by remember { mutableStateOf<HjMode?>(null) }
     var tab by remember { mutableStateOf(HjTab.DOUYIN) }
     if (mode == null) {
@@ -322,17 +339,19 @@ private fun DouyinPane(initialMode: Int = 0) {
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        when {
-            loading || error != null -> LoadingError(loading, error) { reload++ }
-            mode == 0 -> DyFeed(videos)
-            else -> DramaFeed(dramas)
-        }
+        // 隐藏 WebView 全尺寸垫底（真实视口官方 JS 才发 feed），上层不透明遮罩盖住
         if (webFeed && mode == 0) {
             DyWebFeedLoader(
                 category = cat,
                 onVideos = { videos = it; webFeed = false; loading = false; error = null },
-                onError = { webFeed = false; loading = false; error = it },
+                onError = { webFeed = false; loading = false; error = it + "\n日志在：我的 → 诊断日志，复制发回可定位" },
             )
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        }
+        when {
+            loading || error != null -> LoadingError(loading, error) { reload++ }
+            mode == 0 -> DyFeed(videos)
+            else -> DramaFeed(dramas)
         }
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp)) {
             Row(
@@ -870,6 +889,7 @@ private fun MinePane(onSwitchMode: () -> Unit = {}) {
             }
         }
         item { DyLoginSection() }
+        item { LogSection() }
         item {
             Text(
                 "观看历史", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
@@ -1007,6 +1027,69 @@ private fun DyLoginSection() {
         msg?.let {
             Spacer(Modifier.height(10.dp))
             Text(it, color = Dim, fontSize = 13.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun LogSection() {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp)).background(Card).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("诊断日志", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("抖音 feed/登录/拦截全程记录，已脱敏不含 cookie", color = Dim, fontSize = 12.sp)
+            }
+            Text(
+                if (open) "收起" else "查看", color = Accent, fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { open = !open },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "复制日志", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent).clickable {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("huijing-log", HjLog.text()))
+                    msg = "已复制 ${HjLog.lines.size} 条，粘贴发回即可"
+                }.padding(horizontal = 20.dp, vertical = 9.dp),
+            )
+            Text(
+                "导出/分享", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Bg).clickable {
+                    runCatching {
+                        val f = java.io.File(context.getExternalFilesDir(null), "huijing-log.txt")
+                        f.writeText(HjLog.text())
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "汇璟诊断日志")
+                            putExtra(Intent.EXTRA_TEXT, HjLog.text())
+                        }
+                        context.startActivity(Intent.createChooser(send, "导出汇璟日志"))
+                        msg = "已导出到 ${f.absolutePath}"
+                    }.onFailure { msg = "导出失败：${it.message}" }
+                }.padding(horizontal = 20.dp, vertical = 9.dp),
+            )
+            Text(
+                "清空", color = Dim, fontSize = 14.sp,
+                modifier = Modifier.clickable { HjLog.lines.clear(); msg = "日志已清空" }
+                    .padding(horizontal = 8.dp, vertical = 9.dp),
+            )
+        }
+        msg?.let { Spacer(Modifier.height(8.dp)); Text(it, color = Dim, fontSize = 12.sp) }
+        if (open) {
+            Spacer(Modifier.height(10.dp))
+            if (HjLog.lines.isEmpty()) Text("暂无日志，先去抖音页刷一次", color = Dim, fontSize = 12.sp)
+            HjLog.lines.take(80).forEach { line ->
+                Text(line, color = Dim, fontSize = 11.sp, modifier = Modifier.padding(vertical = 2.dp))
+            }
         }
     }
 }

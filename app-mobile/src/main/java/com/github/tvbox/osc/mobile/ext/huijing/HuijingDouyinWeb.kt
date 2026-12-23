@@ -94,10 +94,11 @@ private const val HOOK_JS = """
   if (window.__hjHooked) return; window.__hjHooked = true;
   function send(u, t){
     try {
-      if (!t || t.length < 50) return;
-      if (u.indexOf('aweme') < 0 && u.indexOf('feed') < 0) return;
-      if (t.indexOf('aweme') < 0) return;
-      window.HjBridge && window.HjBridge.onFeed(t);
+      if (!t || t.length < 20) return;
+      if (u.indexOf('/aweme/') < 0) return;
+      var m = t.match(/"status_code"\s*:\s*(-?\d+)/);
+      window.HjBridge && window.HjBridge.onDiag('拦截 ' + u.split('?')[0] + ' len=' + t.length + ' status=' + (m ? m[1] : '?'));
+      if (t.indexOf('play_addr') >= 0) window.HjBridge && window.HjBridge.onFeed(t);
     } catch(e) {}
   }
   var of = window.fetch;
@@ -124,6 +125,10 @@ private class FeedBridge(private val handler: (String) -> Unit) {
     fun onFeed(json: String) {
         handler(json)
     }
+    @JavascriptInterface
+    fun onDiag(msg: String) {
+        HjLog.add("dyweb", msg)
+    }
 }
 
 /**
@@ -137,6 +142,11 @@ internal fun DyWebFeedLoader(
     onError: (String) -> Unit,
 ) {
     var done by remember(category) { mutableStateOf(false) }
+    LaunchedEffect(category) {
+        val names = (CookieManager.getInstance().getCookie("https://www.douyin.com") ?: "")
+            .split(";").map { it.trim().substringBefore("=") }.filter { it.isNotEmpty() }
+        HjLog.add("dyweb", "隐藏WebView启动 类目=$category cookie名=${names.joinToString(",").ifEmpty { "无" }}")
+    }
     var webView by remember(category) { mutableStateOf<WebView?>(null) }
     LaunchedEffect(category) {
         delay(28000)
@@ -159,6 +169,7 @@ internal fun DyWebFeedLoader(
                 addJavascriptInterface(
                     FeedBridge { json ->
                         val videos = runCatching { HuijingApi.parseDyFeed(json) }.getOrDefault(emptyList())
+                        HjLog.add("dyweb", "拦截响应解析${videos.size}条 len=${json.length}")
                         if (videos.isNotEmpty() && !done) {
                             done = true
                             post { onVideos(videos) }
@@ -173,7 +184,17 @@ internal fun DyWebFeedLoader(
                     }
 
                     override fun onPageFinished(view: WebView, url: String?) {
+                        HjLog.add("dyweb", "页面加载完 ${url?.substringBefore('?')}")
                         view.evaluateJavascript(HOOK_JS, null)
+                        // hook 可能装在官方首个 feed 请求之后：每2秒重装+滚动触发官方后续请求
+                        for (i in 1..6) view.postDelayed({
+                            view.evaluateJavascript(HOOK_JS, null)
+                            view.evaluateJavascript(
+                                "window.scrollTo(0, document.body.scrollHeight);" +
+                                    "document.querySelectorAll('video').forEach(function(v){v.muted=true;v.pause()});",
+                                null,
+                            )
+                        }, i * 2000L)
                         val tag = URLEncoder.encode(category, "UTF-8")
                         // 页面内同源 fetch，官方 bdms 拦截器负责签名；再滚一屏触发官方自己的 feed 请求兜底。
                         view.postDelayed({
@@ -181,8 +202,9 @@ internal fun DyWebFeedLoader(
                                 "fetch('/aweme/v1/web/tab/feed/?device_platform=webapp&aid=6383" +
                                     "&channel=channel_pc_web&count=10&pull_type=1&refresh_index=1&tag=$tag'," +
                                     "{credentials:'include'}).then(function(r){return r.text()})" +
-                                    ".then(function(t){window.HjBridge&&window.HjBridge.onFeed(t)})" +
-                                    ".catch(function(e){});" +
+                                    ".then(function(t){window.HjBridge&&window.HjBridge.onDiag('手动fetch len='+t.length+' head='+t.slice(0,120));" +
+                                    "window.HjBridge&&window.HjBridge.onFeed(t)})" +
+                                    ".catch(function(e){window.HjBridge&&window.HjBridge.onDiag('手动fetch失败 '+e)});" +
                                     "window.scrollTo(0, document.body.scrollHeight);",
                                 null,
                             )
@@ -203,7 +225,7 @@ internal fun DyWebFeedLoader(
                 loadUrl("https://www.douyin.com/jingxuan?recommend=1")
             }
         },
-        modifier = Modifier.size(1.dp),
+        modifier = Modifier.fillMaxSize(),
     )
 }
 
@@ -217,6 +239,8 @@ internal fun DyOfficialLogin(onDone: (String) -> Unit, onClose: () -> Unit) {
             delay(1500)
             val cookie = douyinCookie()
             if (cookie.isNotEmpty()) {
+                HjLog.add("dylogin", "官方登录收到cookie 名=" + cookie.split(";")
+                    .map { it.trim().substringBefore("=") }.filter { it.isNotEmpty() }.joinToString(","))
                 HuijingStore.updateDyCookie(cookie)
                 onDone(cookie)
                 break

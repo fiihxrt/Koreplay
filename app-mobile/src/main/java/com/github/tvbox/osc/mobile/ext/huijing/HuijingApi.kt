@@ -1,5 +1,6 @@
 package com.github.tvbox.osc.mobile.ext.huijing
 
+import androidx.compose.runtime.mutableStateListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -8,20 +9,40 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+/** 全程诊断日志：脱敏（cookie/token/签名不进日志），我的页可查看/复制/导出。 */
+object HjLog {
+    val lines = mutableStateListOf<String>()
+    fun add(tag: String, msg: String) {
+        val clean = msg.replace(Regex("(?i)(sessionid|sid_tt|uid_tt|cookie|token|a_bogus|msToken)=[^&;\\s]+"), "$1=***")
+            .take(300)
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.CHINA).format(java.util.Date())
+        synchronized(lines) {
+            lines.add(0, "$t [$tag] $clean")
+            while (lines.size > 300) lines.removeAt(lines.lastIndex)
+        }
+        android.util.Log.i("Huijing", "[$tag] $clean")
+    }
+    fun text(): String = synchronized(lines) { lines.reversed().joinToString("\n") }
+}
+
 /** 汇璟数据层：自写适配。红果/漫画走猫包本地 spider，音乐走猫包解析，抖音走 web feed。 */
 object HuijingApi {
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    suspend fun get(url: String, referer: String = "", cookie: String = ""): String =
+    suspend fun get(url: String, referer: String = "", cookie: String = "", ua: String = UA): String =
         withContext(Dispatchers.IO) {
             val c = URL(url).openConnection() as HttpURLConnection
             c.connectTimeout = 12000; c.readTimeout = 18000
-            c.setRequestProperty("User-Agent", UA)
+            c.setRequestProperty("User-Agent", ua)
             if (referer.isNotEmpty()) c.setRequestProperty("Referer", referer)
             if (cookie.isNotEmpty()) c.setRequestProperty("Cookie", cookie)
-            c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val code = c.responseCode
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            HjLog.add("http", "$code ${url.substringBefore('?')} len=${text.length}")
+            text
         }
 
     suspend fun postJson(url: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
@@ -129,34 +150,61 @@ object HuijingApi {
     )
 
     suspend fun douyinFeed(category: String = "推荐"): List<DyVideo> {
-        val url = "https://www.douyin.com/aweme/v1/web/tab/feed/?device_platform=webapp&aid=6383" +
-            "&channel=channel_pc_web&count=10&pull_type=1&refresh_index=1&tag=${enc(category)}"
-        val body = get(url, referer = "https://www.douyin.com/", cookie = HuijingStore.dyCookie)
-        return parseDyFeed(body)
+        val cookieNames = HuijingStore.dyCookie.split(";").map { it.trim().substringBefore("=") }
+            .filter { it.isNotEmpty() }
+        HjLog.add("dy", "feed 类目=$category 登录cookie=${if (cookieNames.isEmpty()) "无" else cookieNames.joinToString(",")}")
+        // 主路：抖音 App 域推荐 feed，无需 a_bogus 签名（VM 实测 200/status_code=0/6条带 play_addr）。
+        // web tab/feed 需 bdms 签名，原生拼 HTTP 拿不到，只作类目兜底。
+        runCatching {
+            val url = "https://aweme.snssdk.com/aweme/v1/feed/?device_platform=android" +
+                "&version_name=13.2.0&version_code=130200&aid=1128&count=12&type=0&max_cursor=0"
+            val body = get(url, ua = "okhttp/3.12.1")
+            val list = parseDyFeed(body)
+            HjLog.add("dy", "app域feed 解析${list.size}条 status=${runCatching { JSONObject(body).optInt("status_code", -1) }.getOrDefault(-9)}")
+            if (list.isNotEmpty()) return list
+        }.onFailure { HjLog.add("dy", "app域feed失败 ${it.message}") }
+        runCatching {
+            val url = "https://www.douyin.com/aweme/v1/web/tab/feed/?device_platform=webapp&aid=6383" +
+                "&channel=channel_pc_web&count=10&pull_type=1&refresh_index=1&tag=${enc(category)}"
+            val body = get(url, referer = "https://www.douyin.com/", cookie = HuijingStore.dyCookie)
+            val list = parseDyFeed(body)
+            HjLog.add("dy", "web feed 解析${list.size}条 status=${runCatching { JSONObject(body).optInt("status_code", -1) }.getOrDefault(-9)}")
+            if (list.isNotEmpty()) return list
+        }.onFailure { HjLog.add("dy", "web feed失败 ${it.message}") }
+        return emptyList()
     }
 
-    /** 解析 aweme feed JSON（原生请求与官方页拦截共用）；无 play_addr 的条目丢弃。 */
+    /** 解析 aweme feed JSON（原生/拦截共用）；递归收集带 video.play_addr 的对象，兼容 v1/v2 module 嵌套。 */
     fun parseDyFeed(body: String): List<DyVideo> {
-        val root = JSONObject(body)
-        val arr = root.optJSONArray("aweme_list") ?: root.optJSONArray("data") ?: JSONArray()
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
         val out = mutableListOf<DyVideo>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val aweme = o.optJSONObject("aweme_info") ?: o
-            val video = aweme.optJSONObject("video") ?: continue
-            val play = video.optJSONObject("play_addr")?.optJSONArray("url_list")?.optString(0) ?: ""
-            if (play.isEmpty()) continue
-            val author = aweme.optJSONObject("author")
-            out += DyVideo(
-                aweme.optString("aweme_id"), aweme.optString("desc"),
-                author?.optString("nickname") ?: "",
-                author?.optJSONObject("avatar_thumb")?.optJSONArray("url_list")?.optString(0) ?: "",
-                video.optJSONObject("cover")?.optJSONArray("url_list")?.optString(0) ?: "",
-                play,
-                aweme.optJSONObject("statistics")?.optLong("digg_count") ?: 0,
-                aweme.optJSONObject("statistics")?.optLong("comment_count") ?: 0,
-            )
+        val seen = mutableSetOf<String>()
+        fun walk(node: Any?, depth: Int) {
+            if (depth > 8 || out.size >= 30) return
+            when (node) {
+                is JSONObject -> {
+                    val video = node.optJSONObject("video")
+                    val play = video?.optJSONObject("play_addr")?.optJSONArray("url_list")?.optString(0) ?: ""
+                    val id = node.optString("aweme_id")
+                    if (play.isNotEmpty() && id.isNotEmpty() && seen.add(id)) {
+                        val author = node.optJSONObject("author")
+                        out += DyVideo(
+                            id, node.optString("desc"),
+                            author?.optString("nickname") ?: "",
+                            author?.optJSONObject("avatar_thumb")?.optJSONArray("url_list")?.optString(0) ?: "",
+                            video?.optJSONObject("cover")?.optJSONArray("url_list")?.optString(0) ?: "",
+                            play,
+                            node.optJSONObject("statistics")?.optLong("digg_count") ?: 0,
+                            node.optJSONObject("statistics")?.optLong("comment_count") ?: 0,
+                        )
+                    }
+                    val keys = node.keys()
+                    while (keys.hasNext()) walk(node.opt(keys.next()), depth + 1)
+                }
+                is JSONArray -> for (i in 0 until node.length()) walk(node.opt(i), depth + 1)
+            }
         }
+        walk(root, 0)
         return out
     }
 
