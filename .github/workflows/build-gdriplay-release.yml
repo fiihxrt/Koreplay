@@ -98,12 +98,12 @@ jobs:
           import datetime, hashlib, json, os, zipfile
           names = {'ui': '界面', 'media3': 'Media3 播放', 'ijk': 'IJK 播放',
                    'node': 'Node 运行时', 'python': 'Python 运行时', 'java': 'Java 运行时',
-                   'quickjs': 'QuickJS 运行时', 'gdmedia': '汇璟', 'zhuiju': '追剧',
+                   'quickjs': 'QuickJS 运行时', 'zhuiju': '追剧',
                    'nodeprojects': 'Node 项目管理器'}
           descs = {'ui': '首页、设置与播放界面', 'media3': 'ExoPlayer / Media3 播放引擎',
                    'ijk': 'IJK 播放引擎', 'node': 'Node.js 扩展与服务，猫源 zip 靠它跑',
                    'python': 'Python 脚本运行时', 'java': 'Jar 爬虫与 Java 扩展运行时',
-                   'quickjs': 'JavaScript 爬虫运行时', 'gdmedia': '红果 / 阅读 / 漫画 / 听书 / 音乐',
+                   'quickjs': 'JavaScript 爬虫运行时',
                    'zhuiju': '追剧推荐、追更周历与剧评',
                    'nodeprojects': '导入本地 Node 项目、装 npm 依赖、启停看日志'}
           entries = {}
@@ -128,7 +128,7 @@ jobs:
           ordered = [entries[k] for k in names if k in entries] + \
                     [v for k, v in entries.items() if k not in names]
           catalog = {'schemaVersion': 1, 'name': 'GDriplay 插件市场',
-                     'description': 'GDriplay 本体插件与汇璟扩展',
+                     'description': 'GDriplay 本体插件',
                      'updatedAt': datetime.datetime.now(
                          datetime.timezone(datetime.timedelta(hours=8))).strftime('%Y-%m-%d %H:%M'),
                      'entries': ordered}
