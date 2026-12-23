@@ -307,6 +307,8 @@ private fun HomeTab(platform: Platform, fg: Color, sub: Color, card: Color, onPl
     var freshName by remember { mutableStateOf("新歌榜") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var channelLoading by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     // 切平台立即清旧海报重拉该平台榜单（照网页版随站源切换）
     LaunchedEffect(platform) {
         hot = emptyList(); rising = emptyList(); fresh = emptyList()
@@ -378,29 +380,47 @@ private fun HomeTab(platform: Platform, fg: Color, sub: Color, card: Color, onPl
         item {
             Text("频道", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+            // 频道点开用当前平台真搜对应热门组队列播放，不拿新歌榜冒充
             val channels = listOf(
-                "热歌" to Color(0xFFF0567A), "流行" to Color(0xFF7B5CF0), "情歌" to Color(0xFFF2789F),
-                "KTV" to Color(0xFF4A7DFF), "经典" to Color(0xFF22335C), "摇滚" to Color(0xFFE4572E),
+                Triple("热歌", Color(0xFFF0567A), "热门歌曲"),
+                Triple("流行", Color(0xFF7B5CF0), "流行歌曲"),
+                Triple("情歌", Color(0xFFF2789F), "情歌"),
+                Triple("欧美", Color(0xFF4A7DFF), "欧美热门"),
+                Triple("日本", Color(0xFF22335C), "日本热门"),
+                Triple("韩国", Color(0xFFE4572E), "韩国热门"),
             )
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 channels.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { (name, color) ->
+                        row.forEach { (name, color, keyword) ->
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(
                                     Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
                                         .background(color)
-                                        .clickable {
-                                            if (fresh.isNotEmpty()) {
-                                                MusicPlayer.playList(fresh, 0); onPlay()
+                                        .clickable(enabled = channelLoading == null) {
+                                            channelLoading = name; error = null
+                                            scope.launch {
+                                                val songs = runCatching {
+                                                    MusicApi.search(platform, keyword)
+                                                }.getOrDefault(emptyList())
+                                                channelLoading = null
+                                                if (songs.isNotEmpty()) {
+                                                    MusicPlayer.playList(songs, 0); onPlay()
+                                                } else {
+                                                    error = "${platform.label}$name 频道没取到歌曲，换个平台试试"
+                                                }
                                             }
                                         },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(name, color = Color.White, fontSize = 24.sp,
-                                            fontWeight = FontWeight.Bold)
-                                        Text("CHANNEL", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp)
+                                    if (channelLoading == name) {
+                                        CircularProgressIndicator(color = Color.White)
+                                    } else {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(name, color = Color.White, fontSize = 24.sp,
+                                                fontWeight = FontWeight.Bold)
+                                            Text("CHANNEL", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp)
+                                        }
                                     }
                                 }
                                 Text(name, color = fg, fontSize = 13.sp,
