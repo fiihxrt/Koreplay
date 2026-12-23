@@ -131,12 +131,19 @@ jobs:
                     [v for k, v in entries.items() if k not in names]
           # Host entry so the market 本体 tab can update GDriplay itself.
           host_version = json.load(open('tools/plugin-api/versions.json'))['hostVersion']
-          hp = [int(x) for x in host_version.split('.')]
           apk = open('plugins-dist/GDriplay-release-universal.apk', 'rb').read()
+          # Catalog versionCode must be the APK's real Android versionCode
+          # (protection.json mirrors it): the market compares it against the
+          # installed package code and the downloaded archive, so deriving it
+          # from hostVersion (1.0.1 -> 10001) falsely blocks cover-install.
+          with zipfile.ZipFile('plugins-dist/GDriplay-release-universal.apk') as z:
+              protection = json.loads(z.read('assets/koreplay/protection.json').decode('utf-8'))
+          host_code = int(protection['versionCode'])
+          assert host_code > 0, protection
           ordered.insert(0, {'id': 'host', 'kind': 'host', 'name': 'GDriplay 本体',
               'description': 'GDriplay 正式版本体，下载后调起系统安装器覆盖安装',
               'versions': [{'version': host_version, 'abi': 'universal',
-                  'versionCode': hp[0] * 10000 + hp[1] * 100 + hp[2],
+                  'versionCode': host_code,
                   'url': 'https://raw.githubusercontent.com/${{ github.repository }}/main/plugins-dist/GDriplay-release-universal.apk',
                   'size': len(apk), 'sha256': hashlib.sha256(apk).hexdigest()}]})
           catalog = {'schemaVersion': 1, 'name': 'GDriplay 插件市场',
