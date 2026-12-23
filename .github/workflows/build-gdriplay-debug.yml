@@ -54,7 +54,7 @@ jobs:
         run: |
           chmod +x gradlew
           for i in 1 2 3 4; do
-            ./gradlew :app-mobile:assembleUniversalDebug --no-daemon --stacktrace && break
+            ./gradlew :app-mobile:assembleUniversalDebug --no-daemon --stacktrace "-PpythonExe=$(command -v python3)" && break
             echo "attempt $i failed, retry in 60s"
             sleep 60
             [ "$i" = 4 ] && exit 1
