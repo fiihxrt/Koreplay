@@ -92,22 +92,48 @@ jobs:
           fi
           ls -lh dist-release plugins-dist || true
           python3 - <<'PY'
-          import hashlib, json, os
-          items = []
+          # Market catalog schemaVersion 1 (see MarketRepository.parseMarketCatalog):
+          # {schemaVersion:1, name, description, updatedAt, entries:[{id, kind, name,
+          #  description, versions:[{version, abi, url, size, sha256}]}]}
+          import datetime, hashlib, json, os, zipfile
+          names = {'ui': '界面', 'media3': 'Media3 播放', 'ijk': 'IJK 播放',
+                   'node': 'Node 运行时', 'python': 'Python 运行时', 'java': 'Java 运行时',
+                   'quickjs': 'QuickJS 运行时', 'gdmedia': '汇璟', 'zhuiju': '追剧',
+                   'nodeprojects': 'Node 项目管理器'}
+          descs = {'ui': '首页、设置与播放界面', 'media3': 'ExoPlayer / Media3 播放引擎',
+                   'ijk': 'IJK 播放引擎', 'node': 'Node.js 扩展与服务，猫源 zip 靠它跑',
+                   'python': 'Python 脚本运行时', 'java': 'Jar 爬虫与 Java 扩展运行时',
+                   'quickjs': 'JavaScript 爬虫运行时', 'gdmedia': '红果 / 阅读 / 漫画 / 听书 / 音乐',
+                   'zhuiju': '追剧推荐、追更周历与剧评',
+                   'nodeprojects': '导入本地 Node 项目、装 npm 依赖、启停看日志'}
+          entries = {}
           for name in sorted(os.listdir('plugins-dist')):
               if not name.endswith('.koreplugin'):
                   continue
               path = os.path.join('plugins-dist', name)
               data = open(path, 'rb').read()
-              items.append({
-                  'file': name,
+              with zipfile.ZipFile(path) as z:
+                  manifest = json.loads(z.read('plugin.json').decode('utf-8'))
+              pid = manifest['pluginId']
+              entry = entries.setdefault(pid, {
+                  'id': pid, 'kind': 'plugin', 'name': names.get(pid, pid),
+                  'description': descs.get(pid, ''), 'versions': []})
+              entry['versions'].append({
+                  'version': manifest['pluginVersion'],
+                  'abi': manifest['abis'][0],
+                  'url': 'https://raw.githubusercontent.com/${{ github.repository }}/main/plugins-dist/' + name,
                   'size': len(data),
                   'sha256': hashlib.sha256(data).hexdigest(),
-                  'url': 'https://raw.githubusercontent.com/${{ github.repository }}/main/plugins-dist/' + name,
               })
-          catalog = {'name': 'GDriplay plugins', 'plugins': items}
+          ordered = [entries[k] for k in names if k in entries] + \
+                    [v for k, v in entries.items() if k not in names]
+          catalog = {'schemaVersion': 1, 'name': 'GDriplay 插件市场',
+                     'description': 'GDriplay 本体插件与汇璟扩展',
+                     'updatedAt': datetime.datetime.now(
+                         datetime.timezone(datetime.timedelta(hours=8))).strftime('%Y-%m-%d %H:%M'),
+                     'entries': ordered}
           open('plugins-dist/catalog.json', 'w').write(
-              json.dumps(catalog, ensure_ascii=False, indent=2))
+              json.dumps(catalog, ensure_ascii=False, indent=2) + '\n')
           print(json.dumps(catalog, ensure_ascii=False, indent=2))
           PY
           sha256sum dist-release/*.apk plugins-dist/*.koreplugin 2>/dev/null | tee dist-release/SHA256SUMS.txt || true
