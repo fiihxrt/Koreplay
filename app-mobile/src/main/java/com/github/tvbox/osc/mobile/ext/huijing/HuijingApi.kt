@@ -108,20 +108,64 @@ object HuijingApi {
         return out
     }
 
+    /** 聚推真播放：detail 取首集 vid -> play 拿代理流地址（猫包 /proxy/:vid/:quality/video.mp4）。 */
+    suspend fun hongguoFirstPlayUrl(dramaId: String): String {
+        val detail = postJson(
+            "http://127.0.0.1:36987/spider/hongguo_kore/3/detail",
+            JSONObject().put("id", dramaId),
+        )
+        val vod = detail.optJSONArray("list")?.optJSONObject(0) ?: detail
+        val playUrl = vod.optString("vod_play_url")
+        val firstEp = playUrl.split("$$$").firstOrNull()?.split("#")?.firstOrNull() ?: ""
+        val vid = firstEp.substringAfterLast("$").trim()
+        HjLog.add("hongguo", "detail id=$dramaId 首集vid=${vid.take(24)} 线路=${vod.optString("vod_play_from")}")
+        check(vid.isNotEmpty()) { "红果详情无集地址" }
+        val play = postJson(
+            "http://127.0.0.1:36987/spider/hongguo_kore/3/play",
+            JSONObject().put("flag", vod.optString("vod_play_from").split("$$$").firstOrNull() ?: "")
+                .put("id", vid),
+        )
+        val urlNode = play.opt("url")
+        val url = when (urlNode) {
+            is JSONArray -> (1 until urlNode.length() step 2).firstNotNullOfOrNull {
+                urlNode.optString(it).takeIf { u -> u.startsWith("http") }
+            } ?: ""
+            else -> play.optString("url")
+        }
+        HjLog.add("hongguo", "play 流地址=${if (url.isEmpty()) "空" else url.substringBefore('?').takeLast(60)}")
+        check(url.isNotEmpty()) { "红果 play 无流地址" }
+        return url
+    }
+
     // ---------- 阅漫：鸭鸭漫画（光鸭「漫画」夹，猫包 gn-gy） ----------
     data class Comic(val id: String, val name: String, val cover: String)
 
     suspend fun comicList(): List<Comic> {
-        val r = postJson("http://127.0.0.1:8888/spider/mymovie/3/gn-gy/list", JSONObject())
-        val arr = r.optJSONArray("list") ?: r.optJSONArray("data") ?: JSONArray()
-        return List(arr.length()) { i ->
-            val o = arr.optJSONObject(i) ?: JSONObject()
-            Comic(
-                o.optString("id").ifEmpty { o.optString("name") },
-                o.optString("name").ifEmpty { o.optString("title") },
-                o.optString("cover").ifEmpty { o.optString("pic") },
-            )
-        }.filter { it.name.isNotEmpty() }
+        // 鸭鸭漫画是 GN webhome 源（光鸭 漫画/分类/部名.zip），猫包 /gn-gy/* 在主服务；
+        // 旧写法 8888/spider/mymovie/3/gn-gy/list 查无此路由。逐个试主服务候选并记日志。
+        val candidates = listOf(
+            "http://127.0.0.1:36987/gn-gy/list",
+            "http://127.0.0.1:8888/gn-gy/list",
+            "http://127.0.0.1:36987/website/guangyapan/gn-gy/list",
+        )
+        for (url in candidates) {
+            val list = runCatching {
+                val r = postJson(url, JSONObject())
+                val arr = r.optJSONArray("list") ?: r.optJSONArray("data") ?: JSONArray()
+                List(arr.length()) { i ->
+                    val o = arr.optJSONObject(i) ?: JSONObject()
+                    Comic(
+                        o.optString("id").ifEmpty { o.optString("name") },
+                        o.optString("name").ifEmpty { o.optString("title") },
+                        o.optString("cover").ifEmpty { o.optString("pic") },
+                    )
+                }.filter { it.name.isNotEmpty() }
+            }.onFailure { HjLog.add("comic", "$url 失败 ${it.javaClass.simpleName} ${it.message}") }
+                .getOrDefault(emptyList())
+            HjLog.add("comic", "$url 返回${list.size}部")
+            if (list.isNotEmpty()) return list
+        }
+        return emptyList()
     }
 
     // ---------- 音乐：网易搜索 + 猫包 LX 解析 ----------

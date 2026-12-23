@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -87,9 +88,9 @@ import org.json.JSONObject
 
 // 聚多星原版视觉参数：深底 #0a0a0e、强调 #ff2b54、底栏整宽 rgba(10,10,14,.96)
 private val Bg = Color(0xFF0A0A0E)
-private val Card = Color(0xFF17171F)
+private val Card = Color(0xFF1C1C25) // 原版 --card
 private val Line = Color(0xFF26262F)
-private val Dim = Color(0xFF8E8E9A)
+private val Dim = Color(0xFF9A9AA8) // 原版 --dim
 private val Accent = Color(0xFFFF2B54)
 
 object HuijingStore {
@@ -173,40 +174,78 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     var mode by remember { mutableStateOf<HjMode?>(null) }
     var tab by remember { mutableStateOf(HjTab.DOUYIN) }
     if (mode == null) {
-        // 原版启动欢迎页：每次启动选模式，上次模式高亮由本地记录（此处默认刷剧高亮）
-        Column(
-            Modifier.fillMaxSize().background(Bg).padding(bottom = bottomPadding, start = 28.dp, end = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Box(
-                Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(Accent),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(42.dp)) }
-            Spacer(Modifier.height(18.dp))
-            Text("汇璟", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text("刷 剧 · 阅 听 · 音 乐", color = Dim, fontSize = 14.sp)
-            Spacer(Modifier.height(34.dp))
-            HjMode.entries.forEach { m ->
-                Column(
-                    Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp))
-                        .background(Card).clickable {
-                            mode = m
-                            tab = when (m) {
-                                HjMode.DRAMA -> HjTab.DOUYIN
-                                HjMode.READ -> HjTab.READ
-                                HjMode.MUSIC -> HjTab.MUSIC
-                            }
-                        }.padding(horizontal = 20.dp, vertical = 18.dp),
-                ) {
-                    Text(m.label, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(m.sub, color = Dim, fontSize = 13.sp)
+        // 欢迎页照原版 CSS：径向红光+三色光晕、标题34字距8渐变、模式卡22圆角玻璃、图标52渐变
+        Box(Modifier.fillMaxSize().background(Bg)) {
+            Box(Modifier.size(250.dp).align(Alignment.TopStart).clip(CircleShape)
+                .background(Color(0xFFFF2B54).copy(alpha = 0.28f)))
+            Box(Modifier.size(210.dp).align(Alignment.CenterEnd).clip(CircleShape)
+                .background(Color(0xFF7C4DFF).copy(alpha = 0.24f)))
+            Box(Modifier.size(190.dp).align(Alignment.BottomStart).clip(CircleShape)
+                .background(Color(0xFF00BFA5).copy(alpha = 0.18f)))
+            Column(
+                Modifier.fillMaxSize().padding(bottom = bottomPadding, start = 22.dp, end = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(Accent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(42.dp)) }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "汇 璟", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold,
+                    style = androidx.compose.ui.text.TextStyle(
+                        brush = Brush.linearGradient(
+                            listOf(Color.White, Color(0xFFFFC2D1), Color(0xFFFF5C7C)),
+                        ),
+                    ),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("刷 剧 · 阅 听 · 音 乐", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp)
+                Spacer(Modifier.height(34.dp))
+                HjMode.entries.forEach { m ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(22.dp))
+                            .background(Color.White.copy(alpha = 0.07f)).clickable {
+                                mode = m
+                                tab = when (m) {
+                                    HjMode.DRAMA -> HjTab.DOUYIN
+                                    HjMode.READ -> HjTab.READ
+                                    HjMode.MUSIC -> HjTab.MUSIC
+                                }
+                            }.padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        val grad = when (m) {
+                            HjMode.DRAMA -> listOf(Color(0xFFFF2B54), Color(0xFFFF7A45))
+                            HjMode.READ -> listOf(Color(0xFF00BFA5), Color(0xFF0091EA))
+                            HjMode.MUSIC -> listOf(Color(0xFFAB47BC), Color(0xFFFF4081))
+                        }
+                        Box(
+                            Modifier.size(52.dp).clip(RoundedCornerShape(17.dp))
+                                .background(Brush.linearGradient(grad)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                when (m) {
+                                    HjMode.DRAMA -> Icons.Rounded.PlayArrow
+                                    HjMode.READ -> Icons.Outlined.Book
+                                    HjMode.MUSIC -> Icons.Outlined.LibraryMusic
+                                },
+                                m.label, tint = Color.White, modifier = Modifier.size(27.dp),
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(m.label, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(m.sub, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                        }
+                        Text("›", color = Color.White.copy(alpha = 0.55f), fontSize = 20.sp)
+                    }
                 }
+                Spacer(Modifier.height(22.dp))
+                Text("选择一个模式进入 · 声音随点按解锁", color = Color.White.copy(alpha = 0.42f), fontSize = 11.sp)
             }
-            Spacer(Modifier.height(26.dp))
-            Text("选择一个模式进入 · 声音随点按解锁", color = Dim, fontSize = 12.sp)
         }
         return
     }
@@ -367,14 +406,6 @@ private fun DouyinPane(initialMode: Int = 0) {
                 Spacer(Modifier.width(8.dp))
                 Text("汇璟", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                listOf("抖音", "聚推").forEachIndexed { i, name ->
-                    Text(
-                        name, fontSize = 16.sp,
-                        color = if (mode == i) Color.White else Color.White.copy(alpha = 0.55f),
-                        fontWeight = if (mode == i) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.clickable { mode = i }.padding(horizontal = 10.dp),
-                    )
-                }
             }
             if (mode == 0) {
                 Spacer(Modifier.height(8.dp))
@@ -467,33 +498,79 @@ private fun CatManageSheet(onClose: () -> Unit) {
 }
 
 @Composable
+private fun DyRail(
+    avatar: String,
+    commentCount: Long,
+    favCount: Long,
+    speed: Float,
+    onSpeed: () -> Unit,
+) {
+    // 原版 .dy-rail：right:8px 垂直居中 gap:11px；头像50白边2；按钮图标35字12；倍速 b15/span10
+    var fav by remember { mutableStateOf(false) }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(11.dp),
+    ) {
+        Box(
+            Modifier.size(50.dp).clip(CircleShape).background(Color(0xFF333333)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (avatar.isNotEmpty()) AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
+            Text(formatCount(commentCount), color = Color.White, fontSize = 12.sp)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(
+                Icons.Rounded.Star, "收藏",
+                tint = if (fav) Color(0xFFFACB2D) else Color.White,
+                modifier = Modifier.size(35.dp).clickable { fav = !fav },
+            )
+            Text(formatCount(favCount), color = if (fav) Color(0xFFFACB2D) else Color.White, fontSize = 12.sp)
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.clickable { onSpeed() },
+        ) {
+            Text("${speed}x", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text("倍速", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(Icons.Rounded.Fullscreen, "全屏", tint = Color.White, modifier = Modifier.size(30.dp))
+            Text("全屏", color = Color.White, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
 private fun ActionRail(liked: Boolean, likeCount: Long, commentCount: Long, onLike: () -> Unit) {
     var fav by remember { mutableStateOf(false) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(
                 if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "点赞",
-                tint = if (liked) Accent else Color.White, modifier = Modifier.size(34.dp).clickable { onLike() },
+                tint = if (liked) Accent else Color.White, modifier = Modifier.size(35.dp).clickable { onLike() },
             )
             Text(formatCount(likeCount), color = Color.White, fontSize = 12.sp)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(32.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
             Text(formatCount(commentCount), color = Color.White, fontSize = 12.sp)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(
-                if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, "收藏",
-                tint = if (fav) Color(0xFFFFC53D) else Color.White,
-                modifier = Modifier.size(34.dp).clickable { fav = !fav },
+                Icons.Rounded.Star, "收藏",
+                tint = if (fav) Color(0xFFFACB2D) else Color.White,
+                modifier = Modifier.size(35.dp).clickable { fav = !fav },
             )
             Text("收藏", color = Color.White, fontSize = 12.sp)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.Share, "分享", tint = Color.White, modifier = Modifier.size(30.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(Icons.Rounded.Share, "分享", tint = Color.White, modifier = Modifier.size(32.dp))
             Text("分享", color = Color.White, fontSize = 12.sp)
         }
     }
@@ -510,7 +587,6 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>) {
     val pager = rememberPagerState(pageCount = { videos.size })
     VerticalPager(pager, Modifier.fillMaxSize()) { page ->
         val v = videos[page]
-        var liked by remember(v.id) { mutableStateOf(false) }
         var speed by remember(v.id) { mutableStateOf(1f) }
         Box(Modifier.fillMaxSize()) {
             if (pager.currentPage == page) {
@@ -519,6 +595,9 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>) {
                         VideoView(ctx).apply {
                             setVideoPath(v.playUrl)
                             setOnPreparedListener { it.isLooping = true; it.playbackParams = it.playbackParams.setSpeed(speed); start() }
+                            setOnErrorListener { _, what, extra ->
+                                HjLog.add("dy", "播放错误 what=$what extra=$extra"); true
+                            }
                         }
                     },
                     update = { it.setVideoPath(v.playUrl) },
@@ -527,29 +606,26 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>) {
             } else {
                 AsyncImage(v.cover, v.desc, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 96.dp)) {
-                ActionRail(liked, v.likeCount + if (liked) 1 else 0, v.commentCount) { liked = !liked }
-            }
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 84.dp, bottom = 22.dp)) {
-                Text("@${v.author}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text(v.desc, color = Color.White, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1f, 1.5f, 2f).forEach { s ->
-                        Text(
-                            "${s}x", fontSize = 12.sp,
-                            color = if (speed == s) Color.White else Color.White.copy(alpha = 0.6f),
-                            modifier = Modifier.clip(RoundedCornerShape(50))
-                                .background(if (speed == s) Accent else Color.Black.copy(alpha = 0.35f))
-                                .clickable { speed = s }.padding(horizontal = 12.dp, vertical = 5.dp),
-                        )
-                    }
-                    Icon(
-                        Icons.Rounded.Fullscreen, "全屏", tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
+            // 右栏原版：right:8px 垂直居中
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+                DyRail(v.avatar, v.commentCount, v.likeCount, speed) {
+                    speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+                    HjLog.add("dy", "倍速 $speed")
                 }
+            }
+            // 左下原版 .vmeta：padding 14px 62px，标题16/600，文案12.5 白78 两行
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
+                Text("@${v.author}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    v.desc, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // 进度条原版 .dy-progress：底2.5px 白28底轨 + #fe2c55
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+                .background(Color.White.copy(alpha = 0.28f))) {
+                Box(Modifier.fillMaxWidth(0.35f).height(3.dp).background(Color(0xFFFE2C55)))
             }
         }
     }
@@ -562,25 +638,68 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     VerticalPager(pager, Modifier.fillMaxSize()) { page ->
         val d = dramas[page]
         var liked by remember(d.id) { mutableStateOf(false) }
-        Box(Modifier.fillMaxSize().clickable {
-            HuijingStore.addHistory(d.name)
-            nav.openVod("hongguo_kore", d.id, d.name, d.pic)
-        }) {
-            AsyncImage(d.pic, d.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(
-                Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PlayArrow, "播放", tint = Color.White, modifier = Modifier.size(36.dp)) }
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 96.dp)) {
+        var stream by remember(d.id) { mutableStateOf("") }
+        var playError by remember(d.id) { mutableStateOf<String?>(null) }
+        val isCurrent = pager.currentPage == page
+        LaunchedEffect(d.id, isCurrent) {
+            if (isCurrent && stream.isEmpty() && playError == null) {
+                runCatching { stream = HuijingApi.hongguoFirstPlayUrl(d.id) }
+                    .onFailure {
+                        playError = it.message
+                        HjLog.add("hongguo", "聚推取流失败 ${d.name} ${it.message}")
+                    }
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            if (isCurrent && stream.isNotEmpty()) {
+                AndroidView(
+                    factory = { ctx ->
+                        VideoView(ctx).apply {
+                            setVideoPath(stream)
+                            setOnPreparedListener { it.isLooping = true; start() }
+                            setOnErrorListener { _, what, extra ->
+                                HjLog.add("hongguo", "聚推播放错误 what=$what extra=$extra"); true
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                AsyncImage(d.pic, d.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (isCurrent && playError == null) Box(
+                    Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp)) }
+            }
+            if (playError != null) Text(
+                "取流失败：$playError\n点海报进详情播放，日志在我的→诊断日志",
+                color = Color.White, fontSize = 13.sp,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 36.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.55f))
+                    .clickable {
+                        HuijingStore.addHistory(d.name)
+                        nav.openVod("hongguo_kore", d.id, d.name, d.pic)
+                    }.padding(14.dp),
+            )
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
                 ActionRail(liked, 0, 0) { liked = !liked }
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 84.dp, bottom = 22.dp)) {
-                Text(d.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
+                Text(d.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 if (d.remark.isNotEmpty()) {
                     Spacer(Modifier.height(5.dp))
-                    Text(d.remark, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    Text(d.remark, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
                 }
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    "选集 ›", color = Color.White, fontSize = 13.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.16f)).clickable {
+                            HuijingStore.addHistory(d.name)
+                            nav.openVod("hongguo_kore", d.id, d.name, d.pic)
+                        }.padding(horizontal = 11.dp, vertical = 4.dp),
+                )
             }
         }
     }
@@ -688,7 +807,7 @@ private fun ComicPane() {
         loading = true; error = null
         runCatching { list = HuijingApi.comicList() }
             .onFailure { error = "阅漫加载失败：${it.message ?: ""}（确认猫包已加载、光鸭已登录）" }
-        if (list.isEmpty() && error == null) error = "光鸭「漫画」夹暂无漫画，或猫包未加载"
+        if (list.isEmpty() && error == null) error = "漫画数据源返回空（猫包 /gn-gy 接口未通或光鸭未登录）\n日志在我的→诊断日志，复制发回可定位"
         loading = false
     }
     Column(Modifier.fillMaxSize()) {
