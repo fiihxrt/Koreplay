@@ -3,6 +3,7 @@ package com.github.tvbox.osc.mobile.ext.gdmusic
 import android.app.Activity
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -31,6 +33,13 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Pause
@@ -57,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +100,16 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     var fullscreen by remember { mutableStateOf(MusicStore.getBoolean("fullscreen", true)) }
     var showPlayer by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+
+    // 侧滑/系统返回先在插件内退：队列 → 播放页 → 子页签回主页；
+    // 只有停在音乐主页时才交回壳子，避免从资料库一侧滑就退出音乐。
+    BackHandler(enabled = showQueue || showPlayer || tab != Tab.HOME) {
+        when {
+            showQueue -> showQueue = false
+            showPlayer -> showPlayer = false
+            else -> tab = Tab.HOME
+        }
+    }
 
     // 首页全屏：照 MusicK 沉浸，藏状态栏，离开恢复
     DisposableEffect(fullscreen) {
@@ -430,34 +450,151 @@ private fun SearchTab(platform: Platform, fg: Color, sub: Color, card: Color, on
 
 @Composable
 private fun LibraryTab(fg: Color, sub: Color, card: Color, onPlay: () -> Unit) {
-    var section by remember { mutableStateOf(0) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("收藏", "最近播放").forEachIndexed { i, label ->
-                Box(Modifier.clip(RoundedCornerShape(50))
-                    .background(if (section == i) Accent else card)
-                    .clickable { section = i }.padding(horizontal = 20.dp, vertical = 9.dp)) {
-                    Text(label, color = if (section == i) Color.White else fg, fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold)
-                }
+    // 照猫包 Apple Music 资料库：五条分类行 + 最近播放默认展开，
+    // 点分类行展开/收起；喜欢的音乐接收藏，最近播放接播放记录。
+    var expanded by remember { mutableStateOf(setOf("recent")) }
+    fun toggle(key: String) {
+        expanded = if (key in expanded) expanded - key else expanded + key
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        librarySection(
+            key = "liked", icon = Icons.Rounded.Favorite, title = "喜欢的音乐",
+            songs = MusicStore.favorites.toList(), emptyText = "还没有喜欢的音乐，播放页点爱心收藏",
+            expanded = "liked" in expanded, fg = fg, sub = sub,
+            onToggle = { toggle("liked") }, onPlay = onPlay,
+        )
+        librarySection(
+            key = "likedPlaylists", icon = Icons.Rounded.MusicNote, title = "喜欢的歌单",
+            songs = emptyList(), emptyText = "还没有喜欢的歌单",
+            expanded = "likedPlaylists" in expanded, fg = fg, sub = sub,
+            onToggle = { toggle("likedPlaylists") }, onPlay = onPlay,
+        )
+        librarySection(
+            key = "panPlaylists", icon = Icons.Rounded.Cloud, title = "网盘歌单",
+            songs = emptyList(), emptyText = "还没有网盘歌单",
+            expanded = "panPlaylists" in expanded, fg = fg, sub = sub,
+            onToggle = { toggle("panPlaylists") }, onPlay = onPlay,
+        )
+        librarySection(
+            key = "recent", icon = Icons.Rounded.History, title = "最近播放",
+            songs = MusicStore.history.toList(), emptyText = "还没有播放记录",
+            expanded = "recent" in expanded, fg = fg, sub = sub,
+            onToggle = { toggle("recent") }, onPlay = onPlay,
+        )
+        librarySection(
+            key = "downloaded", icon = Icons.Rounded.Download, title = "已下载",
+            songs = emptyList(), emptyText = "还没有已下载的音乐",
+            expanded = "downloaded" in expanded, fg = fg, sub = sub,
+            onToggle = { toggle("downloaded") }, onPlay = onPlay,
+        )
+    }
+}
+
+private fun LazyListScope.librarySection(
+    key: String,
+    icon: ImageVector,
+    title: String,
+    songs: List<Song>,
+    emptyText: String,
+    expanded: Boolean,
+    fg: Color,
+    sub: Color,
+    onToggle: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    item(key = "$key-header") {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clickable { onToggle() }
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, title, tint = Accent, modifier = Modifier.size(25.dp))
+                Spacer(Modifier.width(18.dp))
+                Text(title, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.weight(1f))
+                Text("${songs.size}", color = sub, fontSize = 16.sp)
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.ChevronRight,
+                    if (expanded) "收起" else "展开", tint = sub, modifier = Modifier.size(19.dp),
+                )
             }
+            LibraryDivider(sub)
         }
-        val songs = if (section == 0) MusicStore.favorites else MusicStore.history
+    }
+    if (expanded) {
         if (songs.isEmpty()) {
-            Column(Modifier.fillMaxSize().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Rounded.Favorite, null, tint = sub, modifier = Modifier.size(44.dp))
-                Spacer(Modifier.height(12.dp))
-                Text(if (section == 0) "还没有收藏，播放页点爱心收藏" else "还没有播放记录",
-                    color = sub, fontSize = 14.sp)
+            item(key = "$key-empty") {
+                Text(emptyText, color = sub, fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                LibraryDivider(sub)
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
-                itemsIndexed(songs.toList()) { i, song ->
-                    SongRow(song, fg, sub) { MusicPlayer.playList(songs.toList(), i); onPlay() }
+            itemsIndexed(songs, key = { _, song -> "$key-${song.key}" }) { i, song ->
+                LibrarySongRow(song, fg, sub) {
+                    MusicPlayer.playList(songs, i); onPlay()
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LibraryDivider(sub: Color) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(0.7.dp)
+        .background(sub.copy(alpha = 0.18f)))
+}
+
+@Composable
+private fun LibrarySongRow(song: Song, fg: Color, sub: Color, onClick: () -> Unit) {
+    val fav = MusicStore.isFavorite(song)
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable { onClick() }
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AsyncImage(song.cover, song.title,
+                Modifier.size(58.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2A2D36)),
+                contentScale = ContentScale.Crop)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(song.title, color = fg, fontSize = 16.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(5.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val (badgeBg, badgeFg) = when (song.platform) {
+                        Platform.TX -> Color(0xFFDFF5EA) to Color(0xFF14966F)
+                        Platform.WY -> Color(0xFFFFE3E6) to Accent
+                        Platform.KG -> Color(0xFFE1EEFF) to Color(0xFF2F6FDE)
+                        Platform.KW -> Color(0xFFFFEEDD) to Color(0xFFD97706)
+                    }
+                    Text(song.platform.label, color = badgeFg, fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(badgeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${song.artist}${if (song.album.isNotEmpty()) " · ${song.album}" else ""}",
+                        color = sub, fontSize = 13.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (song.durationMs > 0) {
+                Text(fmtTime(song.durationMs), color = sub, fontSize = 13.sp)
+                Spacer(Modifier.width(14.dp))
+            }
+            Icon(
+                if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                if (fav) "取消收藏" else "收藏",
+                tint = if (fav) Accent else sub,
+                modifier = Modifier.size(25.dp).clip(CircleShape)
+                    .clickable { MusicStore.toggleFavorite(song) }.padding(1.dp),
+            )
+        }
+        LibraryDivider(sub)
     }
 }
 
