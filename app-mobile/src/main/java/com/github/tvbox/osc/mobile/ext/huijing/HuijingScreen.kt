@@ -8,6 +8,8 @@ import android.content.Intent
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.media.MediaPlayer
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -352,7 +354,9 @@ private fun SearchBar(hint: String, onSearch: (String) -> Unit) {
 @Composable
 private fun DouyinPane(initialMode: Int = 0) {
     var mode by remember(initialMode) { mutableStateOf(initialMode) }
-    var videos by remember { mutableStateOf<List<HuijingApi.DyVideo>>(emptyList()) }
+    val videos = remember { mutableStateListOf<HuijingApi.DyVideo>() }
+    var loadingMore by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var dramas by remember { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -363,9 +367,9 @@ private fun DouyinPane(initialMode: Int = 0) {
     LaunchedEffect(Unit) { HuijingStore.loadCats() }
     LaunchedEffect(mode, reload, cat) {
         loading = true; error = null; webFeed = false
-        if (mode == 0) videos = emptyList()
+        if (mode == 0) videos.clear()
         runCatching {
-            if (mode == 0) videos = HuijingApi.douyinFeed(cat)
+            if (mode == 0) videos.addAll(HuijingApi.douyinFeed(cat))
             else dramas = HuijingApi.hongguoHome().second
         }.onFailure {
             HjLog.add("hongguo", "聚推失败 ${it.javaClass.simpleName} ${it.message}")
@@ -387,14 +391,29 @@ private fun DouyinPane(initialMode: Int = 0) {
         if (webFeed && mode == 0) {
             DyWebFeedLoader(
                 category = cat,
-                onVideos = { videos = it; webFeed = false; loading = false; error = null },
+                onVideos = { videos.clear(); videos.addAll(it); webFeed = false; loading = false; error = null },
                 onError = { webFeed = false; loading = false; error = it + "\n日志在：我的 → 诊断日志，复制发回可定位" },
             )
             Box(Modifier.fillMaxSize().background(Color.Black))
         }
         when {
             loading || error != null -> LoadingError(loading, error) { reload++ }
-            mode == 0 -> DyFeed(videos)
+            mode == 0 -> DyFeed(videos) {
+                // 快到底提前续拉：去重追加，不打断当前播放
+                if (!loadingMore) {
+                    loadingMore = true
+                    scope.launch {
+                        runCatching {
+                            val more = HuijingApi.douyinFeed(cat)
+                            val known = videos.map { it.id }.toSet()
+                            val fresh = more.filter { it.id !in known }
+                            videos.addAll(fresh)
+                            HjLog.add("dy", "续拉 +${fresh.size} 共${videos.size}")
+                        }.onFailure { HjLog.add("dy", "续拉失败 ${it.message}") }
+                        loadingMore = false
+                    }
+                }
+            }
             else -> DramaFeed(dramas)
         }
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp)) {
@@ -582,28 +601,105 @@ private fun formatCount(n: Long): String = when {
     else -> "0"
 }
 
+/**
+ * 抖音单条播放器：MediaPlayer + SurfaceView，实例按视频 id 复用不重建。
+ * 相邻页提前 prepareAsync 预缓冲，滑到当前页直接 start；首帧前由封面图遮盖不黑屏。
+ */
+private class DyPlayer(context: Context, private val url: String) {
+    val view = SurfaceView(context)
+    private val mp = MediaPlayer()
+    private var prepared = false
+    private var released = false
+    private var wantPlay = false
+    private var speed = 1f
+    var onFirstFrame: (() -> Unit)? = null
+
+    init {
+        mp.setOnPreparedListener {
+            prepared = true
+            it.isLooping = true
+            applyState()
+        }
+        mp.setOnInfoListener { _, what, _ ->
+            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onFirstFrame?.invoke()
+            false
+        }
+        mp.setOnErrorListener { _, what, extra ->
+            HjLog.add("dy", "播放错误 what=$what extra=$extra")
+            true
+        }
+        view.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                if (!released) runCatching { mp.setSurface(holder.surface) }
+            }
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                if (!released) runCatching { mp.setSurface(null) }
+            }
+        })
+        runCatching {
+            mp.setDataSource(url)
+            mp.prepareAsync()
+        }.onFailure { HjLog.add("dy", "预备失败 ${it.javaClass.simpleName} ${it.message}") }
+    }
+
+    private fun applyState() {
+        if (!prepared || released) return
+        runCatching {
+            mp.playbackParams = mp.playbackParams.setSpeed(speed)
+            if (wantPlay) {
+                if (!mp.isPlaying) mp.start()
+            } else if (mp.isPlaying) {
+                mp.pause()
+            }
+        }
+    }
+
+    fun setPlaying(play: Boolean, speed: Float) {
+        wantPlay = play
+        this.speed = speed
+        applyState()
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        runCatching { mp.stop() }
+        runCatching { mp.release() }
+    }
+}
+
 @Composable
-private fun DyFeed(videos: List<HuijingApi.DyVideo>) {
+private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     val pager = rememberPagerState(pageCount = { videos.size })
-    VerticalPager(pager, Modifier.fillMaxSize()) { page ->
+    // 当前条播放时：预取后面两条首段暖 CDN，快到底提前续拉 feed
+    LaunchedEffect(pager.currentPage, videos.size) {
+        val cur = pager.currentPage
+        listOf(cur + 2, cur + 3).forEach { i ->
+            videos.getOrNull(i)?.let { HuijingApi.prefetchHead(it.playUrl) }
+        }
+        if (videos.isNotEmpty() && cur >= videos.size - 4) onNeedMore()
+    }
+    // beyondViewportPageCount=1：上一条/下一条提前组合并预备播放器，滑动即播
+    VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
         val v = videos[page]
         var speed by remember(v.id) { mutableStateOf(1f) }
+        var firstFrame by remember(v.id) { mutableStateOf(false) }
+        val context = LocalContext.current
+        val player = remember(v.id) { DyPlayer(context, v.playUrl) }
+        DisposableEffect(v.id) { onDispose { player.release() } }
+        val isCurrent = pager.currentPage == page
+        LaunchedEffect(isCurrent, speed) { player.setPlaying(isCurrent, speed) }
         Box(Modifier.fillMaxSize()) {
-            if (pager.currentPage == page) {
-                AndroidView(
-                    factory = { ctx ->
-                        VideoView(ctx).apply {
-                            setVideoPath(v.playUrl)
-                            setOnPreparedListener { it.isLooping = true; it.playbackParams = it.playbackParams.setSpeed(speed); start() }
-                            setOnErrorListener { _, what, extra ->
-                                HjLog.add("dy", "播放错误 what=$what extra=$extra"); true
-                            }
-                        }
-                    },
-                    update = { it.setVideoPath(v.playUrl) },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
+            AndroidView(
+                factory = {
+                    player.onFirstFrame = { firstFrame = true }
+                    player.view
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            // 首帧前封面遮盖，不黑屏等
+            if (!firstFrame && v.cover.isNotEmpty()) {
                 AsyncImage(v.cover, v.desc, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             // 右栏原版：right:8px 垂直居中
@@ -1061,11 +1157,8 @@ private fun MinePane(onSwitchMode: () -> Unit = {}) {
 
 @Composable
 private fun DyLoginSection() {
-    var phone by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var official by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { HuijingStore.loadCats() }
     if (official) {
         Box(Modifier.fillMaxWidth().height(640.dp).clip(RoundedCornerShape(12.dp))) {
@@ -1101,56 +1194,6 @@ private fun DyLoginSection() {
                     .clickable { official = true }.padding(vertical = 12.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            Spacer(Modifier.height(10.dp))
-            Text("备选：原生手机号验证码（可能被滑块/风控拦，拦了就用上面的官方登录）", color = Dim, fontSize = 12.sp)
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                phone, { phone = it.filter { c -> c.isDigit() }.take(11) },
-                placeholder = { Text("手机号", color = Dim, fontSize = 14.sp) },
-                singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(50),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedContainerColor = Bg, unfocusedContainerColor = Bg,
-                    focusedBorderColor = Accent, unfocusedBorderColor = Line,
-                ),
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    code, { code = it.filter { c -> c.isDigit() }.take(6) },
-                    placeholder = { Text("短信验证码", color = Dim, fontSize = 14.sp) },
-                    singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(50),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                        focusedContainerColor = Bg, unfocusedContainerColor = Bg,
-                        focusedBorderColor = Accent, unfocusedBorderColor = Line,
-                    ),
-                )
-                Text(
-                    "发送验证码", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent).clickable {
-                        scope.launch {
-                            msg = runCatching { HuijingApi.dySendCode(phone) }
-                                .getOrElse { "发码失败：${it.message ?: ""}" }
-                        }
-                    }.padding(horizontal = 16.dp, vertical = 11.dp),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "登录", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Accent)
-                    .clickable {
-                        scope.launch {
-                            runCatching { HuijingApi.dyLogin(phone, code) }
-                                .onSuccess { HuijingStore.updateDyCookie(it); msg = "登录成功" }
-                                .onFailure { msg = "登录失败：${it.message ?: ""}" }
-                        }
-                    }.padding(vertical = 12.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("扫码登录在上面的官方登录页里，用抖音 App 扫", color = Dim, fontSize = 12.sp)
         }
         msg?.let {
             Spacer(Modifier.height(10.dp))

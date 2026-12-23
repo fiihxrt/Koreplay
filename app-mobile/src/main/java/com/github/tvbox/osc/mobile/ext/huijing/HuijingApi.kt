@@ -207,7 +207,7 @@ object HuijingApi {
         // web tab/feed 需 bdms 签名，原生拼 HTTP 拿不到，只作类目兜底。
         runCatching {
             val url = "https://aweme.snssdk.com/aweme/v1/feed/?device_platform=android" +
-                "&version_name=13.2.0&version_code=130200&aid=1128&count=12&type=0&max_cursor=0"
+                "&version_name=13.2.0&version_code=130200&aid=1128&count=20&type=0&max_cursor=0"
             val body = get(url, ua = "okhttp/3.12.1")
             val list = parseDyFeed(body)
             HjLog.add("dy", "app域feed 解析${list.size}条 status=${runCatching { JSONObject(body).optInt("status_code", -1) }.getOrDefault(-9)}")
@@ -224,6 +224,30 @@ object HuijingApi {
         return emptyList()
     }
 
+    private val prefetched = mutableSetOf<String>()
+
+    /** 预取视频首段（Range 512KB）暖 CDN，滑动到该条时首帧更快；同地址只预取一次。 */
+    suspend fun prefetchHead(url: String) {
+        if (url.isEmpty() || !synchronized(prefetched) { prefetched.add(url) }) return
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val c = URL(url).openConnection() as HttpURLConnection
+                c.connectTimeout = 8000; c.readTimeout = 12000
+                c.setRequestProperty("User-Agent", "okhttp/3.12.1")
+                c.setRequestProperty("Range", "bytes=0-524287")
+                val t0 = System.currentTimeMillis()
+                var n = 0L
+                c.inputStream.use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val r = input.read(buf); if (r < 0) break; n += r
+                    }
+                }
+                HjLog.add("dy", "预取首段 ${n / 1024}KB ${System.currentTimeMillis() - t0}ms")
+            }.onFailure { HjLog.add("dy", "预取失败 ${it.javaClass.simpleName}") }
+        }
+    }
+
     /** 解析 aweme feed JSON（原生/拦截共用）；递归收集带 video.play_addr 的对象，兼容 v1/v2 module 嵌套。 */
     fun parseDyFeed(body: String): List<DyVideo> {
         val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
@@ -234,7 +258,21 @@ object HuijingApi {
             when (node) {
                 is JSONObject -> {
                     val video = node.optJSONObject("video")
-                    val play = video?.optJSONObject("play_addr")?.optJSONArray("url_list")?.optString(0) ?: ""
+                    // 码率档：bit_rate 多档挑中低档（<=500kbps 里最高一档，没有就最低档），
+                    // 不默认 play_addr 最高档拖慢首帧；无 bit_rate 时回退 play_addr。
+                    val gears = video?.optJSONArray("bit_rate")
+                    var play = ""
+                    if (gears != null && gears.length() > 0) {
+                        val options = (0 until gears.length()).mapNotNull { i ->
+                            val g = gears.optJSONObject(i) ?: return@mapNotNull null
+                            val u = g.optJSONObject("play_addr")?.optJSONArray("url_list")?.optString(0) ?: ""
+                            if (u.isEmpty()) null else g.optLong("bit_rate") to u
+                        }.sortedBy { it.first }
+                        play = (options.lastOrNull { it.first in 1..500_000 } ?: options.firstOrNull())?.second ?: ""
+                    }
+                    if (play.isEmpty()) {
+                        play = video?.optJSONObject("play_addr")?.optJSONArray("url_list")?.optString(0) ?: ""
+                    }
                     val id = node.optString("aweme_id")
                     if (play.isNotEmpty() && id.isNotEmpty() && seen.add(id)) {
                         val author = node.optJSONObject("author")
@@ -256,31 +294,6 @@ object HuijingApi {
         }
         walk(root, 0)
         return out
-    }
-
-    // ---------- 抖音登录（手机号验证码 / 扫码，用户在插件内填） ----------
-    suspend fun dySendCode(phone: String): String {
-        val body = get(
-            "https://www.douyin.com/passport/web/send_code/?aid=6383&mobile=${enc(phone)}" +
-                "&type=3731&is6Digits=1",
-            referer = "https://www.douyin.com/",
-        )
-        val r = JSONObject(body)
-        val desc = r.optString("description").ifEmpty { r.optString("message") }
-        check(r.optInt("error_code", -1) == 0) { desc.ifEmpty { "发码失败（可能需图形验证码/签名）" } }
-        return "验证码已发送"
-    }
-
-    suspend fun dyLogin(phone: String, code: String): String {
-        val body = get(
-            "https://www.douyin.com/passport/web/login/?aid=6383&mobile=${enc(phone)}&code=${enc(code)}",
-            referer = "https://www.douyin.com/",
-        )
-        val r = JSONObject(body)
-        check(r.optInt("error_code", -1) == 0) {
-            r.optString("description").ifEmpty { "登录失败（验证码错误或需图形验证）" }
-        }
-        return body
     }
 
     // ---------- 听书：酷我听书公开接口 ----------
