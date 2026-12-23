@@ -47,8 +47,10 @@ import androidx.compose.ui.unit.sp
 import com.github.tvbox.osc.mobile.data.Episode
 import com.github.tvbox.osc.mobile.data.EpisodeMeta
 import com.github.tvbox.osc.mobile.data.EpisodeDisplayMode
+import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.QualityItem
+import com.github.tvbox.osc.mobile.data.panGroupIndex
 import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.ui.modern.EqualizerBars
 import com.github.tvbox.osc.mobile.ui.modern.ModernChip
@@ -81,26 +83,66 @@ private fun ChipSection(title: String, count: String?, modifier: Modifier, conte
 }
 
 @Composable
-internal fun ModernSourceSelector(sources: List<PlaySource>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    ChipSection("线路", "${sources.size} 条", modifier) {
-        items(sources.size) { index ->
-            val source = sources[index]
-            ModernChip(
-                label = source.flag.ifBlank { "线路${index + 1}" },
-                selected = index == selected,
-                onClick = { onSelect(index) },
-                height = 34.dp,
-                trailing = if (source.episodes.isEmpty()) ({
-                    Icon(Icons.Rounded.WarningAmber, contentDescription = "无剧集", tint = Color(0xFFFF9F0A), modifier = Modifier.size(14.dp))
-                }) else null,
-            )
+internal fun ModernSourceSelector(
+    sources: List<PlaySource>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    /** 非空 = 真三排：第一排网盘组、第二排组内原子线路；空 = 原单排播放源 */
+    groups: List<PanSourceGroup>? = null,
+) {
+    if (groups == null) {
+        ChipSection("播放源", "${sources.size} 条", modifier) {
+            items(sources.size) { index -> ModernSourceChip(sources, index, selected, onSelect) }
+        }
+        return
+    }
+    val groupIndex = panGroupIndex(groups, selected)
+    Column(modifier) {
+        ChipSection("网盘", "${groups.size} 个", Modifier) {
+            items(groups.size) { index ->
+                val group = groups[index]
+                ModernChip(
+                    label = group.name,
+                    selected = index == groupIndex,
+                    // 已在该组内不重复选源，避免清掉当前集与画质行
+                    onClick = { if (selected !in group.sourceIndices) onSelect(group.sourceIndices.first()) },
+                    height = 34.dp,
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        val indices = groups[groupIndex].sourceIndices
+        ChipSection("线路", "${indices.size} 条", Modifier) {
+            items(indices.size) { position -> ModernSourceChip(sources, indices[position], selected, onSelect) }
         }
     }
 }
 
 @Composable
-internal fun ModernQualitySelector(qualities: List<QualityItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    ChipSection("画质", null, modifier) {
+private fun ModernSourceChip(sources: List<PlaySource>, index: Int, selected: Int, onSelect: (Int) -> Unit) {
+    val source = sources[index]
+    ModernChip(
+        label = source.flag.ifBlank { "线路${index + 1}" },
+        selected = index == selected,
+        onClick = { onSelect(index) },
+        height = 34.dp,
+        trailing = if (source.episodes.isEmpty()) ({
+            Icon(Icons.Rounded.WarningAmber, contentDescription = "无剧集", tint = Color(0xFFFF9F0A), modifier = Modifier.size(14.dp))
+        }) else null,
+    )
+}
+
+@Composable
+internal fun ModernQualitySelector(
+    qualities: List<QualityItem>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    /** 两排时这排是子线路候选，标题「线路」；真三排时是第三排，标题「画质」 */
+    title: String = "线路",
+) {
+    ChipSection(title, null, modifier) {
         items(qualities.size) { index ->
             ModernChip(qualities[index].name, index == selected, onClick = { onSelect(index) }, height = 34.dp)
         }

@@ -162,8 +162,11 @@ import com.github.tvbox.osc.mobile.data.Episode
 import com.github.tvbox.osc.mobile.data.EpisodeDisplayMode
 import com.github.tvbox.osc.mobile.data.episodeLabel
 import com.github.tvbox.osc.mobile.data.LoadPhase
+import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.VodItem
+import com.github.tvbox.osc.mobile.data.panGroupIndex
+import com.github.tvbox.osc.mobile.data.panSourceGroups
 import com.github.tvbox.osc.mobile.ui.home.PosterCard
 import com.github.tvbox.osc.mobile.ui.image.rememberPicModel
 import com.github.tvbox.osc.mobile.ui.image.rememberBackdropLightIcons
@@ -1016,6 +1019,8 @@ private fun IntroTab(
     )
     val pageItems = paging.items
     val compact = mode == EpisodeDisplayMode.SHORT
+    // 真三排分组：网盘特征足够才分组，否则 null 保持原两排
+    val panGroups = remember(state.sources) { panSourceGroups(state.sources) }
     val limitGapPx = with(LocalDensity.current) { ItemTopGap.toPx() }
     val modern = com.github.tvbox.osc.mobile.ui.theme.isModernUi()
     BoxWithConstraints(Modifier.fillMaxSize().testTag("detailIntroViewport")) {
@@ -1064,6 +1069,7 @@ private fun IntroTab(
                                 selected = state.sourceIndex,
                                 onSelect = onSelectSource,
                                 modifier = Modifier.padding(top = ItemTopGap).onGloballyPositioned(gate::setLimit),
+                                groups = panGroups,
                             )
                         }
                         if (state.qualities.size > 1) {
@@ -1072,6 +1078,7 @@ private fun IntroTab(
                                 selected = state.qualityIndex,
                                 onSelect = onSelectQuality,
                                 modifier = Modifier.padding(top = ItemTopGap),
+                                title = if (panGroups != null) "画质" else "线路",
                             )
                         }
                         ModernEpisodeHeader(
@@ -1109,9 +1116,10 @@ private fun IntroTab(
                             modifier = Modifier
                                 .padding(start = 16.dp, end = 16.dp, top = ItemTopGap)
                                 .onGloballyPositioned(gate::setLimit),
+                            groups = panGroups,
                         )
                     }
-                    // 画质行：播放源下面一行，多画质才显示
+                    // 原画质行：播放源下面一行，多档才显示；两排时标题「线路」，真三排时第三排「画质」
                     if (!modern && state.qualities.size > 1) {
                         QualitySelector(
                             immersive = immersive,
@@ -1119,6 +1127,7 @@ private fun IntroTab(
                             selected = state.qualityIndex,
                             onSelect = onSelectQuality,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = ItemTopGap),
+                            title = if (panGroups != null) "画质" else "线路",
                         )
                     }
                     if (!modern) EpisodeHeader(
@@ -2116,58 +2125,109 @@ private fun ColumnScope.IntroDetailSheetContent(
 }
 
 @Composable
+private fun SelectorTitle(text: String, immersive: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Text(
+        text = text,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (immersive) Color.White else scheme.onSurface,
+        style = if (immersive) androidx.compose.ui.text.TextStyle(
+            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 8f),
+        ) else androidx.compose.ui.text.TextStyle.Default,
+    )
+}
+
+@Composable
+private fun SourceChip(label: String, isSelected: Boolean, warning: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (isSelected) scheme.primaryContainer else Color.Transparent)
+            .border(
+                width = 1.2.dp,
+                color = if (isSelected) scheme.primary
+                else scheme.outlineVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(16.dp),
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (isSelected) scheme.primary else scheme.onSurfaceVariant,
+        )
+        if (warning) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = scheme.error.copy(alpha = 0.7f),
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun SourceSelector(
     sources: List<PlaySource>,
     selected: Int,
     onSelect: (Int) -> Unit,
     immersive: Boolean = false,
     modifier: Modifier = Modifier,
+    /** 非空 = 真三排：第一排网盘组、第二排组内原子线路；空 = 原单排播放源 */
+    groups: List<PanSourceGroup>? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
     Column(modifier) {
-        Text(
-            text = "播放源",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (immersive) Color.White else scheme.onSurface,
-            style = if (immersive) androidx.compose.ui.text.TextStyle(
-                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 8f),
-            ) else androidx.compose.ui.text.TextStyle.Default,
-        )
-        Spacer(Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(sources.size) { index ->
-                val source = sources[index]
-                val isSelected = index == selected
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSelected) scheme.primaryContainer else Color.Transparent)
-                        .border(
-                            width = 1.2.dp,
-                            color = if (isSelected) scheme.primary
-                            else scheme.outlineVariant.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(16.dp),
-                        )
-                        .clickable { onSelect(index) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = source.flag.ifBlank { "线路${index + 1}" },
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) scheme.primary else scheme.onSurfaceVariant,
+        if (groups == null) {
+            SelectorTitle("播放源", immersive)
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(sources.size) { index ->
+                    val source = sources[index]
+                    SourceChip(
+                        label = source.flag.ifBlank { "线路${index + 1}" },
+                        isSelected = index == selected,
+                        warning = source.episodes.isEmpty(),
+                        onClick = { onSelect(index) },
                     )
-                    if (source.episodes.isEmpty()) {
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            Icons.Rounded.WarningAmber,
-                            contentDescription = null,
-                            tint = scheme.error.copy(alpha = 0.7f),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
+                }
+            }
+        } else {
+            val groupIndex = panGroupIndex(groups, selected)
+            SelectorTitle("网盘", immersive)
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(groups.size) { index ->
+                    val group = groups[index]
+                    SourceChip(
+                        label = group.name,
+                        isSelected = index == groupIndex,
+                        warning = false,
+                        // 已在该组内不重复选源，避免清掉当前集与画质行
+                        onClick = { if (selected !in group.sourceIndices) onSelect(group.sourceIndices.first()) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(ItemTopGap))
+            SelectorTitle("线路", immersive)
+            Spacer(Modifier.height(8.dp))
+            val indices = groups[groupIndex].sourceIndices
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(indices.size) { position ->
+                    val index = indices[position]
+                    val source = sources[index]
+                    SourceChip(
+                        label = source.flag.ifBlank { "线路${index + 1}" },
+                        isSelected = index == selected,
+                        warning = source.episodes.isEmpty(),
+                        onClick = { onSelect(index) },
+                    )
                 }
             }
         }
@@ -2175,8 +2235,9 @@ private fun SourceSelector(
 }
 
 /**
- * 画质行：播放源下面一行，「画质」标题 + 32dp 横排 chips，选中高亮；
+ * 原画质行：播放源下面一行，标题 + 32dp 横排 chips，选中高亮；
  * 点击直接换地址重播，不重新请求 spider。
+ * 两排时这排是子线路候选，标题「线路」；真三排时是第三排，标题「画质」。
  */
 @Composable
 private fun QualitySelector(
@@ -2185,11 +2246,12 @@ private fun QualitySelector(
     onSelect: (Int) -> Unit,
     immersive: Boolean = false,
     modifier: Modifier = Modifier,
+    title: String = "线路",
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(modifier) {
         Text(
-            text = "画质",
+            text = title,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = if (immersive) Color.White else scheme.onSurface,

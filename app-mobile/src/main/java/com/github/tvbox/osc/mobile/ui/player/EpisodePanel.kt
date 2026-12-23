@@ -75,7 +75,10 @@ import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.ui.modern.ModernIconButton
 import com.github.tvbox.osc.mobile.ui.detail.icon
 import com.orhanobut.hawk.Hawk
+import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
+import com.github.tvbox.osc.mobile.data.panGroupIndex
+import com.github.tvbox.osc.mobile.data.panSourceGroups
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
@@ -164,6 +167,8 @@ internal fun EpisodePanel(
     var reversed by remember { mutableStateOf(false) }
     val source = sources.getOrNull(sourceIndex)
     val episodes = source?.episodes.orEmpty()
+    // 真三排分组：网盘特征足够才分组，否则 null 保持原两排
+    val panGroups = remember(sources) { panSourceGroups(sources) }
     val paging = rememberEpisodePanelPaging(sourceIndex, source?.flag, episodes.size, episodeIndex, reversed, displayMode)
     val page = paging.page
     val pageCount = paging.pageCount
@@ -212,90 +217,50 @@ internal fun EpisodePanel(
                 qualities = qualities, qualityIndex = qualityIndex, onSelectQuality = onSelectQuality,
                 episodeCount = episodes.size, page = page, pageCount = pageCount, reversed = reversed,
                 onSelectPage = { paging.jumpTo(it * EpisodesPerPage) },
+                groups = panGroups,
             )
         }
-        // 播放源 chips
+        // 播放源 chips；真三排时拆网盘组 + 组内原子线路两行
         if (!compactControls && sources.isNotEmpty()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 8.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(scheme.surfaceContainerHighest.copy(alpha = 0.5f))
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                sources.forEachIndexed { index, source ->
-                    val selected = index == sourceIndex
-                    Row(
-                        Modifier
-                            .padding(end = 8.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) scheme.primaryContainer else Color.Transparent)
-                            .clickable { onSelectSource(index) }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = source.flag.ifBlank { "线路${index + 1}" },
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        )
-                        if (source.episodes.isEmpty()) {
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = scheme.error.copy(alpha = 0.85f),
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
-                }
+            if (panGroups == null) {
+                PanelChipRow(
+                    label = null,
+                    chips = sources.mapIndexed { index, source ->
+                        PanelChip(source.flag.ifBlank { "线路${index + 1}" }, index == sourceIndex, source.episodes.isEmpty())
+                    },
+                    onPick = onSelectSource,
+                )
+            } else {
+                val groupIndex = panGroupIndex(panGroups, sourceIndex)
+                PanelChipRow(
+                    label = "网盘",
+                    chips = panGroups.mapIndexed { index, group -> PanelChip(group.name, index == groupIndex) },
+                    onPick = { index ->
+                        val group = panGroups[index]
+                        // 已在该组内不重复选源，避免清掉当前集与画质行
+                        if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
+                    },
+                )
+                val indices = panGroups[groupIndex].sourceIndices
+                PanelChipRow(
+                    label = "线路",
+                    chips = indices.map { index ->
+                        val source = sources[index]
+                        PanelChip(source.flag.ifBlank { "线路${index + 1}" }, index == sourceIndex, source.episodes.isEmpty())
+                    },
+                    onPick = { position -> onSelectSource(indices[position]) },
+                )
             }
         }
 
-        // 画质行：播放源条下面的条形 chips；单画质不显示
+        // 原画质行：播放源条下面的条形 chips；单档不显示。
+        // 两排时这排是子线路候选，标题「线路」；真三排时是第三排，标题「画质」
         if (!compactControls && qualities.size > 1) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 8.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(scheme.surfaceContainerHighest.copy(alpha = 0.5f))
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "画质",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp, end = 4.dp),
-                )
-                qualities.forEachIndexed { index, quality ->
-                    val selected = index == qualityIndex
-                    Row(
-                        Modifier
-                            .padding(end = 8.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) scheme.primaryContainer else Color.Transparent)
-                            .clickable { onSelectQuality(index) }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = quality.name,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            PanelChipRow(
+                label = if (panGroups != null) "画质" else "线路",
+                chips = qualities.mapIndexed { index, quality -> PanelChip(quality.name, index == qualityIndex) },
+                onPick = onSelectQuality,
+            )
         }
 
         // 分页 chips（超过 50 集才显示）
@@ -440,6 +405,61 @@ internal fun EpisodePanel(
     }
 }
 
+private data class PanelChip(val label: String, val selected: Boolean, val warning: Boolean = false)
+
+/** 面板里一行条形 chips（网盘/线路/画质共用）；label 空则不显示行标题，保持原播放源行形态 */
+@Composable
+private fun PanelChipRow(label: String?, chips: List<PanelChip>, onPick: (Int) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(scheme.surfaceContainerHighest.copy(alpha = 0.5f))
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (label != null) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+            )
+        }
+        chips.forEachIndexed { index, chip ->
+            Row(
+                Modifier
+                    .padding(end = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (chip.selected) scheme.primaryContainer else Color.Transparent)
+                    .clickable { onPick(index) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = chip.label,
+                    fontSize = 13.sp,
+                    fontWeight = if (chip.selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (chip.selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                )
+                if (chip.warning) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = scheme.error.copy(alpha = 0.85f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 private data class CompactEpisodeOption(
     val key: String,
     val label: String,
@@ -462,19 +482,40 @@ private fun CompactEpisodeOptions(
     pageCount: Int,
     reversed: Boolean,
     onSelectPage: (Int) -> Unit,
+    /** 非空 = 真三排：网盘组 + 组内原子线路 + 画质；空 = 原两排 */
+    groups: List<PanSourceGroup>? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val options = buildList {
-        if (sources.isNotEmpty()) {
+        if (sources.isNotEmpty() && groups == null) {
             add(CompactEpisodeOption("sources-label", "播放源"))
             sources.forEachIndexed { index, source ->
                 add(CompactEpisodeOption("source-" + index, source.flag.ifBlank { "线路" + (index + 1) },
                     selected = index == sourceIndex, warning = source.episodes.isEmpty(),
                     onClick = { onSelectSource(index) }))
             }
+        } else if (groups != null) {
+            val groupIndex = panGroupIndex(groups, sourceIndex)
+            add(CompactEpisodeOption("pan-label", "网盘"))
+            groups.forEachIndexed { index, group ->
+                add(CompactEpisodeOption("pan-" + index, group.name,
+                    selected = index == groupIndex,
+                    onClick = {
+                        // 已在该组内不重复选源，避免清掉当前集与画质行
+                        if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
+                    }))
+            }
+            add(CompactEpisodeOption("sources-label", "线路"))
+            groups[groupIndex].sourceIndices.forEach { index ->
+                val source = sources[index]
+                add(CompactEpisodeOption("source-" + index, source.flag.ifBlank { "线路" + (index + 1) },
+                    selected = index == sourceIndex, warning = source.episodes.isEmpty(),
+                    onClick = { onSelectSource(index) }))
+            }
         }
         if (qualities.size > 1) {
-            add(CompactEpisodeOption("qualities-label", "画质"))
+            // 两排时这排是子线路候选，标题「线路」；真三排时是第三排，标题「画质」
+            add(CompactEpisodeOption("qualities-label", if (groups != null) "画质" else "线路"))
             qualities.forEachIndexed { index, quality ->
                 add(CompactEpisodeOption("quality-" + index, quality.name, selected = index == qualityIndex,
                     onClick = { onSelectQuality(index) }))

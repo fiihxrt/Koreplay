@@ -37,6 +37,7 @@ object PlaybackPrefs {
     private const val KEY_GESTURE_SEEK = "mobile_gesture_seek"
     private const val KEY_GESTURE_LEVEL = "mobile_gesture_level"
     private const val KEY_CONTROL_STYLE = "mobile_player_style"
+    private const val KEY_SUB_TRANSLATE = "mobile_sub_translate"
 
     const val STYLE_CLASSIC = 0
     const val STYLE_CINEMA = 1
@@ -232,6 +233,18 @@ object PlaybackPrefs {
         get() = Hawk.get(KEY_GESTURE_LEVEL, true)
         set(value) { Hawk.put(KEY_GESTURE_LEVEL, value) }
 
+    /**
+     * 字幕翻译（双语）：外挂 / 内嵌外文字幕下方补一行中文译文，默认关。
+     * 包一层 Compose 状态，播放中在字幕面板或设置里切换都即时生效。
+     */
+    private val subtitleTranslateState = mutableStateOf(Hawk.get(KEY_SUB_TRANSLATE, false))
+    var subtitleTranslate: Boolean
+        get() = subtitleTranslateState.value
+        set(value) {
+            subtitleTranslateState.value = value
+            Hawk.put(KEY_SUB_TRANSLATE, value)
+        }
+
     fun reset() {
         Hawk.delete(com.github.tvbox.osc.player.ExoPlayer.VIDEO_DECODE_KEY)
         Hawk.delete(com.github.tvbox.osc.player.ExoPlayer.AUDIO_DECODE_KEY)
@@ -244,9 +257,10 @@ object PlaybackPrefs {
             KEY_NEXT_PRECACHE_LEVEL, KEY_NEXT_SEAMLESS,
             KEY_RESUME_PROGRESS, KEY_REMEMBER_SPEED,
             KEY_AUTO_FULLSCREEN, KEY_FULLSCREEN_ORIENTATION, KEY_CELLULAR_HINT, KEY_DANMAKU_TOAST, KEY_DOUBLE_TAP, KEY_SEEK_STEP,
-            KEY_LONG_PRESS_SPEED, KEY_GESTURE_SEEK, KEY_GESTURE_LEVEL,
+            KEY_LONG_PRESS_SPEED, KEY_GESTURE_SEEK, KEY_GESTURE_LEVEL, KEY_SUB_TRANSLATE,
         ).forEach { Hawk.delete(it) }
         backgroundPlayState.value = false
+        subtitleTranslateState.value = false
         controlStyle = STYLE_CLASSIC
         render = 1
         engine = 2

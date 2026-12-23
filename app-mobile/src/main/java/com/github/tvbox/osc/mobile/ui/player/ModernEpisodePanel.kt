@@ -51,6 +51,8 @@ import com.github.tvbox.osc.mobile.ui.detail.ModernEpisodeCard
 import com.github.tvbox.osc.mobile.data.EpisodeMeta
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.QualityItem
+import com.github.tvbox.osc.mobile.data.panGroupIndex
+import com.github.tvbox.osc.mobile.data.panSourceGroups
 import com.github.tvbox.osc.mobile.ui.detail.ModernRichEpisodeCell
 import com.github.tvbox.osc.mobile.ui.modern.EqualizerBars
 import com.github.tvbox.osc.mobile.ui.modern.ModernChip
@@ -109,17 +111,27 @@ internal fun ModernEpisodePanel(
             toolbarActions()
             ModernIconButton(ModernIcons.Close, "关闭", onClick = onDismiss, size = 30.dp, iconSize = 15.dp, tint = palette.secondary)
         }
-        if (sources.isNotEmpty()) ChipRow {
-            items(sources.size) { index ->
-                val source = sources[index]
-                ModernChip(
-                    source.flag.ifBlank { "线路${index + 1}" },
-                    index == sourceIndex,
-                    onClick = { onSelectSource(index) },
-                    trailing = if (source.episodes.isEmpty()) ({
-                        Icon(Icons.Rounded.WarningAmber, contentDescription = "无剧集", tint = Color(0xFFFF9F0A), modifier = Modifier.size(14.dp))
-                    }) else null,
-                )
+        // 真三排：网盘组行 + 组内原子线路行 + 原画质行；无网盘特征保持原两行
+        val panGroups = remember(sources) { panSourceGroups(sources) }
+        if (sources.isNotEmpty() && panGroups == null) ChipRow {
+            items(sources.size) { index -> ModernPanelSourceChip(sources, index, sourceIndex, onSelectSource) }
+        }
+        if (panGroups != null) {
+            val groupIndex = panGroupIndex(panGroups, sourceIndex)
+            ChipRow {
+                items(panGroups.size) { index ->
+                    val group = panGroups[index]
+                    ModernChip(
+                        group.name,
+                        index == groupIndex,
+                        // 已在该组内不重复选源，避免清掉当前集与画质行
+                        onClick = { if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first()) },
+                    )
+                }
+            }
+            val indices = panGroups[groupIndex].sourceIndices
+            ChipRow {
+                items(indices.size) { position -> ModernPanelSourceChip(sources, indices[position], sourceIndex, onSelectSource) }
             }
         }
         if (qualities.size > 1) ChipRow {
@@ -214,6 +226,19 @@ internal fun ModernEpisodePanel(
     }
     fullName?.let { (label, name) -> EpisodeNameCard(label, name) { fullName = null } }
     }
+}
+
+@Composable
+private fun ModernPanelSourceChip(sources: List<PlaySource>, index: Int, sourceIndex: Int, onSelectSource: (Int) -> Unit) {
+    val source = sources[index]
+    ModernChip(
+        source.flag.ifBlank { "线路${index + 1}" },
+        index == sourceIndex,
+        onClick = { onSelectSource(index) },
+        trailing = if (source.episodes.isEmpty()) ({
+            Icon(Icons.Rounded.WarningAmber, contentDescription = "无剧集", tint = Color(0xFFFF9F0A), modifier = Modifier.size(14.dp))
+        }) else null,
+    )
 }
 
 @Composable

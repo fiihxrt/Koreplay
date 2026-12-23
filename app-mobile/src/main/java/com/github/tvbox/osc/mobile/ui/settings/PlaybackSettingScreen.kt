@@ -164,6 +164,9 @@ fun PlaybackSettingScreen(onBack: () -> Unit, onOpenEpisodeRules: () -> Unit = {
     val gestureSeek = remember(resetKey) { Pref(PlaybackPrefs.gestureSeek) { PlaybackPrefs.gestureSeek = it } }
     val gestureLevel = remember(resetKey) { Pref(PlaybackPrefs.gestureLevel) { PlaybackPrefs.gestureLevel = it } }
     val controlStyle = remember(resetKey) { Pref(PlaybackPrefs.controlStyle) { PlaybackPrefs.controlStyle = it } }
+    val subtitleTranslate = remember(resetKey) {
+        Pref(PlaybackPrefs.subtitleTranslate) { PlaybackPrefs.subtitleTranslate = it }
+    }
 
     val ijkCodecs = remember {
         runCatching { com.github.tvbox.osc.api.ApiConfig.get().ijkCodes?.map { it.name } }
@@ -441,6 +444,21 @@ fun PlaybackSettingScreen(onBack: () -> Unit, onOpenEpisodeRules: () -> Unit = {
                 subtitle = "跟随屏幕刷新逐帧绘制，高刷屏更顺滑；关闭改用旧引擎，下次打开播放器生效",
                 checked = frameDanmaku.value,
                 onCheckedChange = frameDanmaku::set,
+                divider = false,
+            )
+        }
+
+        SettingsGroup(
+            "字幕",
+            footer = "播放器字幕面板里也能一键开关，正在播放时切换即时生效。译文联网获取，翻不了时只显示原文，不影响播放。",
+        ) {
+            SettingsSwitchRow(
+                title = "字幕翻译（双语）",
+                icon = Icons.Rounded.Subtitles,
+                iconColor = SettingsTint.Teal,
+                subtitle = "外挂 / 内嵌外文字幕下方补一行中文译文；已是中文的字幕不重复翻译",
+                checked = subtitleTranslate.value,
+                onCheckedChange = subtitleTranslate::set,
                 divider = false,
             )
         }

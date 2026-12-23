@@ -488,6 +488,19 @@ private fun SubtitleSheetContent(session: PlayerSession, onDismiss: () -> Unit) 
         listOf(-1000 to "-1s", -500 to "-0.5s", 500 to "+0.5s", 1000 to "+1s")
             .forEach { (ms, label) -> PanelChip(label, selected = false) { session.shiftSubtitle(ms.toLong()) } }
     }
+    PanelSection("翻译")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        ProSwitchRow(
+            title = "字幕翻译（双语）",
+            checked = session.subtitleTranslate,
+        ) { session.setSubtitleTranslate(it) }
+        Text(
+            text = "外文字幕下方显示中文译文，联网翻译；翻不了时只显示原文",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+    }
 }
 
 /** 弹幕设置：开关 + 带重置的滑条，拖动实时预览、松手持久化 */

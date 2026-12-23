@@ -52,14 +52,13 @@ enum class UiStyle(val label: String) {
 
 /** 主题与外观的全部设置 */
 data class ThemeConfig(
-    // GDriplay 全界面黑底影院风默认：现代界面 + 深色 + OLED 纯黑 + 图标同款青碧强调色
-    val uiStyle: UiStyle = UiStyle.MODERN,
-    val mode: ThemeMode = ThemeMode.DARK,
+    val uiStyle: UiStyle = UiStyle.CLASSIC,
+    val mode: ThemeMode = ThemeMode.LIGHT,
     /** 强调色种子（ARGB），浅/深两套主色由它推导 */
-    val accent: Int = 0xFF0FB5AC.toInt(),
+    val accent: Int = AccentPresets.Default.argb,
     /** Android 12+ 跟随系统壁纸取色，开启时忽略 [accent] */
     val dynamicColor: Boolean = false,
-    val darkStyle: DarkStyle = DarkStyle.OLED,
+    val darkStyle: DarkStyle = DarkStyle.STANDARD,
     /** 背景随强调色染色的强度 0..1 */
     val tint: Float = 0f,
     val fontScale: FontScale = FontScale.NORMAL,
@@ -91,6 +90,8 @@ object ThemeState {
     private const val LEGACY_DARK_KEY = "darkTheme"
     /** 默认强调色从琥珀换成钴蓝后的一次性迁移标记 */
     private const val ACCENT_MIGRATION_KEY = "themeAccentMigratedCobalt"
+    /** GDriplay 黑底影院风默认恢复原版后的一次性迁移标记 */
+    private const val GD_DEFAULT_MIGRATION_KEY = "themeGdriplayDefaultRestored"
     const val MAX_CUSTOM_COLORS = 8
 
     private val _config = MutableStateFlow(load())
@@ -170,10 +171,12 @@ object ThemeState {
     }
 
     private fun load(): ThemeConfig {
-        Hawk.get<String>(KEY, null)?.let { saved -> ThemeCodec.decode(saved)?.let { return migrateAccentOnce(it) } }
+        Hawk.get<String>(KEY, null)?.let { saved -> ThemeCodec.decode(saved)?.let { return migrateGdriplayDefaultOnce(migrateAccentOnce(it)) } }
         // 新装用户直接用新默认色，标记为已迁移，以后手动选琥珀不会被改掉
         Hawk.put(ACCENT_MIGRATION_KEY, true)
-        return ThemeConfig()
+        Hawk.put(GD_DEFAULT_MIGRATION_KEY, true)
+        val legacyDark = Hawk.get<Boolean>(LEGACY_DARK_KEY, false) ?: false
+        return ThemeConfig(mode = if (legacyDark) ThemeMode.DARK else ThemeMode.LIGHT)
     }
 
     /** 老用户升级：旧默认琥珀只自动换成钴蓝一次，之后用户自己再选琥珀照常保留 */
@@ -183,6 +186,30 @@ object ThemeState {
         if (migrated != config) Hawk.put(KEY, ThemeCodec.encode(migrated))
         Hawk.put(ACCENT_MIGRATION_KEY, true)
         return migrated
+    }
+
+    /**
+     * GDriplay 旧版默认是现代+深色+OLED纯黑+青碧强调色；改过任一外观设置的用户
+     * 会把这套默认整份存下来，升级后光改默认值不会生效。这里只把与旧默认四项
+     * 完全一致的存档一次性恢复原版默认，其余设置（字号/导航/自定义色等）保留；
+     * 之后用户自己再选回深色青碧照常保留。
+     */
+    private fun migrateGdriplayDefaultOnce(config: ThemeConfig): ThemeConfig {
+        if (Hawk.get<Boolean>(GD_DEFAULT_MIGRATION_KEY, false) == true) return config
+        Hawk.put(GD_DEFAULT_MIGRATION_KEY, true)
+        val isGdriplayDefault = config.uiStyle == UiStyle.MODERN &&
+            config.mode == ThemeMode.DARK &&
+            config.accent == 0xFF0FB5AC.toInt() &&
+            config.darkStyle == DarkStyle.OLED
+        if (!isGdriplayDefault) return config
+        val restored = config.copy(
+            uiStyle = UiStyle.CLASSIC,
+            mode = ThemeMode.LIGHT,
+            accent = AccentPresets.Default.argb,
+            darkStyle = DarkStyle.STANDARD,
+        )
+        Hawk.put(KEY, ThemeCodec.encode(restored))
+        return restored
     }
 }
 

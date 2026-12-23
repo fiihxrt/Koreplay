@@ -1,0 +1,93 @@
+package com.github.tvbox.osc.mobile.data
+
+/**
+* 真三排（网盘 / 线路 / 画质）的壳子侧分组：不改猫包协议，
+* 只把播放源名（vod_play_from 的 flag）按网盘变体前缀归组。
+* 第一排选网盘组，第二排选组内原子线路，第三排仍是原画质行数据。
+*
+* 例：夸克免登-2、夸克免登-3 → 组「夸克免登」；夸克(免登)-2 同组；
+* 百度无限、百度 → 两个组；无网盘特征的线路归「其他」组，不丢线路。
+*/
+internal data class PanSourceGroup(
+val name: String,
+/** 组内原子线路在 sources 里的原始下标，顺序与源一致 */
+val sourceIndices: List<Int>,
+)
+
+/** 前缀 → 组名；长前缀在前，夸克免登/百度无限/UC免登与普通版分开成组 */
+private val PAN_PREFIXES: List<Pair<String, String>> = listOf(
+"夸克免登" to "夸克免登",
+"百度无限" to "百度无限",
+"UC免登" to "UC免登",
+"中国移动云盘" to "移动",
+"移动云盘" to "移动",
+"天翼云盘" to "天翼",
+"阿里云盘" to "阿里",
+"阿里云" to "阿里",
+"迅雷云盘" to "迅雷",
+"UC网盘" to "UC",
+"115网盘" to "115",
+"123云盘" to "123",
+"123网盘" to "123",
+"PIKPAK" to "PikPak",
+"夸克" to "夸克",
+"百度" to "百度",
+"光鸭" to "光鸭",
+"天翼" to "天翼",
+"阿里" to "阿里",
+"移动" to "移动",
+"迅雷" to "迅雷",
+"UC" to "UC",
+"115" to "115",
+"123" to "123",
+)
+
+/**
+* 前缀后允许直接跟的后缀词：夸克网盘、光鸭云磁、115秒传、百度VIP 等仍算该网盘；
+* 百度百科、移动端这类跟其它汉字的名字不算，避免误伤普通线路名。
+*/
+private val PAN_SUFFIXES = listOf(
+"免登", "无限", "云盘", "网盘", "云磁", "秒传", "云播", "影视",
+"极速", "高清", "超清", "蓝光", "专线", "备用", "默认", "正片", "线路", "官方", "分享", "云", "盘",
+)
+
+/** 识别一条线路名的网盘组名，无网盘特征返回 null */
+internal fun panGroupName(flag: String): String? {
+// 夸克(免登)-2 / 【百度】无限 / UC 免登 → 去括号空格后按前缀认，含 -2 复合后缀
+val normalized = flag.trim()
+.filterNot { it.isWhitespace() || it in "()（）[]《》"}
+.uppercase()
+if (normalized.isEmpty()) return null
+for ((prefix, group) in PAN_PREFIXES) {
+if (!normalized.startsWith(prefix)) continue
+val rest = normalized.removePrefix(prefix)
+if (rest.isEmpty()) return group
+val first = rest.first()
+if (first.isDigit() || first in "-_·.：:丨|/\\~～+＋") return group
+if (first in 'A'..'Z') return group // 百度VIP、夸克4K 已由数字分支覆盖
+if (PAN_SUFFIXES.any { rest.startsWith(it)}) return group
+// 前缀命中但后缀是无关汉字（如百度百科）：不是网盘线，不再试更短前缀
+return null
+}
+return null
+}
+
+/**
+* 按网盘变体分组；不适合三排时返回 null，调用方保持原两排不回归：
+* 线路不足 2 条、或带网盘特征的线路不足 2 条（如单条夸克 + 一条官方线）都不分组。
+* 分组时无网盘特征的线路归「其他」组，组序按各组首条线路的出现顺序。
+*/
+internal fun panSourceGroups(sources: List<PlaySource>): List<PanSourceGroup>? {
+if (sources.size < 2) return null
+val names = sources.map { panGroupName(it.flag)}
+if (names.count { it!= null} < 2) return null
+val grouped = LinkedHashMap<String, MutableList<Int>>()
+names.forEachIndexed { index, name ->
+grouped.getOrPut(name?: "其他") { mutableListOf()} += index
+}
+return grouped.map { (name, indices) -> PanSourceGroup(name, indices)}
+}
+
+/** 当前线路所在组下标；sourceIndex 越界时回第一组 */
+internal fun panGroupIndex(groups: List<PanSourceGroup>, sourceIndex: Int): Int =
+groups.indexOfFirst { sourceIndex in it.sourceIndices}.takeIf { it >= 0}?: 0

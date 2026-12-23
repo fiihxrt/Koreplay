@@ -16,6 +16,7 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.media3.common.MediaChapter
 import androidx.media3.common.MediaEdition
+import androidx.media3.common.text.Cue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,6 +104,10 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     private val subtitleView = SimpleSubtitleView(context)
     internal val exoSubtitleView = MobileSubtitleView(context)
     private var subtitleGeneration = 0
+
+    /** 最近一条原始字幕（未翻译），字幕翻译开关切换 / 译文回来时按它重渲染 */
+    private var lastCues: List<Cue> = emptyList()
+    private var lastExternalSubtitle: com.github.tvbox.osc.subtitle.model.Subtitle? = null
     internal var externalSubtitleUrl by mutableStateOf("")
         private set
     internal val externalTextTracks: List<ExternalSubtitle>
@@ -405,6 +410,11 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         )
         exoSubtitleView.visibility = View.GONE
         host.addView(exoSubtitleView, FrameLayout.LayoutParams(-1, -1))
+        // 外挂字幕先过这里再上屏：字幕翻译（双语）在这里给原文补译文行。
+        // 引擎原本直接回调 subtitleView 自己，改道后由 renderExternalSubtitle 转交，
+        // 关闭翻译时原样透传，行为与原来一致。
+        // 引擎在主线程回调（DefaultSubtitleEngine 的 Handler 绑主 Looper），直接渲染
+        subtitleView.setOnSubtitleChangeListener { subtitle -> renderExternalSubtitle(subtitle) }
         // 外挂字幕的留白按画面高度算：转屏、进出全屏后重新算一次
         host.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) layoutExternalSubtitle()
@@ -992,6 +1002,8 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         }
         if (kind == TrackKind.Subtitle) {
             externalSubtitleUrl = ""
+            lastExternalSubtitle = null
+            lastCues = emptyList()
             subtitleView.reset()
             subtitleOn = true
             updateSubtitleVisibility()
@@ -1073,6 +1085,87 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
             subtitleView.setShadowLayer(3f, 0f, 0f, android.graphics.Color.BLACK)
         } else {
             subtitleView.setShadowLayer(0f, 0f, 0f, android.graphics.Color.TRANSPARENT)
+        }
+    }
+
+    /** 字幕翻译（双语）开关，与设置 → 播放设置是同一个开关，播放中切换即时生效 */
+    val subtitleTranslate: Boolean get() = PlaybackPrefs.subtitleTranslate
+
+    fun setSubtitleTranslate(on: Boolean) {
+        PlaybackPrefs.subtitleTranslate = on
+        renderCues(lastCues)
+        renderExternalSubtitle(lastExternalSubtitle)
+    }
+
+    /** 当前画面上走的是不是 Media3 内挂字幕（与 updateSubtitleVisibility 同一判断） */
+    private fun exoSubtitleActive(): Boolean =
+        media3Available && videoView.mediaPlayer is ExoPlayer &&
+            (externalSubtitleUrl.isBlank() || isPgsSubtitle(externalSubtitleUrl))
+
+    /**
+     * 内挂字幕（Media3 cue）上屏。翻译开时：文本 cue 原文照常显示，译文已缓存就
+     * 直接拼成双语（原文 + 换行 + 译文，保留 cue 原有位置 / 样式），没缓存就异步
+     * 请求、回来后按最新一条 cue 重渲染；位图字幕（PGS 等）没有文本，原样透传。
+     * 翻译失败只留原文，不阻塞播放。
+     */
+    private fun renderCues(cues: List<Cue>) {
+        lastCues = cues
+        if (!subtitleTranslate || !exoSubtitleActive()) {
+            exoSubtitleView.setCues(cues)
+            return
+        }
+        exoSubtitleView.setCues(cues.map { cue ->
+            val raw = cue.text?.toString() ?: return@map cue
+            val cleaned = cleanSubtitleText(raw)
+            if (!shouldTranslateSubtitle(cleaned)) return@map cue
+            val translated = SubtitleTranslator.cached(cleaned)
+            if (translated == null) {
+                requestSubtitleTranslation(cleaned)
+                cue
+            } else {
+                cue.buildUpon().setText("$raw\n$translated").build()
+            }
+        })
+    }
+
+    /**
+     * 外挂字幕 / IJK 内挂 timed text 上屏，规则同 [renderCues]。
+     * 不改引擎给的原始对象（它可能被复用），双语时拼一个新 Subtitle 转交视图；
+     * 歌词模式（lines）不翻译、原样透传。只在主线程调用。
+     */
+    private fun renderExternalSubtitle(subtitle: com.github.tvbox.osc.subtitle.model.Subtitle?) {
+        lastExternalSubtitle = subtitle
+        if (subtitle == null || subtitle.lines != null || !subtitleTranslate || exoSubtitleActive()) {
+            subtitleView.onSubtitleChanged(subtitle)
+            return
+        }
+        val cleaned = cleanSubtitleText(subtitle.content.orEmpty())
+        if (!shouldTranslateSubtitle(cleaned)) {
+            subtitleView.onSubtitleChanged(subtitle)
+            return
+        }
+        val translated = SubtitleTranslator.cached(cleaned)
+        if (translated == null) {
+            requestSubtitleTranslation(cleaned)
+            subtitleView.onSubtitleChanged(subtitle)
+            return
+        }
+        val bilingual = com.github.tvbox.osc.subtitle.model.Subtitle()
+        // 视图走 Html.fromHtml，译文里的 < > & 要转义，免得被当标签吃掉
+        val escaped = translated.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace("{", "&#123;").replace("}", "&#125;")
+        bilingual.content = subtitle.content.orEmpty() + "\n" + escaped
+        subtitleView.onSubtitleChanged(bilingual)
+    }
+
+    /** 译文回来后按当前最新一条字幕重渲染；字幕已经翻篇就只是多刷一次，不会串行 */
+    private fun requestSubtitleTranslation(cleaned: String) {
+        SubtitleTranslator.request(cleaned, ioScope) {
+            main.post {
+                if (!subtitleTranslate) return@post
+                renderCues(lastCues)
+                renderExternalSubtitle(lastExternalSubtitle)
+            }
         }
     }
 
@@ -1681,7 +1774,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                 subtitleView.post {
                     val item = com.github.tvbox.osc.subtitle.model.Subtitle()
                     item.content = body
-                    subtitleView.onSubtitleChanged(item)
+                    renderExternalSubtitle(item)
                 }
             }
         }
@@ -1689,7 +1782,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
             val generation = subtitleGeneration
             player.setOnCuesListener { cues ->
                 exoSubtitleView.post {
-                    if (generation == subtitleGeneration) exoSubtitleView.setCues(cues.orEmpty())
+                    if (generation == subtitleGeneration) renderCues(cues.orEmpty())
                 }
             }
             player.setInternalSubtitleDelay(subtitleDelay.toInt())
@@ -1702,6 +1795,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
 
     internal fun selectExternalSubtitle(url: String) {
         externalSubtitleUrl = url
+        lastExternalSubtitle = null
         subtitleView.text = ""
         subtitleView.setSubtitlePath(url)
         subtitleOn = true
@@ -1712,8 +1806,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         android.net.Uri.parse(uri).path?.endsWith(".sup", ignoreCase = true) == true
 
     private fun updateSubtitleVisibility() {
-        val useExo = media3Available && videoView.mediaPlayer is ExoPlayer &&
-            (externalSubtitleUrl.isBlank() || isPgsSubtitle(externalSubtitleUrl))
+        val useExo = exoSubtitleActive()
         exoSubtitleView.visibility = if (subtitleOn && useExo) View.VISIBLE else View.GONE
         subtitleView.visibility = if (subtitleOn && !useExo) View.VISIBLE else View.GONE
     }
@@ -1721,6 +1814,8 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     private fun clearSubtitleOutput() {
         subtitleGeneration++
         boundSubtitlePlayer = null
+        lastCues = emptyList()
+        lastExternalSubtitle = null
         externalSubtitleUrl = ""
         subtitleOn = false
         subtitleView.reset()
