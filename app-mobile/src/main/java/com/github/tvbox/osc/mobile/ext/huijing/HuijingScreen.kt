@@ -612,7 +612,6 @@ private fun ActionRail(liked: Boolean, likeCount: Long, commentCount: Long, onLi
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.clickable { onComment() },
         ) {
             Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
             Text(formatCount(commentCount), color = Color.White, fontSize = 12.sp)
