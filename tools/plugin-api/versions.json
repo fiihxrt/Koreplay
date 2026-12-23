@@ -1,12 +1,12 @@
 {
   "hostApi": 1,
-  "hostVersion": "1.0.3",
+  "hostVersion": "1.0.4",
   "plugins": {
     "ui": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.2",
-        "armeabi-v7a": "1.0.2"
+        "arm64-v8a": "1.0.3",
+        "armeabi-v7a": "1.0.3"
       }
     },
     "java": {
@@ -74,8 +74,8 @@
     },
     "gdmusic": {
       "versions": {
-        "arm64-v8a": "1.0.0",
-        "armeabi-v7a": "1.0.0"
+        "arm64-v8a": "1.0.1",
+        "armeabi-v7a": "1.0.1"
       }
     }
   }

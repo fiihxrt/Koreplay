@@ -24,7 +24,7 @@ class PluginEntry : MobileExtension {
                 icon = Icons.Outlined.LibraryMusic,
                 activeIcon = Icons.Rounded.LibraryMusic,
                 order = 50,
-            ) { bottom -> MusicScreen(bottomPadding = bottom) },
+            ) { bottom -> MusicScreen(bottomPadding = bottom) }.apply { hideShellNavigation = true },
         )
         registry.page(ExtensionPage(id = PAGE, wallpaper = false) { back ->
             MusicScreen(onBack = back)

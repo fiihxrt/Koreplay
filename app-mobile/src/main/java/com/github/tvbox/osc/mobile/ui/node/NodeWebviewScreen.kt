@@ -484,6 +484,11 @@ fun NodeWebviewScreen(
                     handler.proceed()
                     return
                 }
+                // 网页站源全屏模式不跳证书弹窗：页内第三方统计等链接证书不对时静默取消该请求
+                if (nativeWebHome) {
+                    handler.cancel()
+                    return
+                }
                 pendingSsl?.handler?.cancel()
                 pendingSsl = PendingSsl(handler, host, error.toString())
             }

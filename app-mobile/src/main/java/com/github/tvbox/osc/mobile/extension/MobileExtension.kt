@@ -79,7 +79,10 @@ class NavTab(
     val openAtStartup: () -> Boolean = { false },
     /** [bottomPadding] 是底栏需要让出的高度 */
     val content: @Composable (bottomPadding: Dp) -> Unit,
-)
+) {
+    /** true 时进入该 tab 隐藏壳子底/侧栏（扩展自带底栏时用，避免双底栏叠加） */
+    var hideShellNavigation: Boolean = false
+}
 
 /** 弹出一层盖住整页的内容；回调参数是关闭它的方法 */
 typealias OverlayHost = (content: @Composable (dismiss: () -> Unit) -> Unit) -> Unit

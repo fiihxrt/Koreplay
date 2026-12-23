@@ -982,7 +982,8 @@ fun MobileRoot() {
                 val density = LocalDensity.current
                 val imeVisible = WindowInsets.ime.getBottom(density) > 0
                 val showNav = !liveFullscreen && tab != Tab.ShortDrama && !imeVisible &&
-                    !(homeSubPage && tab == Tab.Home) && !hideAppNavigation
+                    !(homeSubPage && tab == Tab.Home) && !hideAppNavigation &&
+                    tab.extension?.hideShellNavigation != true
                 val endRail = customNav && navigationConfig.railOnRight
                 val railSize = if (customNav) navigationConfig.railWidthDp.dp else NavRailWidth
                 val railInset = if (shellLandscape && showNav && !endRail) railSize + safeStartInset(ignoreVisibility = true) else 0.dp
@@ -1235,7 +1236,8 @@ fun MobileRoot() {
                                     ) {
                                         androidx.compose.runtime.CompositionLocalProvider(LocalTabPaddingApplied provides true) {
                                             current.extension?.content?.invoke(
-                                                com.github.tvbox.osc.mobile.ui.adaptive.bottomNavClearance(48.dp),
+                                                if (current.extension?.hideShellNavigation == true) systemBottom
+                                                else com.github.tvbox.osc.mobile.ui.adaptive.bottomNavClearance(48.dp),
                                             )
                                         }
                                     }
