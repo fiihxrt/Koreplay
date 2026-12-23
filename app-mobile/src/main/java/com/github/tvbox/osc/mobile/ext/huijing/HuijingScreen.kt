@@ -126,7 +126,7 @@ object HuijingStore {
         dyCookie = prefs?.getString("dyCookie", "") ?: ""
     }
     fun saveCats() = save("dyCats", cats)
-    fun setDyCookie(c: String) {
+    fun updateDyCookie(c: String) {
         dyCookie = c
         prefs?.edit()?.putString("dyCookie", c)?.apply()
     }
@@ -852,7 +852,7 @@ private fun DyLoginSection() {
             Text(
                 "退出登录", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent)
-                    .clickable { HuijingStore.setDyCookie(""); msg = "已退出，登录态已清除" }
+                    .clickable { HuijingStore.updateDyCookie(""); msg = "已退出，登录态已清除" }
                     .padding(horizontal = 22.dp, vertical = 9.dp),
             )
         } else {
@@ -895,7 +895,7 @@ private fun DyLoginSection() {
                     .clickable {
                         scope.launch {
                             runCatching { HuijingApi.dyLogin(phone, code) }
-                                .onSuccess { HuijingStore.setDyCookie(it); msg = "登录成功" }
+                                .onSuccess { HuijingStore.updateDyCookie(it); msg = "登录成功" }
                                 .onFailure { msg = "登录失败：${it.message ?: ""}" }
                         }
                     }.padding(vertical = 12.dp),
