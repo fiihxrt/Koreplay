@@ -8,10 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
-import android.view.SurfaceHolder
-import android.view.SurfaceView
-import android.widget.VideoView
+import android.view.Surface
+import android.view.TextureView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -638,45 +639,97 @@ private fun formatCount(n: Long): String = when {
 }
 
 /**
- * 抖音单条播放器：MediaPlayer + SurfaceView，实例按视频 id 复用不重建。
+ * 单条播放器（抖音/聚推共用）：MediaPlayer + TextureView，实例按视频 id 复用不重建。
  * 相邻页提前 prepareAsync 预缓冲，滑到当前页直接 start；首帧前由封面图遮盖不黑屏。
+ * 画面按视频原始比例居中裁剪填满（center-crop，抖音/聚多星形态），不拉伸变形：
+ * TextureView 默认把画面拉伸填满视图，故用变换矩阵按真实宽高放大短边、裁掉长边溢出。
+ * （不用 SurfaceView 放大布局裁边：旧 Android 上 SurfaceView 不被父级裁剪，会溢出到相邻页。）
  */
-private class DyPlayer(context: Context, private val url: String) {
-    val view = SurfaceView(context)
+private class DyPlayer(
+    context: Context,
+    private val url: String,
+    knownWidth: Int = 0,
+    knownHeight: Int = 0,
+    private val tag: String = "dy",
+) {
+    val view = TextureView(context)
     private val mp = MediaPlayer()
     private var prepared = false
     private var released = false
     private var wantPlay = false
     private var speed = 1f
+    private var videoW = knownWidth
+    private var videoH = knownHeight
+    private var surface: Surface? = null
     var onFirstFrame: (() -> Unit)? = null
 
     init {
         mp.setOnPreparedListener {
             prepared = true
             it.isLooping = true
+            if (it.videoWidth > 0 && it.videoHeight > 0) {
+                videoW = it.videoWidth; videoH = it.videoHeight
+            }
+            applyCrop()
             applyState()
+        }
+        mp.setOnVideoSizeChangedListener { _, w, h ->
+            if (w > 0 && h > 0 && (w != videoW || h != videoH)) {
+                videoW = w; videoH = h
+                HjLog.add(tag, "视频尺寸 ${w}x$h")
+                applyCrop()
+            }
         }
         mp.setOnInfoListener { _, what, _ ->
             if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onFirstFrame?.invoke()
             false
         }
         mp.setOnErrorListener { _, what, extra ->
-            HjLog.add("dy", "播放错误 what=$what extra=$extra")
+            HjLog.add(tag, "播放错误 what=$what extra=$extra")
             true
         }
-        view.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                if (!released) runCatching { mp.setSurface(holder.surface) }
+        view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                surface = Surface(st)
+                if (!released) runCatching { mp.setSurface(surface) }
+                applyCrop()
             }
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-            override fun surfaceDestroyed(holder: SurfaceHolder) {
+            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+                applyCrop()
+            }
+            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                 if (!released) runCatching { mp.setSurface(null) }
+                surface?.release(); surface = null
+                return true
             }
-        })
+            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+        }
         runCatching {
             mp.setDataSource(url)
             mp.prepareAsync()
-        }.onFailure { HjLog.add("dy", "预备失败 ${it.javaClass.simpleName} ${it.message}") }
+        }.onFailure { HjLog.add(tag, "预备失败 ${it.javaClass.simpleName} ${it.message}") }
+    }
+
+    /**
+     * 按原始比例居中显示，人物不变形：
+     * 视频与视图同向（竖屏视频/竖屏视图、横屏/横屏）居中裁剪填满，短边贴合、长边溢出裁掉；
+     * 异向（横屏视频在竖屏里）完整显示、上下黑边，不裁掉大半画面（抖音原版形态）。
+     */
+    private fun applyCrop() {
+        val w = view.width; val h = view.height
+        if (w <= 0 || h <= 0 || videoW <= 0 || videoH <= 0) return
+        // ratio>1 视频相对视图更宽
+        val ratio = (videoW.toFloat() / videoH) / (w.toFloat() / h)
+        val sameOrientation = (videoW < videoH && w < h) || (videoW > videoH && w > h)
+        val sx: Float; val sy: Float
+        if (sameOrientation) {
+            sx = if (ratio > 1f) ratio else 1f
+            sy = if (ratio > 1f) 1f else 1f / ratio
+        } else {
+            sx = if (ratio > 1f) 1f else ratio
+            sy = if (ratio > 1f) 1f / ratio else 1f
+        }
+        view.setTransform(Matrix().apply { setScale(sx, sy, w / 2f, h / 2f) })
     }
 
     private fun applyState() {
@@ -739,7 +792,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         var speed by remember(v.id) { mutableStateOf(1f) }
         var firstFrame by remember(v.id) { mutableStateOf(false) }
         val context = LocalContext.current
-        val player = remember(v.id) { DyPlayer(context, v.playUrl) }
+        val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height) }
         DisposableEffect(v.id) { onDispose { player.release() } }
         val isCurrent = pager.currentPage == page
         LaunchedEffect(isCurrent, speed) { player.setPlaying(isCurrent, speed) }
@@ -810,21 +863,26 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                     }
             }
         }
+        var firstFrame by remember(d.id) { mutableStateOf(false) }
+        val context = LocalContext.current
+        // 与抖音共用播放器：原始比例居中裁剪填满，不拉伸；滑走暂停、滑回续播
+        val player = remember(d.id, stream) {
+            if (stream.isEmpty()) null else DyPlayer(context, stream, tag = "hongguo")
+        }
+        DisposableEffect(player) { onDispose { player?.release() } }
+        LaunchedEffect(player, isCurrent) { player?.setPlaying(isCurrent, 1f) }
         Box(Modifier.fillMaxSize()) {
-            if (isCurrent && stream.isNotEmpty()) {
+            if (player != null) {
                 AndroidView(
-                    factory = { ctx ->
-                        VideoView(ctx).apply {
-                            setVideoPath(stream)
-                            setOnPreparedListener { it.isLooping = true; start() }
-                            setOnErrorListener { _, what, extra ->
-                                HjLog.add("hongguo", "聚推播放错误 what=$what extra=$extra"); true
-                            }
-                        }
+                    factory = {
+                        player.onFirstFrame = { firstFrame = true }
+                        player.view
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
-            } else {
+            }
+            // 首帧前海报遮盖（Crop 不拉伸），不黑屏等
+            if (!firstFrame) {
                 AsyncImage(d.pic, d.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (isCurrent && playError == null) Box(
                     Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
