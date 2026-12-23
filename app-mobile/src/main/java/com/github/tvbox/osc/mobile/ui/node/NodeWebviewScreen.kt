@@ -35,6 +35,7 @@ import android.webkit.WebViewClient
 import android.webkit.WebViewDatabase
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -279,7 +280,9 @@ fun NodeWebviewScreen(
     var popupCanGoBack by remember { mutableStateOf(false) }
     var popupCanGoForward by remember { mutableStateOf(false) }
 
-    WebviewImmersiveMode(context.findActivity()?.window, fullscreen)
+    // ui 插件里 LocalContext 未必能反查到 Activity，优先用 LocalActivity 的窗口，
+    // 否则沉浸隐藏状态栏会因 window 为空整段不执行
+    WebviewImmersiveMode(LocalActivity.current?.window ?: context.findActivity()?.window, fullscreen)
 
     fun enterFullscreen() {
         menuOpen = false
