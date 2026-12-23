@@ -90,6 +90,7 @@ jobs:
             find app-mobile/build/outputs/mobile-plugins -name '*.koreplugin' \
               -exec cp -v {} plugins-dist/ \;
           fi
+          cp -v dist-release/*.apk plugins-dist/GDriplay-release-universal.apk
           ls -lh dist-release plugins-dist || true
           python3 - <<'PY'
           # Market catalog schemaVersion 1 (see MarketRepository.parseMarketCatalog):
@@ -127,6 +128,16 @@ jobs:
               })
           ordered = [entries[k] for k in names if k in entries] + \
                     [v for k, v in entries.items() if k not in names]
+          # Host entry so the market 本体 tab can update GDriplay itself.
+          host_version = json.load(open('tools/plugin-api/versions.json'))['hostVersion']
+          hp = [int(x) for x in host_version.split('.')]
+          apk = open('plugins-dist/GDriplay-release-universal.apk', 'rb').read()
+          ordered.insert(0, {'id': 'host', 'kind': 'host', 'name': 'GDriplay 本体',
+              'description': 'GDriplay 正式版本体，下载后调起系统安装器覆盖安装',
+              'versions': [{'version': host_version, 'abi': 'universal',
+                  'versionCode': hp[0] * 10000 + hp[1] * 100 + hp[2],
+                  'url': 'https://raw.githubusercontent.com/${{ github.repository }}/main/plugins-dist/GDriplay-release-universal.apk',
+                  'size': len(apk), 'sha256': hashlib.sha256(apk).hexdigest()}]})
           catalog = {'schemaVersion': 1, 'name': 'GDriplay 插件市场',
                      'description': 'GDriplay 本体插件',
                      'updatedAt': datetime.datetime.now(

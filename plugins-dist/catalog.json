@@ -2,8 +2,24 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-23 14:10",
+  "updatedAt": "2026-12-23 14:43",
   "entries": [
+    {
+      "id": "host",
+      "kind": "host",
+      "name": "GDriplay 本体",
+      "description": "GDriplay 正式版本体，下载后调起系统安装器覆盖安装",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "abi": "universal",
+          "versionCode": 10000,
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal.apk",
+          "size": 16595211,
+          "sha256": "614c29614420e0a62bc146d474f8240e628ec36676f135971a1be39897a242ec"
+        }
+      ]
+    },
     {
       "id": "ui",
       "kind": "plugin",
