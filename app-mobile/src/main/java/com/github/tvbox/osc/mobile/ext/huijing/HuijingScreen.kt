@@ -303,23 +303,36 @@ private fun DouyinPane(initialMode: Int = 0) {
     var reload by remember { mutableStateOf(0) }
     var cat by remember { mutableStateOf("推荐") }
     var manage by remember { mutableStateOf(false) }
+    var webFeed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { HuijingStore.loadCats() }
     LaunchedEffect(mode, reload, cat) {
-        loading = true; error = null
+        loading = true; error = null; webFeed = false
+        if (mode == 0) videos = emptyList()
         runCatching {
             if (mode == 0) videos = HuijingApi.douyinFeed(cat)
             else dramas = HuijingApi.hongguoHome().second
-        }.onFailure { error = if (mode == 0) "抖音流加载失败：${it.message ?: ""}（游客接口可能被风控，可在我的里登录抖音）"
-            else "聚推加载失败：${it.message ?: ""}（确认猫包已加载）" }
-        if (mode == 0 && videos.isEmpty() && error == null)
-            error = "抖音游客流没拿到视频（接口需签名/被风控），先看聚推或登录抖音"
-        loading = false
+        }.onFailure {
+            if (mode != 0) error = "聚推加载失败：${it.message ?: ""}（确认猫包已加载）"
+        }
+        // 原生拼 HTTP 拿不到（签名/风控）就走官方页拦截：jingxuan 官方 JS 签名后拦 feed 响应
+        if (mode == 0 && videos.isEmpty()) {
+            webFeed = true
+        } else {
+            loading = false
+        }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
             loading || error != null -> LoadingError(loading, error) { reload++ }
             mode == 0 -> DyFeed(videos)
             else -> DramaFeed(dramas)
+        }
+        if (webFeed && mode == 0) {
+            DyWebFeedLoader(
+                category = cat,
+                onVideos = { videos = it; webFeed = false; loading = false; error = null },
+                onError = { webFeed = false; loading = false; error = it },
+            )
         }
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp)) {
             Row(
@@ -903,8 +916,18 @@ private fun DyLoginSection() {
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
+    var official by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { HuijingStore.loadCats() }
+    if (official) {
+        Box(Modifier.fillMaxWidth().height(640.dp).clip(RoundedCornerShape(12.dp))) {
+            DyOfficialLogin(
+                onDone = { official = false; msg = "官方登录成功，登录态只存本机" },
+                onClose = { official = false },
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+    }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(12.dp)).background(Card).padding(16.dp),
@@ -912,7 +935,7 @@ private fun DyLoginSection() {
         Text("抖音登录", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(
-            if (HuijingStore.dyCookie.isNotEmpty()) "已登录，登录态只存本机" else "手机号 + 短信验证码，验证码只填在这里",
+            if (HuijingStore.dyCookie.isNotEmpty()) "已登录，登录态只存本机" else "官方页登录：短信验证码 / 扫码 / 滑块都在抖音官方页完成，只收 cookie 存本机",
             color = Dim, fontSize = 12.sp,
         )
         Spacer(Modifier.height(12.dp))
@@ -920,10 +943,19 @@ private fun DyLoginSection() {
             Text(
                 "退出登录", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent)
-                    .clickable { HuijingStore.updateDyCookie(""); msg = "已退出，登录态已清除" }
+                    .clickable { HuijingStore.updateDyCookie(""); clearDouyinCookies(); msg = "已退出，登录态已清除" }
                     .padding(horizontal = 22.dp, vertical = 9.dp),
             )
         } else {
+            Text(
+                "官方登录（短信 / 扫码）", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Accent)
+                    .clickable { official = true }.padding(vertical = 12.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text("备选：原生手机号验证码（可能被滑块/风控拦，拦了就用上面的官方登录）", color = Dim, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 phone, { phone = it.filter { c -> c.isDigit() }.take(11) },
                 placeholder = { Text("手机号", color = Dim, fontSize = 14.sp) },
@@ -970,7 +1002,7 @@ private fun DyLoginSection() {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             Spacer(Modifier.height(8.dp))
-            Text("扫码登录：抖音 App 扫码入口待接口验证后开放", color = Dim, fontSize = 12.sp)
+            Text("扫码登录在上面的官方登录页里，用抖音 App 扫", color = Dim, fontSize = 12.sp)
         }
         msg?.let {
             Spacer(Modifier.height(10.dp))

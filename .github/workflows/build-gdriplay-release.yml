@@ -121,13 +121,17 @@ jobs:
               entry = entries.setdefault(pid, {
                   'id': pid, 'kind': 'plugin', 'name': names.get(pid, pid),
                   'description': descs.get(pid, ''), 'versions': []})
-              entry['versions'].append({
+              ver = {
                   'version': manifest['pluginVersion'],
                   'abi': manifest['abis'][0],
                   'url': 'https://raw.githubusercontent.com/${{ github.repository }}/main/plugins-dist/' + name,
                   'size': len(data),
                   'sha256': hashlib.sha256(data).hexdigest(),
-              })
+              }
+              # 汇璟用了新本体符号（pager/grid/icons/openVod），旧本体装会报接口不可用，先升本体
+              if pid == 'huijing':
+                  ver['minHostVersion'] = '1.0.6'
+              entry['versions'].append(ver)
           ordered = [entries[k] for k in names if k in entries] + \
                     [v for k, v in entries.items() if k not in names]
           # Host entry so the market 本体 tab can update GDriplay itself.

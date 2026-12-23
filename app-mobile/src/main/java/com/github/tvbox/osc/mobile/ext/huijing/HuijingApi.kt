@@ -132,6 +132,11 @@ object HuijingApi {
         val url = "https://www.douyin.com/aweme/v1/web/tab/feed/?device_platform=webapp&aid=6383" +
             "&channel=channel_pc_web&count=10&pull_type=1&refresh_index=1&tag=${enc(category)}"
         val body = get(url, referer = "https://www.douyin.com/", cookie = HuijingStore.dyCookie)
+        return parseDyFeed(body)
+    }
+
+    /** 解析 aweme feed JSON（原生请求与官方页拦截共用）；无 play_addr 的条目丢弃。 */
+    fun parseDyFeed(body: String): List<DyVideo> {
         val root = JSONObject(body)
         val arr = root.optJSONArray("aweme_list") ?: root.optJSONArray("data") ?: JSONArray()
         val out = mutableListOf<DyVideo>()
