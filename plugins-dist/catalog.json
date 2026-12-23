@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-23 16:51",
+  "updatedAt": "2026-12-23 17:16",
   "entries": [
     {
       "id": "host",
@@ -16,7 +16,7 @@
           "versionCode": 1006004,
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal.apk",
           "size": 16595211,
-          "sha256": "e2ee842a890b7ba1a62381466518c389f4dbf967521bb4ee9db1ee34226ac3ed"
+          "sha256": "999761c8c733c0619f3963b71688ef5194823e42c0c6a18ebfdb52545a7b7e4d"
         }
       ]
     },
@@ -30,15 +30,15 @@
           "version": "1.0.3",
           "abi": "arm64-v8a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a.koreplugin",
-          "size": 5389490,
-          "sha256": "3be9c25acf8afc00e7b4c317120de4c04d4f75e60a569f07092e49aa55a5f919"
+          "size": 5389502,
+          "sha256": "bc25be64626646e28fc292df322621f0e60e084650d6d0219e5ffead5abf47fd"
         },
         {
           "version": "1.0.3",
           "abi": "armeabi-v7a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a.koreplugin",
-          "size": 5389175,
-          "sha256": "689f6f454f9c242822ba630e40c1019b768ff76dd67042284eb29e45373bf3d9"
+          "size": 5389190,
+          "sha256": "2ee2f66aa1d211b3d1cccbff7f42379175ed52b8f7923252c1f974a0b21609a0"
         }
       ]
     },
@@ -225,18 +225,18 @@
       "description": "原生音乐：QQ/网易/酷狗/酷我搜索榜单、唱片播放页、歌词队列收藏",
       "versions": [
         {
-          "version": "1.0.1",
+          "version": "1.0.2",
           "abi": "arm64-v8a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-arm64-v8a.koreplugin",
-          "size": 104752,
-          "sha256": "495e76bc14c1822fca3487be708d052509544cd577b69b72169119895d3c441b"
+          "size": 110672,
+          "sha256": "2d3ce2c6862593e98540295bface03e063112dcf51686c6906f4a1d3a2f30b8e"
         },
         {
-          "version": "1.0.1",
+          "version": "1.0.2",
           "abi": "armeabi-v7a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-armeabi-v7a.koreplugin",
-          "size": 104751,
-          "sha256": "1db5a6d2f347e9bf02bbe52bf721af9570c2b7c14bc34eeee740b1966b5660d3"
+          "size": 110675,
+          "sha256": "0972a2de8e794720e313610063eb75244de9e96f34066aecd56514d89ee72f91"
         }
       ]
     }
