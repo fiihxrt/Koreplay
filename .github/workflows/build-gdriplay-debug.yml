@@ -9,6 +9,7 @@ on:
       - 'app-mobile/src/main/res/values/strings.xml'
       - 'app-mobile/src/main/res/**'
       - 'tools/mobile-protection.gradle'
+      - 'app-mobile/src/main/java/com/github/tvbox/osc/mobile/ui/theme/**'
       - 'app-mobile/src/main/java/com/github/tvbox/osc/mobile/ui/player/**'
 
 permissions:

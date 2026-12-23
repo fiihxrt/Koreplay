@@ -52,13 +52,14 @@ enum class UiStyle(val label: String) {
 
 /** 主题与外观的全部设置 */
 data class ThemeConfig(
-    val uiStyle: UiStyle = UiStyle.CLASSIC,
-    val mode: ThemeMode = ThemeMode.LIGHT,
+    // GDriplay 全界面黑底影院风默认：现代界面 + 深色 + OLED 纯黑 + 图标同款青碧强调色
+    val uiStyle: UiStyle = UiStyle.MODERN,
+    val mode: ThemeMode = ThemeMode.DARK,
     /** 强调色种子（ARGB），浅/深两套主色由它推导 */
-    val accent: Int = AccentPresets.Default.argb,
+    val accent: Int = 0xFF0FB5AC.toInt(),
     /** Android 12+ 跟随系统壁纸取色，开启时忽略 [accent] */
     val dynamicColor: Boolean = false,
-    val darkStyle: DarkStyle = DarkStyle.STANDARD,
+    val darkStyle: DarkStyle = DarkStyle.OLED,
     /** 背景随强调色染色的强度 0..1 */
     val tint: Float = 0f,
     val fontScale: FontScale = FontScale.NORMAL,
@@ -172,8 +173,7 @@ object ThemeState {
         Hawk.get<String>(KEY, null)?.let { saved -> ThemeCodec.decode(saved)?.let { return migrateAccentOnce(it) } }
         // 新装用户直接用新默认色，标记为已迁移，以后手动选琥珀不会被改掉
         Hawk.put(ACCENT_MIGRATION_KEY, true)
-        val legacyDark = Hawk.get<Boolean>(LEGACY_DARK_KEY, false) ?: false
-        return ThemeConfig(mode = if (legacyDark) ThemeMode.DARK else ThemeMode.LIGHT)
+        return ThemeConfig()
     }
 
     /** 老用户升级：旧默认琥珀只自动换成钴蓝一次，之后用户自己再选琥珀照常保留 */
