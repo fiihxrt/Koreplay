@@ -26,7 +26,9 @@ extern "C" bool kpDecryptGcm(const unsigned char *key, int keyLength, const unsi
 // usable string, and the master is rebuilt from the certificate the running APK actually carries.
 namespace {
 
-const char *kPackageName = "com.koreplay.mobile";
+// GDriplay: release applicationId is com.gdriplay.mobile (app-mobile/build.gradle);
+// the issuer check must match it or every release build fails with "Invalid release issuer".
+const char *kPackageName = "com.gdriplay.mobile";
 const int kFragmentSize = 4;
 
 unsigned char xtime(unsigned char value) {
