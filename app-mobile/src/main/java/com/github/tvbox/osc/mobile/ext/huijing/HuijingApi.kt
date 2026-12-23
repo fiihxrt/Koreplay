@@ -72,6 +72,7 @@ object HuijingApi {
     }
 
     suspend fun hongguoHome(): Pair<List<Pair<String, String>>, List<Drama>> {
+        HjLog.add("hongguo", "home 请求猫包 127.0.0.1:36987/spider/hongguo_kore/3/home")
         val r = postJson("http://127.0.0.1:36987/spider/hongguo_kore/3/home", JSONObject())
         val classes = r.optJSONArray("class")
         val cats = if (classes == null) emptyList() else List(classes.length()) { i ->
@@ -83,6 +84,7 @@ object HuijingApi {
             val v = postJson("http://127.0.0.1:36987/spider/hongguo_kore/3/homeVod", JSONObject())
             list = parseDramas(v.optJSONArray("list"))
         }
+        HjLog.add("hongguo", "home 分类${cats.size} 海报${list.size}")
         return cats to list
     }
 
@@ -91,7 +93,9 @@ object HuijingApi {
             "http://127.0.0.1:36987/spider/hongguo_kore/3/category",
             JSONObject().put("tid", tid).put("pg", page).put("page", page),
         )
-        return parseDramas(r.optJSONArray("list"))
+        val out = parseDramas(r.optJSONArray("list"))
+        HjLog.add("hongguo", "category tid=$tid 海报${out.size}")
+        return out
     }
 
     suspend fun hongguoSearch(keyword: String): List<Drama> {
@@ -99,7 +103,9 @@ object HuijingApi {
             "http://127.0.0.1:36987/spider/hongguo_kore/3/search",
             JSONObject().put("wd", keyword).put("keyword", keyword),
         )
-        return parseDramas(r.optJSONArray("list"))
+        val out = parseDramas(r.optJSONArray("list"))
+        HjLog.add("hongguo", "search 海报${out.size}")
+        return out
     }
 
     // ---------- 阅漫：鸭鸭漫画（光鸭「漫画」夹，猫包 gn-gy） ----------

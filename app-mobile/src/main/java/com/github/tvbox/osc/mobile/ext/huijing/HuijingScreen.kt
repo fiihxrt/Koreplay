@@ -329,7 +329,12 @@ private fun DouyinPane(initialMode: Int = 0) {
             if (mode == 0) videos = HuijingApi.douyinFeed(cat)
             else dramas = HuijingApi.hongguoHome().second
         }.onFailure {
-            if (mode != 0) error = "聚推加载失败：${it.message ?: ""}（确认猫包已加载）"
+            HjLog.add("hongguo", "聚推失败 ${it.javaClass.simpleName} ${it.message}")
+            if (mode != 0) error = "聚推加载失败：${it.message ?: ""}\n确认猫包已加载（接口里选猫源并打开一次），日志在我的→诊断日志"
+        }
+        if (mode != 0 && dramas.isEmpty() && error == null) {
+            error = "聚推暂无短剧海报（猫包红果返回空）\n确认猫包已加载，日志在我的→诊断日志"
+            HjLog.add("hongguo", "聚推返回空")
         }
         // 原生拼 HTTP 拿不到（签名/风控）就走官方页拦截：jingxuan 官方 JS 签名后拦 feed 响应
         if (mode == 0 && videos.isEmpty()) {
@@ -596,7 +601,11 @@ private fun TheatrePane() {
         loading = true; error = null
         runCatching {
             val (c, l) = HuijingApi.hongguoHome(); cats = c; list = l
-        }.onFailure { error = "剧场加载失败：${it.message ?: ""}（确认猫包已加载、红果可用）" }
+        }.onFailure {
+            HjLog.add("hongguo", "剧场失败 ${it.javaClass.simpleName} ${it.message}")
+            error = "剧场加载失败：${it.message ?: ""}\n确认猫包已加载、红果可用，日志在我的→诊断日志"
+        }
+        if (list.isEmpty() && error == null) error = "剧场暂无短剧海报（猫包红果返回空）\n确认猫包已加载，日志在我的→诊断日志"
         loading = false
     }
     Column(Modifier.fillMaxSize()) {
