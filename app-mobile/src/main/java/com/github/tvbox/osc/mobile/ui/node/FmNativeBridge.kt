@@ -11,10 +11,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.Toast
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.concurrent.Executors
@@ -126,26 +126,28 @@ class FmNativeBridge(
             CookieManager.getInstance().getCookie(url)?.let { builder.header("Cookie", it) }
             val bodyText = data.optString("body")
             val body = if (method == "GET" || method == "HEAD") null else
-                bodyText.toRequestBody(
-                    (headers.optString("Content-Type").ifBlank { "application/x-www-form-urlencoded" })
-                        .toMediaTypeOrNull()
+                RequestBody.create(
+                    MediaType.parse(
+                        headers.optString("Content-Type").ifBlank { "application/x-www-form-urlencoded" }
+                    ),
+                    bodyText,
                 )
             builder.method(method, body)
             client.newCall(builder.build()).execute().use { resp ->
-                val bytes = resp.body?.bytes() ?: ByteArray(0)
+                val bytes = resp.body()?.bytes() ?: ByteArray(0)
                 val headerJson = JSONObject()
-                resp.headers.forEach { (k, v) -> headerJson.put(k.lowercase(), v) }
+                resp.headers().names().forEach { k -> headerJson.put(k.lowercase(), resp.header(k) ?: "") }
                 // Set-Cookie 同步回 WebView
                 resp.headers("Set-Cookie").forEach {
                     CookieManager.getInstance().setCookie(url, it)
                 }
                 val contentType = resp.header("Content-Type") ?: ""
                 val payload = JSONObject()
-                    .put("ok", resp.isSuccessful)
-                    .put("status", resp.code)
+                    .put("ok", resp.isSuccessful())
+                    .put("status", resp.code())
                     .put("headers", headerJson)
                     .put("contentType", contentType)
-                    .put("finalUrl", resp.request.url.toString())
+                    .put("finalUrl", resp.request().url().toString())
                     .put("bodyB64", Base64.encodeToString(bytes, Base64.NO_WRAP))
                 resolve(id, payload)
             }
@@ -177,14 +179,14 @@ class FmNativeBridge(
             val contentType = resp.header("Content-Type") ?: ""
             if (!contentType.contains("html", true)) { resp.close(); return null }
             val charset = Regex("charset=([\\w-]+)").find(contentType)?.groupValues?.get(1) ?: "UTF-8"
-            val html = resp.body?.bytes()?.toString(charset(charset)) ?: run { resp.close(); return null }
+            val html = resp.body()?.bytes()?.toString(charset(charset)) ?: run { resp.close(); return null }
             resp.headers("Set-Cookie").forEach { CookieManager.getInstance().setCookie(url, it) }
-            val status = resp.code
-            val reason = resp.message.ifBlank { "OK" }
+            val status = resp.code()
+            val reason = resp.message().ifBlank { "OK" }
             val respHeaders = mutableMapOf<String, String>()
-            resp.headers.forEach { (k, v) ->
+            resp.headers().names().forEach { k ->
                 if (!k.equals("Content-Encoding", true) && !k.equals("Content-Length", true)) {
-                    respHeaders[k] = v
+                    respHeaders[k] = resp.header(k) ?: ""
                 }
             }
             resp.close()
