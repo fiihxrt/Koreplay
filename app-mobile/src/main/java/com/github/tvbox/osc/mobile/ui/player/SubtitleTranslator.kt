@@ -53,7 +53,7 @@ internal object GoogleGtxTranslateEngine : SubtitleTranslateEngine {
             .build()
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
-            val body = response.body?.string() ?: return null
+            val body = response.body()?.string() ?: return null
             parseGtxResponse(body, text)
         }
     }
