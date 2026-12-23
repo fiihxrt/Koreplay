@@ -1,0 +1,723 @@
+package com.github.tvbox.osc.mobile.ext.huijing
+
+import android.content.Context
+import android.media.MediaPlayer
+import android.widget.VideoView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import coil3.compose.AsyncImage
+import com.github.tvbox.osc.mobile.extension.LocalExtensionNavigator
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+// 聚多星原版视觉参数：深底 #0a0a0e、强调 #ff2b54、底栏整宽 rgba(10,10,14,.96)
+private val Bg = Color(0xFF0A0A0E)
+private val Card = Color(0xFF17171F)
+private val Line = Color(0xFF26262F)
+private val Dim = Color(0xFF8E8E9A)
+private val Accent = Color(0xFFFF2B54)
+
+object HuijingStore {
+    private var prefs: android.content.SharedPreferences? = null
+    val history = mutableStateListOf<String>()
+    val favorites = mutableStateListOf<String>()
+    private var loaded = false
+    fun init(context: Context) {
+        if (prefs == null) prefs = context.getSharedPreferences("huijing", Context.MODE_PRIVATE)
+        if (!loaded) {
+            loaded = true
+            history.addAll(load("history")); favorites.addAll(load("favorites"))
+        }
+    }
+    private fun load(key: String): List<String> {
+        val arr = runCatching { JSONArray(prefs?.getString(key, "[]") ?: "[]") }.getOrDefault(JSONArray())
+        return List(arr.length()) { arr.optString(it) }.filter { it.isNotEmpty() }
+    }
+    private fun save(key: String, list: List<String>) {
+        prefs?.edit()?.putString(key, JSONArray(list).toString())?.apply()
+    }
+    fun addHistory(title: String) {
+        if (title.isBlank()) return
+        history.remove(title); history.add(0, title)
+        while (history.size > 100) history.removeAt(history.lastIndex)
+        save("history", history)
+    }
+    fun toggleFavorite(title: String) {
+        if (favorites.contains(title)) favorites.remove(title) else favorites.add(0, title)
+        save("favorites", favorites)
+    }
+}
+
+private enum class HjTab(val label: String, val icon: ImageVector) {
+    DOUYIN("抖推", Icons.Outlined.Explore),
+    THEATRE("剧场", Icons.Outlined.GridView),
+    BOOK("阅漫", Icons.Outlined.Book),
+    AUDIO("听书", Icons.Outlined.Headphones),
+    MUSIC("音乐", Icons.Outlined.LibraryMusic),
+    MINE("我的", Icons.Outlined.Person),
+}
+
+@Composable
+fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { HuijingStore.init(context) }
+    var tab by remember { mutableStateOf(HjTab.DOUYIN) }
+    Column(Modifier.fillMaxSize().background(Bg).padding(bottom = bottomPadding)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                HjTab.DOUYIN -> DouyinPane()
+                HjTab.THEATRE -> TheatrePane()
+                HjTab.BOOK -> ComicPane()
+                HjTab.AUDIO -> AudioPane()
+                HjTab.MUSIC -> MusicPane()
+                HjTab.MINE -> MinePane()
+            }
+        }
+        // 原版底栏：整宽、图标21、字10、间距2、上下7/6、选中白字600、未选 dim
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xF50A0A0E)).padding(top = 7.dp, bottom = 6.dp),
+        ) {
+            HjTab.entries.forEach { t ->
+                val on = t == tab
+                Column(
+                    Modifier.weight(1f).clickable { tab = t },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Icon(t.icon, t.label, tint = if (on) Color.White else Dim, modifier = Modifier.size(21.dp))
+                    Text(
+                        t.label, fontSize = 10.sp,
+                        color = if (on) Color.White else Dim,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadingError(loading: Boolean, error: String?, onRetry: () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        when {
+            loading -> CircularProgressIndicator(color = Accent)
+            error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(error, color = Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 32.dp))
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "重试", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent)
+                        .clickable { onRetry() }.padding(horizontal = 28.dp, vertical = 9.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchBar(hint: String, onSearch: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            q, { q = it }, placeholder = { Text(hint, color = Dim, fontSize = 14.sp) },
+            singleLine = true, modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(50),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                focusedContainerColor = Card, unfocusedContainerColor = Card,
+                focusedBorderColor = Accent, unfocusedBorderColor = Line,
+            ),
+        )
+        Text(
+            "搜索", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent)
+                .clickable { if (q.isNotBlank()) onSearch(q.trim()) }
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+        )
+    }
+}
+
+// ---------------- 抖推：抖音竖屏流 / 聚推 ----------------
+@Composable
+private fun DouyinPane() {
+    var mode by remember { mutableStateOf(0) } // 0抖音 1聚推
+    var videos by remember { mutableStateOf<List<HuijingApi.DyVideo>>(emptyList()) }
+    var dramas by remember { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(mode, reload) {
+        loading = true; error = null
+        runCatching {
+            if (mode == 0) videos = HuijingApi.douyinFeed()
+            else dramas = HuijingApi.hongguoHome().second
+        }.onFailure { error = if (mode == 0) "抖音流加载失败：${it.message ?: ""}（游客接口可能被风控）"
+            else "聚推加载失败：${it.message ?: ""}（确认猫包已加载）" }
+        if (mode == 0 && videos.isEmpty() && error == null)
+            error = "抖音游客流没拿到视频（接口需签名/被风控），先看聚推"
+        loading = false
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        when {
+            loading || error != null -> LoadingError(loading, error) { reload++ }
+            mode == 0 -> DyFeed(videos)
+            else -> DramaFeed(dramas)
+        }
+        Row(
+            Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(26.dp),
+        ) {
+            listOf("抖音", "聚推").forEachIndexed { i, name ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        name, fontSize = 17.sp,
+                        color = if (mode == i) Color.White else Color.White.copy(alpha = 0.55f),
+                        fontWeight = if (mode == i) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.clickable { mode = i },
+                    )
+                    if (mode == i) Box(
+                        Modifier.padding(top = 4.dp).width(22.dp).height(3.dp)
+                            .clip(RoundedCornerShape(2.dp)).background(Accent),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionRail(liked: Boolean, likeCount: Long, commentCount: Long, onLike: () -> Unit) {
+    var fav by remember { mutableStateOf(false) }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "点赞",
+                tint = if (liked) Accent else Color.White, modifier = Modifier.size(34.dp).clickable { onLike() },
+            )
+            Text(formatCount(likeCount), color = Color.White, fontSize = 12.sp)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(32.dp))
+            Text(formatCount(commentCount), color = Color.White, fontSize = 12.sp)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, "收藏",
+                tint = if (fav) Color(0xFFFFC53D) else Color.White,
+                modifier = Modifier.size(34.dp).clickable { fav = !fav },
+            )
+            Text("收藏", color = Color.White, fontSize = 12.sp)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.Share, "分享", tint = Color.White, modifier = Modifier.size(30.dp))
+            Text("分享", color = Color.White, fontSize = 12.sp)
+        }
+    }
+}
+
+private fun formatCount(n: Long): String = when {
+    n >= 10000 -> String.format("%.1f万", n / 10000.0)
+    n > 0 -> n.toString()
+    else -> "0"
+}
+
+@Composable
+private fun DyFeed(videos: List<HuijingApi.DyVideo>) {
+    val pager = rememberPagerState(pageCount = { videos.size })
+    VerticalPager(pager, Modifier.fillMaxSize()) { page ->
+        val v = videos[page]
+        var liked by remember(v.id) { mutableStateOf(false) }
+        var speed by remember(v.id) { mutableStateOf(1f) }
+        Box(Modifier.fillMaxSize()) {
+            if (pager.currentPage == page) {
+                AndroidView(
+                    factory = { ctx ->
+                        VideoView(ctx).apply {
+                            setVideoPath(v.playUrl)
+                            setOnPreparedListener { it.isLooping = true; it.setPlaybackSpeed(speed); start() }
+                        }
+                    },
+                    update = { it.setVideoPath(v.playUrl) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                AsyncImage(v.cover, v.desc, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 96.dp)) {
+                ActionRail(liked, v.likeCount + if (liked) 1 else 0, v.commentCount) { liked = !liked }
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 84.dp, bottom = 22.dp)) {
+                Text("@${v.author}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(v.desc, color = Color.White, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1f, 1.5f, 2f).forEach { s ->
+                        Text(
+                            "${s}x", fontSize = 12.sp,
+                            color = if (speed == s) Color.White else Color.White.copy(alpha = 0.6f),
+                            modifier = Modifier.clip(RoundedCornerShape(50))
+                                .background(if (speed == s) Accent else Color.Black.copy(alpha = 0.35f))
+                                .clickable { speed = s }.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.Fullscreen, "全屏", tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
+    val nav = LocalExtensionNavigator.current
+    val pager = rememberPagerState(pageCount = { dramas.size })
+    VerticalPager(pager, Modifier.fillMaxSize()) { page ->
+        val d = dramas[page]
+        var liked by remember(d.id) { mutableStateOf(false) }
+        Box(Modifier.fillMaxSize().clickable {
+            HuijingStore.addHistory(d.name)
+            nav.openVod("hongguo_kore", d.id, d.name, d.pic)
+        }) {
+            AsyncImage(d.pic, d.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(
+                Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.PlayArrow, "播放", tint = Color.White, modifier = Modifier.size(36.dp)) }
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 96.dp)) {
+                ActionRail(liked, 0, 0) { liked = !liked }
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 84.dp, bottom = 22.dp)) {
+                Text(d.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                if (d.remark.isNotEmpty()) {
+                    Spacer(Modifier.height(5.dp))
+                    Text(d.remark, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+// ---------------- 剧场：红果分类网格 ----------------
+@Composable
+private fun TheatrePane() {
+    val nav = LocalExtensionNavigator.current
+    var cats by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var list by remember { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
+    var cat by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(reload) {
+        loading = true; error = null
+        runCatching {
+            val (c, l) = HuijingApi.hongguoHome(); cats = c; list = l
+        }.onFailure { error = "剧场加载失败：${it.message ?: ""}（确认猫包已加载、红果可用）" }
+        loading = false
+    }
+    Column(Modifier.fillMaxSize()) {
+        SearchBar("搜短剧") { kw ->
+            scope.launch {
+                loading = true
+                runCatching { list = HuijingApi.hongguoSearch(kw); cat = "" }
+                    .onFailure { error = "搜索失败：${it.message ?: ""}" }
+                loading = false
+            }
+        }
+        if (cats.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(cats) { (id, name) ->
+                    Text(
+                        name, fontSize = 13.sp,
+                        color = if (cat == id) Color.White else Dim,
+                        fontWeight = if (cat == id) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                            .background(if (cat == id) Accent else Card)
+                            .clickable {
+                                cat = id
+                                scope.launch {
+                                    loading = true
+                                    runCatching { list = HuijingApi.hongguoCategory(id, 1) }
+                                        .onFailure { error = "分类加载失败：${it.message ?: ""}" }
+                                    loading = false
+                                }
+                            }.padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        if (loading || error != null) LoadingError(loading, error) { reload++ }
+        else LazyVerticalGrid(
+            GridCells.Fixed(3),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(list) { d ->
+                Column(Modifier.clickable {
+                    HuijingStore.addHistory(d.name)
+                    nav.openVod("hongguo_kore", d.id, d.name, d.pic)
+                }) {
+                    Box {
+                        AsyncImage(
+                            d.pic, d.name,
+                            Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(10.dp))
+                                .background(Card),
+                            contentScale = ContentScale.Crop,
+                        )
+                        if (d.remark.isNotEmpty()) Text(
+                            d.remark, color = Color.White, fontSize = 11.sp,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                                .clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.55f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(d.name, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+// ---------------- 阅漫 ----------------
+@Composable
+private fun ComicPane() {
+    var list by remember { mutableStateOf<List<HuijingApi.Comic>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(reload) {
+        loading = true; error = null
+        runCatching { list = HuijingApi.comicList() }
+            .onFailure { error = "阅漫加载失败：${it.message ?: ""}（确认猫包已加载、光鸭已登录）" }
+        if (list.isEmpty() && error == null) error = "光鸭「漫画」夹暂无漫画，或猫包未加载"
+        loading = false
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "阅漫", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp),
+        )
+        if (loading || error != null) LoadingError(loading, error) { reload++ }
+        else LazyVerticalGrid(
+            GridCells.Fixed(3),
+            contentPadding = PaddingValues(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(list) { c ->
+                Column(Modifier.clickable { HuijingStore.addHistory(c.name) }) {
+                    AsyncImage(
+                        c.cover, c.name,
+                        Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(10.dp)).background(Card),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(c.name, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+// ---------------- 听书 ----------------
+@Composable
+private fun AudioPane() {
+    var list by remember { mutableStateOf<List<HuijingApi.Book>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "听书", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 14.dp, top = 14.dp),
+        )
+        SearchBar("搜书名 / 作者") { kw ->
+            scope.launch {
+                loading = true; error = null
+                runCatching { list = HuijingApi.audioSearch(kw) }
+                    .onFailure { error = "听书搜索失败：${it.message ?: ""}" }
+                loading = false
+            }
+        }
+        when {
+            loading -> LoadingError(true, null) {}
+            error != null -> LoadingError(false, error) { error = null }
+            list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("搜一本想听的书", color = Dim, fontSize = 14.sp)
+            }
+            else -> LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp)) {
+                items(list) { b ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { HuijingStore.addHistory(b.name) }
+                            .padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AsyncImage(
+                            b.cover, b.name,
+                            Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)).background(Card),
+                            contentScale = ContentScale.Crop,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(b.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (b.author.isNotEmpty()) Text(b.author, color = Dim, fontSize = 12.sp)
+                        }
+                        Icon(Icons.Rounded.PlayArrow, "播放", tint = Accent, modifier = Modifier.size(26.dp))
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                }
+            }
+        }
+    }
+}
+
+// ---------------- 音乐 ----------------
+@Composable
+private fun MusicPane() {
+    var list by remember { mutableStateOf<List<HuijingApi.Track>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var playing by remember { mutableStateOf<HuijingApi.Track?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val player = remember { MediaPlayer() }
+    DisposableEffect(Unit) { onDispose { runCatching { player.release() } } }
+    LaunchedEffect(Unit) {
+        runCatching { list = HuijingApi.musicSearch("热歌") }
+            .onFailure { error = "音乐加载失败：${it.message ?: ""}" }
+        loading = false
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "音乐", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 14.dp, top = 14.dp),
+        )
+        SearchBar("搜歌名、歌手") { kw ->
+            scope.launch {
+                loading = true; error = null
+                runCatching { list = HuijingApi.musicSearch(kw) }
+                    .onFailure { error = "搜索失败：${it.message ?: ""}" }
+                loading = false
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            when {
+                loading -> LoadingError(true, null) {}
+                error != null -> LoadingError(false, error) { error = null }
+                else -> LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    itemsIndexed(list) { i, t ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                scope.launch {
+                                    runCatching {
+                                        val url = HuijingApi.musicResolve(t)
+                                        check(url.isNotEmpty()) { "解析不到播放地址（确认猫包 v297+ 已加载）" }
+                                        player.reset(); player.setDataSource(url); player.prepare(); player.start()
+                                        playing = t; isPlaying = true
+                                        HuijingStore.addHistory(t.title)
+                                    }.onFailure { error = "播放失败：${it.message ?: ""}" }
+                                }
+                            }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${i + 1}", color = if (i < 3) Accent else Dim, fontSize = 14.sp, modifier = Modifier.width(28.dp))
+                            AsyncImage(
+                                t.cover, t.title,
+                                Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(Card),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(t.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.artist, color = Dim, fontSize = 12.sp, maxLines = 1)
+                            }
+                            Icon(
+                                if (playing?.id == t.id && isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                "播放", tint = Accent, modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                    }
+                }
+            }
+        }
+        playing?.let { t ->
+            Row(
+                Modifier.fillMaxWidth().background(Card).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AsyncImage(t.cover, t.title, Modifier.size(42.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, color = Color.White, fontSize = 14.sp, maxLines = 1)
+                    Text(t.artist, color = Dim, fontSize = 12.sp, maxLines = 1)
+                }
+                Icon(
+                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放暂停",
+                    tint = Color.White, modifier = Modifier.size(30.dp).clickable {
+                        if (isPlaying) player.pause() else player.start()
+                        isPlaying = !isPlaying
+                    },
+                )
+            }
+        }
+    }
+}
+
+// ---------------- 我的 ----------------
+@Composable
+private fun MinePane() {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+        item {
+            Column(Modifier.padding(start = 16.dp, top = 22.dp, bottom = 6.dp)) {
+                Box(
+                    Modifier.size(58.dp).clip(CircleShape).background(Accent),
+                    contentAlignment = Alignment.Center,
+                ) { Text("汇", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(10.dp))
+                Text("汇璟", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("抖推 · 剧场 · 阅漫 · 听书 · 音乐", color = Dim, fontSize = 12.sp)
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                listOf("历史" to HuijingStore.history.size, "收藏" to HuijingStore.favorites.size).forEach { (name, n) ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Card)
+                            .padding(vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("$n", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(name, color = Dim, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        item {
+            Text(
+                "观看历史", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 6.dp),
+            )
+        }
+        if (HuijingStore.history.isEmpty()) item {
+            Text("还没有历史", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, bottom = 12.dp))
+        } else items(HuijingStore.history) { title ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                Icon(
+                    if (HuijingStore.favorites.contains(title)) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    "收藏", tint = if (HuijingStore.favorites.contains(title)) Color(0xFFFFC53D) else Dim,
+                    modifier = Modifier.size(22.dp).clickable { HuijingStore.toggleFavorite(title) },
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        }
+        item {
+            Text(
+                "我的收藏", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 14.dp, top = 16.dp, bottom = 6.dp),
+            )
+        }
+        if (HuijingStore.favorites.isEmpty()) item {
+            Text("还没有收藏", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp))
+        } else items(HuijingStore.favorites) { title ->
+            Text(
+                title, color = Color.White, fontSize = 14.sp, maxLines = 1,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        }
+    }
+}
