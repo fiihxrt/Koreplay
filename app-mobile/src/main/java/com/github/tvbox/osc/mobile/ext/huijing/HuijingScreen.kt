@@ -462,42 +462,42 @@ private fun DouyinPane(initialMode: Int = 0) {
 @Composable
 private fun CatManageSheet(onClose: () -> Unit) {
     var newCat by remember { mutableStateOf("") }
+    var tip by remember { mutableStateOf<String?>(null) }
+    fun addCat() {
+        val n = newCat.trim()
+        when {
+            n.isEmpty() -> tip = "先填关键词"
+            HuijingStore.cats.contains(n) -> tip = "类目「$n」已存在"
+            else -> {
+                HuijingStore.cats.add(n); HuijingStore.saveCats(); newCat = ""
+                tip = "已添加「$n」，顶部类目里点它按关键词拉流"
+                HjLog.add("dy", "新增类目 $n 共${HuijingStore.cats.size}")
+            }
+        }
+    }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { onClose() },
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+            Modifier.fillMaxWidth().fillMaxHeight(0.78f)
+                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                 .background(Card).clickable { }.padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("自定义类目", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text("恢复默认", color = Dim, fontSize = 13.sp, modifier = Modifier.clickable {
                     HuijingStore.cats.clear(); HuijingStore.cats.addAll(HuijingStore.defaultCats); HuijingStore.saveCats()
+                    tip = "已恢复默认类目"
                 })
                 Spacer(Modifier.width(16.dp))
                 Text("完成", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onClose() })
             }
             Spacer(Modifier.height(12.dp))
-            HuijingStore.cats.forEachIndexed { i, name ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Text("↑", color = Dim, fontSize = 16.sp, modifier = Modifier.clickable {
-                        if (i > 0) { HuijingStore.cats.removeAt(i); HuijingStore.cats.add(i - 1, name); HuijingStore.saveCats() }
-                    }.padding(horizontal = 10.dp))
-                    Text("↓", color = Dim, fontSize = 16.sp, modifier = Modifier.clickable {
-                        if (i < HuijingStore.cats.lastIndex) { HuijingStore.cats.removeAt(i); HuijingStore.cats.add(i + 1, name); HuijingStore.saveCats() }
-                    }.padding(horizontal = 10.dp))
-                    Text("删除", color = Accent, fontSize = 13.sp, modifier = Modifier.clickable {
-                        HuijingStore.cats.removeAt(i); HuijingStore.saveCats()
-                    }.padding(start = 8.dp))
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
-            }
-            Spacer(Modifier.height(12.dp))
+            // 新增置顶：填关键词添加为类目（已删的默认类目也能这样加回）
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    newCat, { newCat = it }, placeholder = { Text("新增类目", color = Dim, fontSize = 14.sp) },
+                    newCat, { newCat = it }, placeholder = { Text("填关键词新增类目，如：钓鱼", color = Dim, fontSize = 14.sp) },
                     singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(50),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
@@ -507,18 +507,39 @@ private fun CatManageSheet(onClose: () -> Unit) {
                 )
                 Text(
                     "添加", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent).clickable {
-                        val n = newCat.trim()
-                        if (n.isNotEmpty() && !HuijingStore.cats.contains(n)) {
-                            HuijingStore.cats.add(n); HuijingStore.saveCats(); newCat = ""
-                        }
-                    }.padding(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Accent)
+                        .clickable { addCat() }
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
                 )
+            }
+            tip?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, color = Dim, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.weight(1f)) {
+                itemsIndexed(HuijingStore.cats.toList()) { i, name ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text("↑", color = Dim, fontSize = 16.sp, modifier = Modifier.clickable {
+                            if (i > 0) { HuijingStore.cats.removeAt(i); HuijingStore.cats.add(i - 1, name); HuijingStore.saveCats() }
+                        }.padding(horizontal = 10.dp))
+                        Text("↓", color = Dim, fontSize = 16.sp, modifier = Modifier.clickable {
+                            if (i < HuijingStore.cats.lastIndex) { HuijingStore.cats.removeAt(i); HuijingStore.cats.add(i + 1, name); HuijingStore.saveCats() }
+                        }.padding(horizontal = 10.dp))
+                        Text("删除", color = Accent, fontSize = 13.sp, modifier = Modifier.clickable {
+                            HuijingStore.cats.removeAt(i); HuijingStore.saveCats()
+                            tip = "已删除「$name」，在上面填关键词可加回"
+                        }.padding(start = 8.dp))
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                }
             }
         }
     }
 }
 
+@Composable
 @Composable
 private fun DyRail(
     avatar: String,

@@ -247,8 +247,29 @@ object HuijingApi {
         val cookieNames = HuijingStore.dyCookie.split(";").map { it.trim().substringBefore("=") }
             .filter { it.isNotEmpty() }
         HjLog.add("dy", "feed 类目=$category 登录cookie=${if (cookieNames.isEmpty()) "无" else cookieNames.joinToString(",")}")
-        // 主路：抖音 App 域推荐 feed，无需 a_bogus 签名（VM 实测 200/status_code=0/6条带 play_addr）。
-        // web tab/feed 需 bdms 签名，原生拼 HTTP 拿不到，只作类目兜底。
+        if (category != "推荐") {
+            // 类目/自定义关键词流：按关键词拉，不拿推荐流冒充。
+            // App 搜索 VM 实测 2483 需登录、web 搜索 blocked；先试 web tab/feed tag + web 搜索（带登录 cookie），
+            // 都空返回空，由官方页拦截按 tag 兜底，拦不到明确报错。
+            runCatching {
+                val url = "https://www.douyin.com/aweme/v1/web/tab/feed/?device_platform=webapp&aid=6383" +
+                    "&channel=channel_pc_web&count=10&pull_type=1&refresh_index=1&tag=${enc(category)}"
+                val body = get(url, referer = "https://www.douyin.com/", cookie = HuijingStore.dyCookie)
+                val list = parseDyFeed(body)
+                HjLog.add("dy", "类目web feed 解析${list.size}条 status=${runCatching { JSONObject(body).optInt("status_code", -1) }.getOrDefault(-9)}")
+                if (list.isNotEmpty()) return list
+            }.onFailure { HjLog.add("dy", "类目web feed失败 ${it.message}") }
+            runCatching {
+                val url = "https://www.douyin.com/aweme/v1/web/search/item/?device_platform=webapp&aid=6383" +
+                    "&channel=channel_pc_web&keyword=${enc(category)}&count=20&offset=0&search_source=normal_search"
+                val body = get(url, referer = "https://www.douyin.com/search/${enc(category)}", cookie = HuijingStore.dyCookie)
+                val list = parseDyFeed(body)
+                HjLog.add("dy", "类目web搜索 解析${list.size}条 status=${runCatching { JSONObject(body).optInt("status_code", -1) }.getOrDefault(-9)}")
+                if (list.isNotEmpty()) return list
+            }.onFailure { HjLog.add("dy", "类目web搜索失败 ${it.message}") }
+            return emptyList()
+        }
+        // 推荐主路：抖音 App 域推荐 feed，无需 a_bogus 签名（VM 实测 200/status_code=0/带 play_addr）。
         runCatching {
             val url = "https://aweme.snssdk.com/aweme/v1/feed/?device_platform=android" +
                 "&version_name=13.2.0&version_code=130200&aid=1128&count=20&type=0&max_cursor=0"
@@ -257,14 +278,6 @@ object HuijingApi {
             HjLog.add("dy", "app域feed 解析${list.size}条 status=${runCatching { JSONObject(body).optInt("status_code", -1) }.getOrDefault(-9)}")
             if (list.isNotEmpty()) return list
         }.onFailure { HjLog.add("dy", "app域feed失败 ${it.message}") }
-        runCatching {
-            val url = "https://www.douyin.com/aweme/v1/web/tab/feed/?device_platform=webapp&aid=6383" +
-                "&channel=channel_pc_web&count=10&pull_type=1&refresh_index=1&tag=${enc(category)}"
-            val body = get(url, referer = "https://www.douyin.com/", cookie = HuijingStore.dyCookie)
-            val list = parseDyFeed(body)
-            HjLog.add("dy", "web feed 解析${list.size}条 status=${runCatching { JSONObject(body).optInt("status_code", -1) }.getOrDefault(-9)}")
-            if (list.isNotEmpty()) return list
-        }.onFailure { HjLog.add("dy", "web feed失败 ${it.message}") }
         return emptyList()
     }
 
