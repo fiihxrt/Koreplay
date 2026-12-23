@@ -392,6 +392,8 @@ fun NodeWebviewScreen(
             }
         }
         view.isFocusable = true
+        // 允许 WebView 参与嵌套滚动，避免父容器拦截主页滑动手势
+        view.isNestedScrollingEnabled = true
         view.isFocusableInTouchMode = true
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)

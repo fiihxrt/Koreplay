@@ -1,6 +1,5 @@
 package com.github.tvbox.osc.mobile.ui.node
 
-import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
@@ -17,7 +16,7 @@ import androidx.core.view.WindowInsetsControllerCompat
  *
  * 网页站源（WebHome）全屏时照 MusicK 的沉浸做法藏头顶状态栏（连导航栏一起）：
  * FLAG_FULLSCREEN + 旧版 immersive sticky flags + WindowInsetsController 三层叠加，
- * 再加守卫防系统/宿主把栏弹回来；退出全屏/离开页面时全部还原。
+ * 只在进入/焦点回来时藏，不反复强藏（会取消滑动手势）；退出时全部还原。
  */
 @Suppress("DEPRECATION")
 @Composable
@@ -41,10 +40,14 @@ internal fun WebviewImmersiveMode(window: Window?, enabled: Boolean) {
             val initialHadFullscreenFlag =
                 window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0
             var active = true
-            var rehideScheduled = false
 
             fun hideSystemBars() {
                 if (!active) return
+                val insets = ViewCompat.getRootWindowInsets(decor)
+                if (insets != null &&
+                    !insets.isVisible(WindowInsetsCompat.Type.statusBars()) &&
+                    !insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+                ) return
                 // 第一层：窗口全屏 flag，状态栏直接不占位
                 window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
                 // 第二层：旧版 immersive sticky，老系统/厂商 ROM 也藏
@@ -61,53 +64,21 @@ internal fun WebviewImmersiveMode(window: Window?, enabled: Boolean) {
                 controller.hide(WindowInsetsCompat.Type.systemBars())
             }
 
-            // 守卫：栏又被系统/宿主显示出来时，延迟再藏。延迟是为了让边缘滑动
-            // 临时露出的栏先按系统节奏自己收回去，不跟手指抢；到时还露着才强藏。
-            fun scheduleRehide() {
-                if (!active || rehideScheduled) return
-                rehideScheduled = true
-                decor.postDelayed({
-                    rehideScheduled = false
-                    if (!active) return@postDelayed
-                    val insets = ViewCompat.getRootWindowInsets(decor)
-                    val visible = insets == null ||
-                        insets.isVisible(WindowInsetsCompat.Type.statusBars()) ||
-                        insets.isVisible(WindowInsetsCompat.Type.navigationBars())
-                    if (visible && decor.hasWindowFocus()) hideSystemBars()
-                }, 2_500L)
-            }
-
-            // Reapply after a file picker or another window releases focus.
+            // 文件选择器等窗口释放焦点后回来，再藏一次
             val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
                 if (hasFocus) hideSystemBars()
             }
-            var lastLayoutCheck = 0L
-            val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
-                if (!active) return@OnGlobalLayoutListener
-                val now = SystemClock.uptimeMillis()
-                if (now - lastLayoutCheck < 400L) return@OnGlobalLayoutListener
-                lastLayoutCheck = now
-                val insets = ViewCompat.getRootWindowInsets(decor) ?: return@OnGlobalLayoutListener
-                if (insets.isVisible(WindowInsetsCompat.Type.statusBars()) ||
-                    insets.isVisible(WindowInsetsCompat.Type.navigationBars())
-                ) {
-                    scheduleRehide()
-                }
-            }
             val observer = decor.viewTreeObserver
             observer.addOnWindowFocusChangeListener(focusListener)
-            observer.addOnGlobalLayoutListener(layoutListener)
+            // 只在进入时藏一次：反复强藏会让窗口反复 resize，滑动手势被取消，
+            // 主页就滑不动了（MIUI 上状态栏藏不住时守卫会一直跟系统打架）。
             hideSystemBars()
-            // 进入瞬间主题/宿主可能再刷一次系统栏样式把栏顶回来，稍后再压一次
-            decor.postDelayed({ hideSystemBars() }, 350L)
-            decor.postDelayed({ hideSystemBars() }, 1_200L)
 
             onDispose {
                 active = false
                 val currentObserver = if (observer.isAlive) observer else decor.viewTreeObserver
                 if (currentObserver.isAlive) {
                     currentObserver.removeOnWindowFocusChangeListener(focusListener)
-                    currentObserver.removeOnGlobalLayoutListener(layoutListener)
                 }
                 if (!initialHadFullscreenFlag) {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
