@@ -119,9 +119,11 @@ private const val HOOK_JS = """
 })();
 """
 
-private class FeedBridge(val onFeed: (String) -> Unit) {
+private class FeedBridge(private val handler: (String) -> Unit) {
     @JavascriptInterface
-    fun onFeed(json: String) = onFeed(json)
+    fun onFeed(json: String) {
+        handler(json)
+    }
 }
 
 /**
