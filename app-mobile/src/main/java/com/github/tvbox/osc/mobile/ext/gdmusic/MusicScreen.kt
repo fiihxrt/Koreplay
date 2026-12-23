@@ -1,0 +1,593 @@
+package com.github.tvbox.osc.mobile.ext.gdmusic
+
+import android.app.Activity
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+
+private enum class Tab(val label: String) {
+    HOME("主页"), LIBRARY("资料库"), STATS("统计"), SEARCH("搜索"), SETTINGS("设置")
+}
+
+private val Accent = Color(0xFFE5484D)
+
+@Composable
+fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { MusicStore.init(context); MusicStore.load() }
+    var tab by remember { mutableStateOf(Tab.HOME) }
+    var platform by remember {
+        mutableStateOf(Platform.entries.firstOrNull { it.code == MusicStore.getString("platform", "tx") } ?: Platform.TX)
+    }
+    var dark by remember { mutableStateOf(MusicStore.getBoolean("dark", false)) }
+    var playerStyle by remember {
+        mutableStateOf(runCatching { PlayerStyle.valueOf(MusicStore.getString("playerStyle", "VINYL")) }
+            .getOrDefault(PlayerStyle.VINYL))
+    }
+    var fullscreen by remember { mutableStateOf(MusicStore.getBoolean("fullscreen", true)) }
+    var showPlayer by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+
+    // 首页全屏：照 MusicK 沉浸，藏状态栏，离开恢复
+    DisposableEffect(fullscreen) {
+        val activity = context as? Activity
+        val controller = activity?.window?.insetsController
+        if (fullscreen) {
+            controller?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsets.Type.statusBars())
+        }
+        onDispose { controller?.show(WindowInsets.Type.statusBars()) }
+    }
+
+    val bg = if (dark) Color(0xFF14161C) else Color(0xFFF7F5F2)
+    val fg = if (dark) Color.White else Color(0xFF1A1C22)
+    val sub = if (dark) Color(0xFF9AA0AE) else Color(0xFF7A7F8C)
+    val card = if (dark) Color(0xFF1E212A) else Color.White
+
+    Box(Modifier.fillMaxSize().background(bg).padding(bottom = bottomPadding)) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(tab.label, color = fg, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                PlatformSwitch(platform, dark) {
+                    platform = it; MusicStore.putString("platform", it.code)
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                when (tab) {
+                    Tab.HOME -> HomeTab(platform, fg, sub, card) { showPlayer = true }
+                    Tab.LIBRARY -> LibraryTab(fg, sub, card) { showPlayer = true }
+                    Tab.STATS -> StatsTab(fg, sub, card)
+                    Tab.SEARCH -> SearchTab(platform, fg, sub, card) { showPlayer = true }
+                    Tab.SETTINGS -> SettingsTab(
+                        fg, sub, card, dark, playerStyle, fullscreen,
+                        onDark = { dark = it; MusicStore.putBoolean("dark", it) },
+                        onStyle = { playerStyle = it; MusicStore.putString("playerStyle", it.name) },
+                        onFullscreen = { fullscreen = it; MusicStore.putBoolean("fullscreen", it) },
+                    )
+                }
+            }
+            if (MusicPlayer.current != null) {
+                MiniPlayer(fg, sub, card, onOpen = { showPlayer = true })
+            }
+            BottomDock(tab, dark, fg, sub) { tab = it }
+        }
+        if (showPlayer && MusicPlayer.current != null) {
+            PlayerScreen(playerStyle, dark, onClose = { showPlayer = false },
+                onQueue = { showQueue = true })
+        }
+        if (showQueue) {
+            QueueSheet(fg, sub, card, dark) { showQueue = false }
+        }
+    }
+}
+
+@Composable
+private fun PlatformSwitch(platform: Platform, dark: Boolean, onChange: (Platform) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(50))
+                .background(if (dark) Color.White.copy(alpha = 0.12f) else Color.White)
+                .clickable { open = !open }.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFF2FBF9B)))
+            Spacer(Modifier.width(7.dp))
+            Text(platform.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                color = if (dark) Color.White else Color(0xFF1A1C22))
+            Text("  ▾", fontSize = 13.sp, color = Color(0xFF2FBF9B))
+        }
+        if (open) {
+            Column(
+                Modifier.padding(top = 46.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (dark) Color(0xFF23262F) else Color.White)
+                    .shadow(8.dp, RoundedCornerShape(14.dp)).padding(6.dp)
+            ) {
+                Platform.entries.forEach { p ->
+                    Text(p.label, fontSize = 15.sp,
+                        color = if (p == platform) Accent else if (dark) Color.White else Color(0xFF1A1C22),
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                            .clickable { onChange(p); open = false }
+                            .padding(horizontal = 26.dp, vertical = 9.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomDock(tab: Tab, dark: Boolean, fg: Color, sub: Color, onTab: (Tab) -> Unit) {
+    val icons = mapOf(
+        Tab.HOME to Icons.Rounded.Home, Tab.LIBRARY to Icons.Rounded.LibraryMusic,
+        Tab.STATS to Icons.Rounded.BarChart, Tab.SEARCH to Icons.Rounded.Search,
+        Tab.SETTINGS to Icons.Rounded.Settings,
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+            .shadow(10.dp, RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .background(
+                Brush.horizontalGradient(
+                    if (dark) listOf(Color(0xFF23262F), Color(0xFF1B1E26))
+                    else listOf(Color(0xFFFFF3E2), Color(0xFFE8F6EC), Color(0xFFFFE9EC))
+                )
+            )
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceAround,
+    ) {
+        Tab.entries.forEach { t ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clickable { onTab(t) }.padding(horizontal = 10.dp, vertical = 2.dp)) {
+                Icon(icons[t]!!, t.label, tint = if (t == tab) Accent else sub,
+                    modifier = Modifier.size(25.dp))
+                Text(t.label, fontSize = 11.sp, color = if (t == tab) Accent else sub)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayer(fg: Color, sub: Color, card: Color, onOpen: () -> Unit) {
+    val song = MusicPlayer.current ?: return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+            .shadow(8.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+            .background(Brush.horizontalGradient(listOf(card, Color(0xFFFFE3E6))))
+            .clickable { onOpen() }.padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(song.cover, song.title,
+            Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF2A2D36)),
+            contentScale = ContentScale.Crop)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artist, color = Accent, fontSize = 13.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+        }
+        if (MusicPlayer.loading) CircularProgressIndicator(Modifier.size(24.dp), color = Accent)
+        IconButton(onClick = { MusicPlayer.toggle() }) {
+            Icon(if (MusicPlayer.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                "播放/暂停", tint = fg, modifier = Modifier.size(30.dp))
+        }
+        IconButton(onClick = { MusicPlayer.next() }) {
+            Icon(Icons.Rounded.SkipNext, "下一首", tint = fg, modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
+@Composable
+private fun SongRow(song: Song, fg: Color, sub: Color, index: Int? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (index != null) {
+            Text("${index + 1}", color = if (index < 3) Accent else sub, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
+        }
+        AsyncImage(song.cover, song.title,
+            Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2D36)),
+            contentScale = ContentScale.Crop)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.title, color = fg, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${song.artist}${if (song.album.isNotEmpty()) " · ${song.album}" else ""}",
+                color = sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (song.durationMs > 0) Text(fmtTime(song.durationMs), color = sub, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun HomeTab(platform: Platform, fg: Color, sub: Color, card: Color, onPlay: () -> Unit) {
+    var hot by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var rising by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var fresh by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        runCatching {
+            hot = MusicApi.chart("3778678")
+            rising = MusicApi.chart("19723756")
+            fresh = MusicApi.chart("3779629")
+        }.onFailure { error = "榜单加载失败：${it.message ?: ""}" }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+            Text("现在就听", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            if (error != null) Text(error!!, color = Accent, fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 20.dp))
+            if (hot.isEmpty() && error == null) {
+                Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Accent)
+                }
+            }
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(hot.take(10)) { song ->
+                    Column(Modifier.width(168.dp).clickable {
+                        MusicPlayer.playList(hot, hot.indexOf(song)); onPlay()
+                    }) {
+                        Box {
+                            AsyncImage(song.cover, song.title,
+                                Modifier.fillMaxWidth().aspectRatio(1.25f)
+                                    .clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2D36)),
+                                contentScale = ContentScale.Crop)
+                            Text("热歌榜", color = Color.White, fontSize = 12.sp,
+                                modifier = Modifier.padding(10.dp).clip(RoundedCornerShape(50))
+                                    .background(Color.Black.copy(alpha = 0.35f))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp))
+                        }
+                        Text(song.title, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp))
+                        Text(song.artist, color = sub, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        item {
+            Text("为你推荐", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(rising.take(12)) { song ->
+                    Column(Modifier.width(128.dp).clickable {
+                        MusicPlayer.playList(rising, rising.indexOf(song)); onPlay()
+                    }) {
+                        AsyncImage(song.cover, song.title,
+                            Modifier.fillMaxWidth().aspectRatio(1f)
+                                .clip(RoundedCornerShape(14.dp)).background(Color(0xFF2A2D36)),
+                            contentScale = ContentScale.Crop)
+                        Text(song.title, color = fg, fontSize = 14.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        Text(song.artist, color = sub, fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        item {
+            Text("频道", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+            val channels = listOf(
+                "热歌" to Color(0xFFF0567A), "流行" to Color(0xFF7B5CF0), "情歌" to Color(0xFFF2789F),
+                "KTV" to Color(0xFF4A7DFF), "经典" to Color(0xFF22335C), "摇滚" to Color(0xFFE4572E),
+            )
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                channels.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { (name, color) ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                                        .background(color)
+                                        .clickable {
+                                            if (fresh.isNotEmpty()) {
+                                                MusicPlayer.playList(fresh, 0); onPlay()
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(name, color = Color.White, fontSize = 24.sp,
+                                            fontWeight = FontWeight.Bold)
+                                        Text("CHANNEL", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp)
+                                    }
+                                }
+                                Text(name, color = fg, fontSize = 13.sp,
+                                    modifier = Modifier.padding(top = 5.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text("新歌榜", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+        }
+        itemsIndexed(fresh.take(30)) { i, song ->
+            SongRow(song, fg, sub, i) { MusicPlayer.playList(fresh, i); onPlay() }
+        }
+    }
+}
+
+@Composable
+private fun SearchTab(platform: Platform, fg: Color, sub: Color, card: Color, onPlay: () -> Unit) {
+    var keyword by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun doSearch() {
+        if (keyword.isBlank()) return
+        loading = true; error = null
+        scope.launch {
+            runCatching { results = MusicApi.search(platform, keyword.trim()) }
+                .onFailure { error = "搜索失败：${it.message ?: ""}" }
+            loading = false
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = keyword, onValueChange = { keyword = it },
+                placeholder = { Text("在${platform.label}搜歌名、歌手", color = sub) },
+                singleLine = true, modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(50),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { doSearch() }),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.clip(RoundedCornerShape(50)).background(Accent)
+                .clickable { doSearch() }.padding(horizontal = 20.dp, vertical = 13.dp)) {
+                Text("搜索", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (loading) Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Accent)
+        }
+        error?.let { Text(it, color = Accent, fontSize = 14.sp, modifier = Modifier.padding(20.dp)) }
+        if (!loading && results.isEmpty() && error == null) {
+            Text("切平台在右上角，搜到的歌点开直接播", color = sub, fontSize = 14.sp,
+                modifier = Modifier.padding(20.dp))
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            itemsIndexed(results) { i, song ->
+                SongRow(song, fg, sub) { MusicPlayer.playList(results, i); onPlay() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryTab(fg: Color, sub: Color, card: Color, onPlay: () -> Unit) {
+    var section by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf("收藏", "最近播放").forEachIndexed { i, label ->
+                Box(Modifier.clip(RoundedCornerShape(50))
+                    .background(if (section == i) Accent else card)
+                    .clickable { section = i }.padding(horizontal = 20.dp, vertical = 9.dp)) {
+                    Text(label, color = if (section == i) Color.White else fg, fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        val songs = if (section == 0) MusicStore.favorites else MusicStore.history
+        if (songs.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Rounded.Favorite, null, tint = sub, modifier = Modifier.size(44.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(if (section == 0) "还没有收藏，播放页点爱心收藏" else "还没有播放记录",
+                    color = sub, fontSize = 14.sp)
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                itemsIndexed(songs.toList()) { i, song ->
+                    SongRow(song, fg, sub) { MusicPlayer.playList(songs.toList(), i); onPlay() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsTab(fg: Color, sub: Color, card: Color) {
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        StatCard("累计播放", "${MusicStore.totalPlays} 首", fg, sub, card)
+        StatCard("累计听歌", "${MusicStore.totalSeconds / 60} 分钟", fg, sub, card)
+        StatCard("收藏", "${MusicStore.favorites.size} 首", fg, sub, card)
+        StatCard("最近播放", "${MusicStore.history.size} 首", fg, sub, card)
+        Text("统计只存在本机", color = sub, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun StatCard(title: String, value: String, fg: Color, sub: Color, card: Color) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(card)
+        .padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = sub, fontSize = 15.sp)
+        Spacer(Modifier.weight(1f))
+        Text(value, color = fg, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SettingsTab(
+    fg: Color, sub: Color, card: Color, dark: Boolean,
+    style: PlayerStyle, fullscreen: Boolean,
+    onDark: (Boolean) -> Unit, onStyle: (PlayerStyle) -> Unit, onFullscreen: (Boolean) -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            SettingBlock("外观", "浅色 / 暗色", fg, sub, card) {
+                Segment(listOf("浅色" to !dark, "暗色" to dark), fg, card) { i -> onDark(i == 1) }
+            }
+        }
+        item {
+            SettingBlock("播放页样式", "经典卡片 / 沉浸海报 / 唱片（唱臂+唱盘）", fg, sub, card) {
+                Segment(PlayerStyle.entries.map { it.label to (it == style) }, fg, card) { i ->
+                    onStyle(PlayerStyle.entries[i])
+                }
+            }
+        }
+        item {
+            SettingBlock("首页全屏", "隐藏状态栏，边缘滑动临时露出", fg, sub, card) {
+                Segment(listOf("开启" to fullscreen, "关闭" to !fullscreen), fg, card) { i ->
+                    onFullscreen(i == 0)
+                }
+            }
+        }
+        item {
+            SettingBlock("播放模式", "当前：${MusicPlayer.mode.label}，播放页左下角也能切", fg, sub, card) {
+                Segment(PlayMode.entries.map { it.label to (it == MusicPlayer.mode) }, fg, card) { i ->
+                    MusicPlayer.mode = PlayMode.entries[i]
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingBlock(title: String, desc: String, fg: Color, sub: Color, card: Color,
+                         content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(card).padding(18.dp)) {
+        Text(title, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(desc, color = sub, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp))
+        Spacer(Modifier.height(8.dp))
+        content()
+    }
+}
+
+@Composable
+private fun Segment(options: List<Pair<String, Boolean>>, fg: Color, card: Color, onPick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        .background(Color.Gray.copy(alpha = 0.14f)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEachIndexed { i, (label, selected) ->
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                .background(if (selected) Accent else Color.Transparent)
+                .clickable { onPick(i) }.padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center) {
+                Text(label, color = if (selected) Color.White else fg, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueSheet(fg: Color, sub: Color, card: Color, dark: Boolean, onClose: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable { onClose() }) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(480.dp)
+                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                .background(if (dark) Color(0xFF1E212A) else Color.White)
+                .clickable(enabled = false) {},
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = fg)
+                Spacer(Modifier.width(8.dp))
+                Text("播放队列 ${MusicPlayer.queue.size} 首", color = fg, fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "关闭", tint = sub) }
+            }
+            LazyColumn(Modifier.fillMaxSize()) {
+                itemsIndexed(MusicPlayer.queue.toList()) { i, song ->
+                    Row(Modifier.fillMaxWidth()
+                        .background(if (i == MusicPlayer.currentIndex) Accent.copy(alpha = 0.1f) else Color.Transparent)
+                        .clickable { MusicPlayer.playAt(i) }
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        AsyncImage(song.cover, song.title,
+                            Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2A2D36)),
+                            contentScale = ContentScale.Crop)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(song.title, color = if (i == MusicPlayer.currentIndex) Accent else fg,
+                                fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(song.artist, color = sub, fontSize = 12.sp, maxLines = 1)
+                        }
+                        if (i == MusicPlayer.currentIndex) {
+                            Icon(if (MusicPlayer.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                null, tint = Accent)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
