@@ -219,25 +219,57 @@ object HuijingApi {
         val likeCount: Long, val timeText: String,
     )
 
-    /** 评论：先 App 域（VM 实测无签名返回空），再 web 域带登录 cookie；都空由官方页拦截兜底。 */
-    suspend fun douyinComments(awemeId: String): List<DyComment> {
-        runCatching {
-            val url = "https://aweme.snssdk.com/aweme/v1/comment/list/?aweme_id=$awemeId" +
-                "&cursor=0&count=20&device_platform=android&version_name=13.2.0&version_code=130200&aid=1128"
-            val list = parseDyComments(get(url, ua = "okhttp/3.12.1"))
-            HjLog.add("dycomment", "app域评论 ${list.size}条 aweme=$awemeId")
-            if (list.isNotEmpty()) return list
-        }.onFailure { HjLog.add("dycomment", "app域评论失败 ${it.message}") }
-        runCatching {
-            val url = "https://www.douyin.com/aweme/v1/web/comment/list/?device_platform=webapp&aid=6383" +
-                "&channel=channel_pc_web&aweme_id=$awemeId&cursor=0&count=20"
-            val list = parseDyComments(
-                get(url, referer = "https://www.douyin.com/video/$awemeId", cookie = HuijingStore.dyCookie),
-            )
-            HjLog.add("dycomment", "web评论 ${list.size}条")
-            if (list.isNotEmpty()) return list
-        }.onFailure { HjLog.add("dycomment", "web评论失败 ${it.message}") }
-        return emptyList()
+    /** 评论一页：cursor 为下一页游标（响应字段 cursor），hasMore 来自响应 has_more。 */
+    data class DyCommentPage(
+        val comments: List<DyComment>, val cursor: Long, val hasMore: Boolean,
+        val total: Long, val source: String,
+    )
+
+    /**
+     * 评论分页：cursor 续拉、每页 count=20。
+     * 首选 App 域（VM 实测无签名返回空），再 web 域带登录 cookie；都空由官方页拦截兜底。
+     * source 非空时只拉该来源（续页游标不能跨来源混用）；拉不到返回 null 由 UI 提示重试。
+     */
+    suspend fun douyinComments(awemeId: String, cursor: Long = 0, source: String = ""): DyCommentPage? {
+        if (source.isEmpty() || source == "app") {
+            runCatching {
+                val url = "https://aweme.snssdk.com/aweme/v1/comment/list/?aweme_id=$awemeId" +
+                    "&cursor=$cursor&count=20&device_platform=android&version_name=13.2.0&version_code=130200&aid=1128"
+                val page = parseDyCommentPage(get(url, ua = "okhttp/3.12.1"), "app", cursor)
+                HjLog.add("dycomment", "app域评论 cursor=$cursor ${page?.comments?.size ?: -1}条 " +
+                    "next=${page?.cursor} hasMore=${page?.hasMore} total=${page?.total}")
+                if (page != null && page.comments.isNotEmpty()) return page
+            }.onFailure { HjLog.add("dycomment", "app域评论失败 cursor=$cursor ${it.message}") }
+            if (source == "app") return null
+        }
+        if (source.isEmpty() || source == "web") {
+            runCatching {
+                val url = "https://www.douyin.com/aweme/v1/web/comment/list/?device_platform=webapp&aid=6383" +
+                    "&channel=channel_pc_web&aweme_id=$awemeId&cursor=$cursor&count=20"
+                val page = parseDyCommentPage(
+                    get(url, referer = "https://www.douyin.com/video/$awemeId", cookie = HuijingStore.dyCookie),
+                    "web", cursor,
+                )
+                HjLog.add("dycomment", "web评论 cursor=$cursor ${page?.comments?.size ?: -1}条 " +
+                    "next=${page?.cursor} hasMore=${page?.hasMore} total=${page?.total}")
+                if (page != null && page.comments.isNotEmpty()) return page
+            }.onFailure { HjLog.add("dycomment", "web评论失败 cursor=$cursor ${it.message}") }
+        }
+        return null
+    }
+
+    /** 解析评论响应：comments[] + cursor（下一页）+ has_more + total；无 comments 字段返回 null。 */
+    fun parseDyCommentPage(body: String, source: String, requestCursor: Long = 0): DyCommentPage? {
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        if (!root.has("comments")) return null
+        val nextCursor = root.optLong("cursor", requestCursor)
+        val comments = parseDyComments(body)
+        val hasMore = when {
+            comments.isEmpty() -> false
+            root.has("has_more") -> root.optInt("has_more") == 1 && nextCursor != requestCursor
+            else -> nextCursor != requestCursor
+        }
+        return DyCommentPage(comments, nextCursor, hasMore, root.optLong("total"), source)
     }
 
     fun parseDyComments(body: String): List<DyComment> {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -70,6 +71,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1387,29 +1389,83 @@ private fun LogSection() {
     }
 }
 
-/** 评论抽屉：真实评论列表，拉不到明确报错+日志，不 stub。 */
+/** 评论抽屉：真实评论列表，cursor 分页下滑加载更多、去重；拉不到明确报错可重试，不 stub。 */
 @Composable
 private fun DyCommentSheet(video: HuijingApi.DyVideo, onClose: () -> Unit) {
     var comments by remember(video.id) { mutableStateOf<List<HuijingApi.DyComment>>(emptyList()) }
     var loading by remember(video.id) { mutableStateOf(true) }
     var error by remember(video.id) { mutableStateOf<String?>(null) }
-    var webFallback by remember(video.id) { mutableStateOf(false) }
-    LaunchedEffect(video.id) {
-        val list = runCatching { HuijingApi.douyinComments(video.id) }
-            .onFailure { HjLog.add("dycomment", "拉评论失败 ${it.message}") }
-            .getOrDefault(emptyList())
-        if (list.isNotEmpty()) {
-            comments = list; loading = false
+    var cursor by remember(video.id) { mutableStateOf(0L) }
+    var hasMore by remember(video.id) { mutableStateOf(false) }
+    var source by remember(video.id) { mutableStateOf("") }
+    var loadingMore by remember(video.id) { mutableStateOf(false) }
+    var loadMoreError by remember(video.id) { mutableStateOf<String?>(null) }
+    var webCursor by remember(video.id) { mutableStateOf<Long?>(null) }
+    var reload by remember(video.id) { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    fun appendPage(page: HuijingApi.DyCommentPage) {
+        val seen = comments.map { it.id.ifEmpty { "${it.author}|${it.text}|${it.timeText}" } }.toHashSet()
+        val fresh = page.comments.filter {
+            seen.add(it.id.ifEmpty { "${it.author}|${it.text}|${it.timeText}" })
+        }
+        comments = comments + fresh
+        cursor = page.cursor
+        // 整页全是重复也停，避免游标原地打转反复拉
+        hasMore = page.hasMore && fresh.isNotEmpty()
+        source = page.source
+        HjLog.add("dycomment", "评论入列 来源=${page.source} 本页${page.comments.size} 新增${fresh.size} " +
+            "累计${comments.size} next=${page.cursor} hasMore=$hasMore")
+    }
+
+    fun loadMore(force: Boolean = false) {
+        if (loading || loadingMore || !hasMore || source.isEmpty()) return
+        if (loadMoreError != null && !force) return
+        loadingMore = true; loadMoreError = null
+        if (source == "webview") {
+            webCursor = cursor
         } else {
-            webFallback = true
+            scope.launch {
+                val page = runCatching { HuijingApi.douyinComments(video.id, cursor, source) }
+                    .onFailure { HjLog.add("dycomment", "续拉评论失败 cursor=$cursor ${it.message}") }
+                    .getOrNull()
+                if (page != null) appendPage(page)
+                else loadMoreError = "加载失败，点这里重试"
+                loadingMore = false
+            }
         }
     }
+
+    LaunchedEffect(video.id, reload) {
+        loading = true; error = null
+        val page = runCatching { HuijingApi.douyinComments(video.id) }
+            .onFailure { HjLog.add("dycomment", "拉评论失败 ${it.message}") }
+            .getOrNull()
+        if (page != null) {
+            appendPage(page); loading = false
+        } else {
+            webCursor = 0L
+        }
+    }
+    // 滑到底部附近自动续拉
+    LaunchedEffect(listState, comments.size, hasMore, loadingMore) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .collect { last -> if (last >= comments.size - 3) loadMore() }
+    }
     Box(Modifier.fillMaxSize()) {
-        if (webFallback) {
+        webCursor?.let { wc ->
             DyWebCommentLoader(
                 awemeId = video.id,
-                onComments = { comments = it; loading = false; webFallback = false },
-                onError = { error = it; loading = false; webFallback = false },
+                cursor = wc,
+                onComments = { page ->
+                    appendPage(page)
+                    loading = false; loadingMore = false; webCursor = null
+                },
+                onError = { msg ->
+                    if (comments.isEmpty()) error = msg else loadMoreError = "加载失败，点这里重试"
+                    loading = false; loadingMore = false; webCursor = null
+                },
             )
         }
         Box(
@@ -1438,14 +1494,18 @@ private fun DyCommentSheet(video: HuijingApi.DyVideo, onClose: () -> Unit) {
                         CircularProgressIndicator(color = Accent)
                     }
                     error != null -> Text(
-                        error!!, color = Dim, fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                        "${error!!}\n\n点这里重试", color = Dim, fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)
+                            .clickable { reload++ },
                     )
                     comments.isEmpty() -> Text(
                         "暂无评论", color = Dim, fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
                     )
-                    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+                    else -> LazyColumn(
+                        Modifier.fillMaxSize(), state = listState,
+                        contentPadding = PaddingValues(bottom = 20.dp),
+                    ) {
                         items(comments) { c ->
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1474,6 +1534,30 @@ private fun DyCommentSheet(video: HuijingApi.DyVideo, onClose: () -> Unit) {
                                         modifier = Modifier.size(17.dp),
                                     )
                                     Text(formatCount(c.likeCount), color = Dim, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                        item {
+                            Box(
+                                Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    loadingMore -> Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = Accent, modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text("加载中…", color = Dim, fontSize = 12.sp)
+                                    }
+                                    loadMoreError != null -> Text(
+                                        loadMoreError!!, color = Accent, fontSize = 13.sp,
+                                        modifier = Modifier.clickable { loadMore(force = true) }.padding(8.dp),
+                                    )
+                                    !hasMore -> Text("没有更多了", color = Dim, fontSize = 12.sp)
                                 }
                             }
                         }

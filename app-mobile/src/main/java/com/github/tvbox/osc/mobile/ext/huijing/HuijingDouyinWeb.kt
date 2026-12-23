@@ -99,7 +99,10 @@ private const val HOOK_JS = """
       var m = t.match(/"status_code"\s*:\s*(-?\d+)/);
       window.HjBridge && window.HjBridge.onDiag('拦截 ' + u.split('?')[0] + ' len=' + t.length + ' status=' + (m ? m[1] : '?'));
       if (t.indexOf('play_addr') >= 0) window.HjBridge && window.HjBridge.onFeed(t);
-      if (u.indexOf('/comment/') >= 0 && t.indexOf('"comments"') >= 0) window.HjBridge && window.HjBridge.onFeed(t);
+      if (u.indexOf('/comment/') >= 0 && t.indexOf('"comments"') >= 0) {
+        window.HjBridge && window.HjBridge.onFeed(t);
+        window.HjBridge && window.HjBridge.onComment && window.HjBridge.onComment(u, t);
+      }
     } catch(e) {}
   }
   var of = window.fetch;
@@ -121,10 +124,17 @@ private const val HOOK_JS = """
 })();
 """
 
-private class FeedBridge(private val handler: (String) -> Unit) {
+private class FeedBridge(
+    private val handler: (String) -> Unit,
+    private val commentHandler: ((String, String) -> Unit)? = null,
+) {
     @JavascriptInterface
     fun onFeed(json: String) {
         handler(json)
+    }
+    @JavascriptInterface
+    fun onComment(url: String, json: String) {
+        commentHandler?.invoke(url, json)
     }
     @JavascriptInterface
     fun onDiag(msg: String) {
@@ -168,14 +178,14 @@ internal fun DyWebFeedLoader(
                 webView = this
                 configureDouyin()
                 addJavascriptInterface(
-                    FeedBridge { json ->
+                    FeedBridge(handler = { json ->
                         val videos = runCatching { HuijingApi.parseDyFeed(json) }.getOrDefault(emptyList())
                         HjLog.add("dyweb", "拦截响应解析${videos.size}条 len=${json.length}")
                         if (videos.isNotEmpty() && !done) {
                             done = true
                             post { onVideos(videos) }
                         }
-                    },
+                    }),
                     "HjBridge",
                 )
                 webChromeClient = WebChromeClient()
@@ -312,25 +322,27 @@ internal fun DyOfficialLogin(onDone: (String) -> Unit, onClose: () -> Unit) {
 
 /**
  * 评论兜底：隐藏 WebView 打开官方视频页，官方 JS 签名后拦截 comment/list 响应，
- * 并页面内同源 fetch 评论接口。超时明确报错，不 stub。
+ * 并页面内同源 fetch 评论接口（cursor 续拉、count=20）。超时明确报错，不 stub。
+ * 续页时只认请求 cursor 匹配的响应，官方页自己首屏那页（cursor=0）不冒充续页。
  */
 @Composable
 internal fun DyWebCommentLoader(
     awemeId: String,
-    onComments: (List<HuijingApi.DyComment>) -> Unit,
+    cursor: Long = 0,
+    onComments: (HuijingApi.DyCommentPage) -> Unit,
     onError: (String) -> Unit,
 ) {
-    var done by remember(awemeId) { mutableStateOf(false) }
-    var webView by remember(awemeId) { mutableStateOf<WebView?>(null) }
-    LaunchedEffect(awemeId) {
-        HjLog.add("dycomment", "官方页拦截评论启动 aweme=$awemeId")
+    var done by remember(awemeId, cursor) { mutableStateOf(false) }
+    var webView by remember(awemeId, cursor) { mutableStateOf<WebView?>(null) }
+    LaunchedEffect(awemeId, cursor) {
+        HjLog.add("dycomment", "官方页拦截评论启动 aweme=$awemeId cursor=$cursor")
         delay(25000)
         if (!done) {
             done = true
             onError("评论没拉到（官方页拦截超时，可能需登录/滑块验证），去我的里官方登录后再试，日志在我的→诊断日志")
         }
     }
-    DisposableEffect(awemeId) {
+    DisposableEffect(awemeId, cursor) {
         onDispose {
             webView?.let { it.stopLoading(); it.destroy() }
             webView = null
@@ -342,14 +354,26 @@ internal fun DyWebCommentLoader(
                 webView = this
                 configureDouyin()
                 addJavascriptInterface(
-                    FeedBridge { json ->
-                        val list = runCatching { HuijingApi.parseDyComments(json) }.getOrDefault(emptyList())
-                        HjLog.add("dycomment", "拦截评论解析${list.size}条 len=${json.length}")
-                        if (list.isNotEmpty() && !done) {
-                            done = true
-                            post { onComments(list) }
-                        }
-                    },
+                    FeedBridge(
+                        handler = {},
+                        commentHandler = { url, json ->
+                            val reqCursor = Regex("[?&]cursor=(\\d+)").find(url)
+                                ?.groupValues?.get(1)?.toLongOrNull() ?: -1L
+                            val page = runCatching {
+                                HuijingApi.parseDyCommentPage(json, "webview", reqCursor)
+                            }.getOrNull()
+                            HjLog.add("dycomment", "拦截评论 reqCursor=$reqCursor 目标cursor=$cursor " +
+                                "${page?.comments?.size ?: -1}条 next=${page?.cursor} " +
+                                "hasMore=${page?.hasMore} total=${page?.total} len=${json.length}")
+                            // 首屏认任意一页；续页只认 cursor 匹配的那页，空页也认（到底）
+                            val accept = page != null && !done &&
+                                (if (cursor == 0L) page.comments.isNotEmpty() else reqCursor == cursor)
+                            if (accept) {
+                                done = true
+                                post { onComments(page!!) }
+                            }
+                        },
+                    ),
                     "HjBridge",
                 )
                 webChromeClient = WebChromeClient()
@@ -368,7 +392,7 @@ internal fun DyWebCommentLoader(
                         view.postDelayed({
                             view.evaluateJavascript(
                                 "fetch('/aweme/v1/web/comment/list/?device_platform=webapp&aid=6383" +
-                                    "&channel=channel_pc_web&aweme_id=$awemeId&cursor=0&count=20'," +
+                                    "&channel=channel_pc_web&aweme_id=$awemeId&cursor=$cursor&count=20'," +
                                     "{credentials:'include'}).then(function(r){return r.text()})" +
                                     ".then(function(t){window.HjBridge&&window.HjBridge.onDiag('评论fetch len='+t.length+' head='+t.slice(0,120));" +
                                     "window.HjBridge&&window.HjBridge.onFeed(t)})" +
