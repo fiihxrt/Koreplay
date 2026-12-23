@@ -108,31 +108,45 @@ object HuijingApi {
         return out
     }
 
-    /** 聚推真播放：detail 取首集 vid -> play 拿代理流地址（猫包 /proxy/:vid/:quality/video.mp4）。 */
+    /** 聚推真播放：detail 取首集 vid -> play 拿代理流；kore 源失败自动试另一个红果源 hongguo。 */
     suspend fun hongguoFirstPlayUrl(dramaId: String): String {
+        var lastError: Exception? = null
+        for (key in listOf("hongguo_kore", "hongguo")) {
+            try {
+                return hongguoPlayFrom(key, dramaId)
+            } catch (e: Exception) {
+                lastError = e
+                HjLog.add("hongguo", "$key 取流失败 ${e.javaClass.simpleName} ${e.message}")
+            }
+        }
+        throw lastError ?: IllegalStateException("红果取流失败")
+    }
+
+    private suspend fun hongguoPlayFrom(key: String, dramaId: String): String {
         val detail = postJson(
-            "http://127.0.0.1:36987/spider/hongguo_kore/3/detail",
+            "http://127.0.0.1:36987/spider/$key/3/detail",
             JSONObject().put("id", dramaId),
         )
         val vod = detail.optJSONArray("list")?.optJSONObject(0) ?: detail
         val playUrl = vod.optString("vod_play_url")
         val firstEp = playUrl.split("$$$").firstOrNull()?.split("#")?.firstOrNull() ?: ""
         val vid = firstEp.substringAfterLast("$").trim()
-        HjLog.add("hongguo", "detail id=$dramaId 首集vid=${vid.take(24)} 线路=${vod.optString("vod_play_from")}")
+        HjLog.add("hongguo", "$key detail id=$dramaId 首集vid=${vid.take(32)} 线路=${vod.optString("vod_play_from")} 集数=${playUrl.split("#").size}")
         check(vid.isNotEmpty()) { "红果详情无集地址" }
         val play = postJson(
-            "http://127.0.0.1:36987/spider/hongguo_kore/3/play",
+            "http://127.0.0.1:36987/spider/$key/3/play",
             JSONObject().put("flag", vod.optString("vod_play_from").split("$$$").firstOrNull() ?: "")
                 .put("id", vid),
         )
         val urlNode = play.opt("url")
-        val url = when (urlNode) {
-            is JSONArray -> (1 until urlNode.length() step 2).firstNotNullOfOrNull {
-                urlNode.optString(it).takeIf { u -> u.startsWith("http") }
-            } ?: ""
-            else -> play.optString("url")
-        }
-        HjLog.add("hongguo", "play 流地址=${if (url.isEmpty()) "空" else url.substringBefore('?').takeLast(60)}")
+        val urls = when (urlNode) {
+            is JSONArray -> (1 until urlNode.length() step 2).map { urlNode.optString(it) }
+                .filter { it.isNotEmpty() }
+            else -> listOf(play.optString("url")).filter { it.isNotEmpty() }
+        }.map { if (it.startsWith("/")) "http://127.0.0.1:36987$it" else it }
+        // 画质档多档挑中间档，首帧快；只有一档就用它
+        val url = urls.getOrNull(urls.size / 2) ?: ""
+        HjLog.add("hongguo", "$key play 档数=${urls.size} 流=${if (url.isEmpty()) "空" else url.substringBefore('?').takeLast(60)}")
         check(url.isNotEmpty()) { "红果 play 无流地址" }
         return url
     }
