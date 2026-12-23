@@ -390,7 +390,10 @@ bool analysisClean() {
 }
 
 bool verifyPluginSignature(JNIEnv *env, jbyteArray core, jbyteArray signature) {
-    if (kp_guard::modulusLength <= 0 || !core || !signature) return false;
+    // Reject oversized keys before touching the fixed stack buffers below; a modulus larger
+    // than kMaxLimbs*4 (e.g. RSA-4096 against the old RSA-2048 limit) overflowed them and
+    // crashed the app on plugin load instead of failing verification.
+    if (kp_guard::modulusLength <= 0 || kp_guard::modulusLength > kp_guard::rsa::kMaxLimbs * 4 || !core || !signature) return false;
     jsize coreLength = env->GetArrayLength(core);
     jsize signatureLength = env->GetArrayLength(signature);
     if (coreLength <= 0 || signatureLength != kp_guard::modulusLength) return false;
