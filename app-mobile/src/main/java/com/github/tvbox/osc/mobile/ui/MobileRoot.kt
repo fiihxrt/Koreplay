@@ -1825,6 +1825,21 @@ fun MobileRoot() {
                     title = nodeWebviewTitle,
                     startFullscreen = nodeWebviewFullscreen,
                     onBack = closeNodeWebview,
+                    // WebHome 原生桥：fm.play/search/vod 交壳子原生处理
+                    onFmPlay = { playUrl -> playPush(playUrl) },
+                    onFmSearch = { keyword ->
+                        page = Page.Search
+                        searchVm.onInput(keyword)
+                        searchVm.search(keyword)
+                    },
+                    onFmVod = { key, id, name, pic ->
+                        openVodDetail(
+                            VodItem(
+                                id = id, name = name.ifBlank { id }, pic = pic, note = "",
+                                year = 0, type = "", area = "", sourceKey = key, tag = "",
+                            )
+                        )
+                    },
                 )
             }
         }

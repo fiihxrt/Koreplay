@@ -179,7 +179,13 @@ fun NodeWebviewScreen(
     onBack: () -> Unit,
     // 网页站源（type=7）直接全屏进入；配置中心等入口带顶栏打开
     startFullscreen: Boolean = false,
+    // WebHome 原生回调（fm.play/search/vod 交壳子）；配置中心等普通网页不用
+    onFmPlay: (String) -> Unit = {},
+    onFmSearch: (String) -> Unit = {},
+    onFmVod: (String, String, String, String) -> Unit = { _, _, _, _ -> },
 ) {
+    // 网页站源走 WebHome 原生加载：注入 window.fm 原生桥，不是普通网页打开
+    val nativeWebHome = startFullscreen
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val darkChrome = scheme.background.luminance() < 0.5f
@@ -258,6 +264,17 @@ fun NodeWebviewScreen(
     val authCache = remember { mutableMapOf<String, Pair<String, String>>() }
 
     var popupWebView by remember { mutableStateOf<WebView?>(null) }
+    val fmBridge = remember {
+        if (!nativeWebHome) null else FmNativeBridge(
+            context = context,
+            title = title,
+            onPlay = onFmPlay,
+            onSearch = onFmSearch,
+            onVod = onFmVod,
+            onBackRequest = { fullscreen = false; onBack() },
+            onChrome = { hidden -> fullscreen = hidden },
+        )
+    }
     var popupTitle by remember { mutableStateOf("") }
     var popupCanGoBack by remember { mutableStateOf(false) }
     var popupCanGoForward by remember { mutableStateOf(false) }
@@ -358,9 +375,19 @@ fun NodeWebviewScreen(
         )
         applyCommonSettings(
             view.settings,
-            if (desktopMode) DESKTOP_UA else defaultUserAgent,
+            when {
+                desktopMode -> DESKTOP_UA
+                nativeWebHome && !isPopup -> FmNativeBridge.FM_UA
+                else -> defaultUserAgent
+            },
             multipleWindows = !isPopup,
         )
+        if (nativeWebHome && !isPopup) {
+            fmBridge?.let {
+                it.webView = view
+                view.addJavascriptInterface(it, "__gdFmNative")
+            }
+        }
         view.isFocusable = true
         view.isFocusableInTouchMode = true
         CookieManager.getInstance().setAcceptCookie(true)
@@ -375,6 +402,10 @@ fun NodeWebviewScreen(
             }
 
             override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
+                // 主文档拦截注入失败时的兜底（已注入则 shim 自行跳过）
+                if (nativeWebHome && !isPopup) {
+                    runCatching { view.evaluateJavascript(FmNativeBridge.shimScript(title), null) }
+                }
                 if (isPopup) return
                 currentUrl = u ?: currentUrl
                 errorMessage = null
@@ -487,8 +518,12 @@ fun NodeWebviewScreen(
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest,
-            ): WebResourceResponse? =
-                if (bundledLibs.value) NodeWebAssets.intercept(context, request.url) else null
+            ): WebResourceResponse? {
+                if (nativeWebHome && !isPopup) {
+                    fmBridge?.interceptDocument(request)?.let { return it }
+                }
+                return if (bundledLibs.value) NodeWebAssets.intercept(context, request.url) else null
+            }
         }
 
         view.webChromeClient = object : WebChromeClient() {
@@ -626,6 +661,24 @@ fun NodeWebviewScreen(
 
     BackHandler {
         val view = webView
+        if (nativeWebHome && view != null && !menuOpen) {
+            // 先问网页 fm.ui.onBack，网页处理了就不退页
+            var answered = false
+            view.evaluateJavascript(
+                "(async()=>{try{return await window.__gdFmBack()}catch(e){return false}})()",
+            ) { result ->
+                if (answered) return@evaluateJavascript
+                answered = true
+                if (result != "true") {
+                    when {
+                        view.canGoBack() -> view.goBack()
+                        fullscreen -> fullscreen = false
+                        else -> closeBrowser()
+                    }
+                }
+            }
+            return@BackHandler
+        }
         when {
             menuOpen -> menuOpen = false
             // 返回先退网页历史，退完再退全屏、最后关页（网页站源全屏进入时尤其如此）
