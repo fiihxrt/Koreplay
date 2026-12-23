@@ -197,7 +197,51 @@ object HuijingApi {
     data class DyVideo(
         val id: String, val desc: String, val author: String, val avatar: String,
         val cover: String, val playUrl: String, val likeCount: Long, val commentCount: Long,
+        val width: Int = 0, val height: Int = 0,
     )
+
+    data class DyComment(
+        val id: String, val text: String, val author: String, val avatar: String,
+        val likeCount: Long, val timeText: String,
+    )
+
+    /** 评论：先 App 域（VM 实测无签名返回空），再 web 域带登录 cookie；都空由官方页拦截兜底。 */
+    suspend fun douyinComments(awemeId: String): List<DyComment> {
+        runCatching {
+            val url = "https://aweme.snssdk.com/aweme/v1/comment/list/?aweme_id=$awemeId" +
+                "&cursor=0&count=20&device_platform=android&version_name=13.2.0&version_code=130200&aid=1128"
+            val list = parseDyComments(get(url, ua = "okhttp/3.12.1"))
+            HjLog.add("dycomment", "app域评论 ${list.size}条 aweme=$awemeId")
+            if (list.isNotEmpty()) return list
+        }.onFailure { HjLog.add("dycomment", "app域评论失败 ${it.message}") }
+        runCatching {
+            val url = "https://www.douyin.com/aweme/v1/web/comment/list/?device_platform=webapp&aid=6383" +
+                "&channel=channel_pc_web&aweme_id=$awemeId&cursor=0&count=20"
+            val list = parseDyComments(
+                get(url, referer = "https://www.douyin.com/video/$awemeId", cookie = HuijingStore.dyCookie),
+            )
+            HjLog.add("dycomment", "web评论 ${list.size}条")
+            if (list.isNotEmpty()) return list
+        }.onFailure { HjLog.add("dycomment", "web评论失败 ${it.message}") }
+        return emptyList()
+    }
+
+    fun parseDyComments(body: String): List<DyComment> {
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
+        val arr = root.optJSONArray("comments") ?: return emptyList()
+        return List(arr.length()) { i ->
+            val c = arr.optJSONObject(i) ?: JSONObject()
+            val user = c.optJSONObject("user")
+            DyComment(
+                c.optString("cid").ifEmpty { c.optString("comment_id") },
+                c.optString("text"),
+                user?.optString("nickname") ?: "",
+                user?.optJSONObject("avatar_thumb")?.optJSONArray("url_list")?.optString(0) ?: "",
+                c.optLong("digg_count"),
+                c.optString("create_time_text"),
+            )
+        }.filter { it.text.isNotEmpty() }
+    }
 
     suspend fun douyinFeed(category: String = "推荐"): List<DyVideo> {
         val cookieNames = HuijingStore.dyCookie.split(";").map { it.trim().substringBefore("=") }
@@ -284,6 +328,8 @@ object HuijingApi {
                             play,
                             node.optJSONObject("statistics")?.optLong("digg_count") ?: 0,
                             node.optJSONObject("statistics")?.optLong("comment_count") ?: 0,
+                            video?.optInt("width") ?: 0,
+                            video?.optInt("height") ?: 0,
                         )
                     }
                     val keys = node.keys()

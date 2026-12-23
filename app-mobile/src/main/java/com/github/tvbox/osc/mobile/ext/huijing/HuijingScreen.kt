@@ -1,6 +1,7 @@
 package com.github.tvbox.osc.mobile.ext.huijing
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -127,6 +129,7 @@ object HuijingStore {
     val defaultCats = listOf("推荐", "精选", "游戏", "影视", "美食", "音乐", "二次元", "知识", "小剧场", "生活 vlog", "体育", "旅行", "汽车", "美妆穿搭", "动物", "亲子", "三农", "公开课")
     val cats = mutableStateListOf<String>()
     var dyCookie by mutableStateOf("")
+    var dyFullscreen by mutableStateOf(false)
     fun loadCats() {
         if (cats.isEmpty()) {
             val saved = load("dyCats")
@@ -269,7 +272,7 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 HjTab.MINE -> MinePane { mode = null }
             }
         }
-        if (tabs.isNotEmpty()) Row(
+        if (tabs.isNotEmpty() && !HuijingStore.dyFullscreen) Row(
             Modifier.fillMaxWidth().background(Color(0xF50A0A0E)).padding(top = 7.dp, bottom = 6.dp),
         ) {
             tabs.forEach { t ->
@@ -416,7 +419,7 @@ private fun DouyinPane(initialMode: Int = 0) {
             }
             else -> DramaFeed(dramas)
         }
-        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp)) {
+        if (!HuijingStore.dyFullscreen) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -523,6 +526,8 @@ private fun DyRail(
     favCount: Long,
     speed: Float,
     onSpeed: () -> Unit,
+    onComment: () -> Unit = {},
+    onFullscreen: () -> Unit = {},
 ) {
     // 原版 .dy-rail：right:8px 垂直居中 gap:11px；头像50白边2；按钮图标35字12；倍速 b15/span10
     var fav by remember { mutableStateOf(false) }
@@ -536,7 +541,11 @@ private fun DyRail(
         ) {
             if (avatar.isNotEmpty()) AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.clickable { onComment() },
+        ) {
             Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
             Text(formatCount(commentCount), color = Color.White, fontSize = 12.sp)
         }
@@ -555,7 +564,11 @@ private fun DyRail(
             Text("${speed}x", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             Text("倍速", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.clickable { onFullscreen() },
+        ) {
             Icon(Icons.Rounded.Fullscreen, "全屏", tint = Color.White, modifier = Modifier.size(30.dp))
             Text("全屏", color = Color.White, fontSize = 10.sp)
         }
@@ -576,7 +589,11 @@ private fun ActionRail(liked: Boolean, likeCount: Long, commentCount: Long, onLi
             )
             Text(formatCount(likeCount), color = Color.White, fontSize = 12.sp)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.clickable { onComment() },
+        ) {
             Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
             Text(formatCount(commentCount), color = Color.White, fontSize = 12.sp)
         }
@@ -672,6 +689,22 @@ private class DyPlayer(context: Context, private val url: String) {
 @Composable
 private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     val pager = rememberPagerState(pageCount = { videos.size })
+    var commentFor by remember { mutableStateOf<HuijingApi.DyVideo?>(null) }
+    val activity = LocalContext.current as? Activity
+    fun setFullscreen(on: Boolean, v: HuijingApi.DyVideo?) {
+        HuijingStore.dyFullscreen = on
+        activity?.requestedOrientation = when {
+            !on -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            v != null && v.width > v.height -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        HjLog.add("dy", "全屏=$on 横屏=${v != null && v.width > v.height}")
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (HuijingStore.dyFullscreen) setFullscreen(false, null)
+        }
+    }
     // 当前条播放时：预取后面两条首段暖 CDN，快到底提前续拉 feed
     LaunchedEffect(pager.currentPage, videos.size) {
         val cur = pager.currentPage
@@ -680,6 +713,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         }
         if (videos.isNotEmpty() && cur >= videos.size - 4) onNeedMore()
     }
+    Box(Modifier.fillMaxSize()) {
     // beyondViewportPageCount=1：上一条/下一条提前组合并预备播放器，滑动即播
     VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
         val v = videos[page]
@@ -702,15 +736,24 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
             if (!firstFrame && v.cover.isNotEmpty()) {
                 AsyncImage(v.cover, v.desc, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
+            // 全屏沉浸：藏右栏/左下文案，点画面恢复
+            if (HuijingStore.dyFullscreen && isCurrent) {
+                Box(Modifier.fillMaxSize().clickable { setFullscreen(false, v) })
+            }
             // 右栏原版：right:8px 垂直居中
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                DyRail(v.avatar, v.commentCount, v.likeCount, speed) {
-                    speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
-                    HjLog.add("dy", "倍速 $speed")
-                }
+            if (!HuijingStore.dyFullscreen) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+                DyRail(
+                    v.avatar, v.commentCount, v.likeCount, speed,
+                    onSpeed = {
+                        speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+                        HjLog.add("dy", "倍速 $speed")
+                    },
+                    onComment = { commentFor = v; HjLog.add("dycomment", "打开评论 aweme=${v.id}") },
+                    onFullscreen = { setFullscreen(true, v) },
+                )
             }
             // 左下原版 .vmeta：padding 14px 62px，标题16/600，文案12.5 白78 两行
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
+            if (!HuijingStore.dyFullscreen) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
                 Text("@${v.author}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
                 Text(
@@ -724,6 +767,8 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
                 Box(Modifier.fillMaxWidth(0.35f).height(3.dp).background(Color(0xFFFE2C55)))
             }
         }
+    }
+    commentFor?.let { v -> DyCommentSheet(v) { commentFor = null } }
     }
 }
 
@@ -1260,6 +1305,103 @@ private fun LogSection() {
             if (HjLog.lines.isEmpty()) Text("暂无日志，先去抖音页刷一次", color = Dim, fontSize = 12.sp)
             HjLog.lines.take(80).forEach { line ->
                 Text(line, color = Dim, fontSize = 11.sp, modifier = Modifier.padding(vertical = 2.dp))
+            }
+        }
+    }
+}
+
+/** 评论抽屉：真实评论列表，拉不到明确报错+日志，不 stub。 */
+@Composable
+private fun DyCommentSheet(video: HuijingApi.DyVideo, onClose: () -> Unit) {
+    var comments by remember(video.id) { mutableStateOf<List<HuijingApi.DyComment>>(emptyList()) }
+    var loading by remember(video.id) { mutableStateOf(true) }
+    var error by remember(video.id) { mutableStateOf<String?>(null) }
+    var webFallback by remember(video.id) { mutableStateOf(false) }
+    LaunchedEffect(video.id) {
+        val list = runCatching { HuijingApi.douyinComments(video.id) }
+            .onFailure { HjLog.add("dycomment", "拉评论失败 ${it.message}") }
+            .getOrDefault(emptyList())
+        if (list.isNotEmpty()) {
+            comments = list; loading = false
+        } else {
+            webFallback = true
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        if (webFallback) {
+            DyWebCommentLoader(
+                awemeId = video.id,
+                onComments = { comments = it; loading = false; webFallback = false },
+                onError = { error = it; loading = false; webFallback = false },
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { onClose() },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().fillMaxHeight(0.68f)
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                    .background(Color(0xFF16161D)).clickable { }.padding(top = 14.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${formatCount(video.commentCount)} 条评论",
+                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text("✕", color = Dim, fontSize = 17.sp, modifier = Modifier.clickable { onClose() }.padding(6.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                when {
+                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Accent)
+                    }
+                    error != null -> Text(
+                        error!!, color = Dim, fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                    )
+                    comments.isEmpty() -> Text(
+                        "暂无评论", color = Dim, fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                    )
+                    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+                        items(comments) { c ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF333333)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (c.avatar.isNotEmpty()) AsyncImage(
+                                        c.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(c.author, color = Dim, fontSize = 12.sp)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(c.text, color = Color.White, fontSize = 14.sp)
+                                    if (c.timeText.isNotEmpty()) {
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(c.timeText, color = Dim, fontSize = 11.sp)
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        Icons.Rounded.FavoriteBorder, "赞", tint = Dim,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                    Text(formatCount(c.likeCount), color = Dim, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

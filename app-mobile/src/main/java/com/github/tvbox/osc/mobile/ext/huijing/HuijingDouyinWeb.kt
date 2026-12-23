@@ -99,6 +99,7 @@ private const val HOOK_JS = """
       var m = t.match(/"status_code"\s*:\s*(-?\d+)/);
       window.HjBridge && window.HjBridge.onDiag('拦截 ' + u.split('?')[0] + ' len=' + t.length + ' status=' + (m ? m[1] : '?'));
       if (t.indexOf('play_addr') >= 0) window.HjBridge && window.HjBridge.onFeed(t);
+      if (u.indexOf('/comment/') >= 0 && t.indexOf('"comments"') >= 0) window.HjBridge && window.HjBridge.onFeed(t);
     } catch(e) {}
   }
   var of = window.fetch;
@@ -307,4 +308,90 @@ internal fun DyOfficialLogin(onDone: (String) -> Unit, onClose: () -> Unit) {
             )
         }
     }
+}
+
+/**
+ * 评论兜底：隐藏 WebView 打开官方视频页，官方 JS 签名后拦截 comment/list 响应，
+ * 并页面内同源 fetch 评论接口。超时明确报错，不 stub。
+ */
+@Composable
+internal fun DyWebCommentLoader(
+    awemeId: String,
+    onComments: (List<HuijingApi.DyComment>) -> Unit,
+    onError: (String) -> Unit,
+) {
+    var done by remember(awemeId) { mutableStateOf(false) }
+    var webView by remember(awemeId) { mutableStateOf<WebView?>(null) }
+    LaunchedEffect(awemeId) {
+        HjLog.add("dycomment", "官方页拦截评论启动 aweme=$awemeId")
+        delay(25000)
+        if (!done) {
+            done = true
+            onError("评论没拉到（官方页拦截超时，可能需登录/滑块验证），去我的里官方登录后再试，日志在我的→诊断日志")
+        }
+    }
+    DisposableEffect(awemeId) {
+        onDispose {
+            webView?.let { it.stopLoading(); it.destroy() }
+            webView = null
+        }
+    }
+    AndroidView(
+        factory = { ctx ->
+            WebView(ctx).apply {
+                webView = this
+                configureDouyin()
+                addJavascriptInterface(
+                    FeedBridge { json ->
+                        val list = runCatching { HuijingApi.parseDyComments(json) }.getOrDefault(emptyList())
+                        HjLog.add("dycomment", "拦截评论解析${list.size}条 len=${json.length}")
+                        if (list.isNotEmpty() && !done) {
+                            done = true
+                            post { onComments(list) }
+                        }
+                    },
+                    "HjBridge",
+                )
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                        view.evaluateJavascript(HOOK_JS, null)
+                    }
+
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        HjLog.add("dycomment", "视频页加载完 ${url?.substringBefore('?')}")
+                        view.evaluateJavascript(HOOK_JS, null)
+                        for (i in 1..5) view.postDelayed({
+                            view.evaluateJavascript(HOOK_JS, null)
+                            view.evaluateJavascript("window.scrollTo(0, document.body.scrollHeight);", null)
+                        }, i * 2000L)
+                        view.postDelayed({
+                            view.evaluateJavascript(
+                                "fetch('/aweme/v1/web/comment/list/?device_platform=webapp&aid=6383" +
+                                    "&channel=channel_pc_web&aweme_id=$awemeId&cursor=0&count=20'," +
+                                    "{credentials:'include'}).then(function(r){return r.text()})" +
+                                    ".then(function(t){window.HjBridge&&window.HjBridge.onDiag('评论fetch len='+t.length+' head='+t.slice(0,120));" +
+                                    "window.HjBridge&&window.HjBridge.onFeed(t)})" +
+                                    ".catch(function(e){window.HjBridge&&window.HjBridge.onDiag('评论fetch失败 '+e)});",
+                                null,
+                            )
+                        }, 3500)
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView,
+                        request: WebResourceRequest,
+                        error: WebResourceError,
+                    ) {
+                        if (request.isForMainFrame && !done) {
+                            done = true
+                            onError("抖音官方视频页加载失败：${error.description}")
+                        }
+                    }
+                }
+                loadUrl("https://www.douyin.com/video/$awemeId")
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    )
 }
