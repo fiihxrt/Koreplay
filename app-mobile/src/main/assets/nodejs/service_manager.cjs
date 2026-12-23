@@ -151,6 +151,7 @@ function startWorker(id, scriptPath, workingDir, env) {
 
     worker.on('exit', (code) => {
       console.log(`[ServiceManager] worker ${id} exited with code ${code}`);
+      service.exited = true;
       const wasRunning = service.status === 'running';
       service.status = code === 0 || service.stopping ? 'stopped' : 'error';
       if (code !== 0 && !service.stopping) service.lastError = `worker exited with code ${code}`;
@@ -167,28 +168,49 @@ function startWorker(id, scriptPath, workingDir, env) {
 function terminateWorker(id) {
   return new Promise((resolve) => {
     const service = services.get(id);
-    if (!service || !service.worker) {
-      services.delete(id);
+    if (!service || !service.worker || service.exited) {
+      // Already exited (e.g. died on EADDRINUSE): no exit event will come
+      // again, so do not burn the whole shutdown grace waiting for one.
+      if (service) {
+        service.worker = null;
+        service.port = 0;
+        if (service.status !== 'error') service.status = 'stopped';
+      } else {
+        services.delete(id);
+      }
       resolve();
       return;
     }
     const worker = service.worker;
     service.stopping = true;
     service.status = 'shutdown';
-    const timeout = setTimeout(() => {
-      console.log(`[ServiceManager] terminating worker ${id}`);
-      worker.terminate().then(resolve, resolve);
+    let resolved = false;
+    const done = () => {
+      if (resolved) return;
+      resolved = true;
       service.worker = null;
       service.port = 0;
+      resolve();
+    };
+    const timeout = setTimeout(() => {
+      console.log(`[ServiceManager] terminating worker ${id}`);
+      // terminate() resolves when the thread actually stops; cap the wait
+      // so a wedged thread cannot block interface switching forever.
+      const hardCap = setTimeout(() => {
+        console.log(`[ServiceManager] worker ${id} terminate timed out, giving up waiting`);
+        done();
+      }, 2500);
+      worker.terminate().then(
+        () => { clearTimeout(hardCap); done(); },
+        () => { clearTimeout(hardCap); done(); },
+      );
     }, 3500);
     try {
       worker.postMessage({ type: 'shutdown' });
     } catch (_) {}
     worker.once('exit', () => {
       clearTimeout(timeout);
-      service.worker = null;
-      service.port = 0;
-      resolve();
+      done();
     });
   });
 }

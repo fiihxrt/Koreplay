@@ -153,6 +153,8 @@ function appendServiceLog(text) {
 let portReported = false;
 let portFilePollTimer = null;
 let fallbackListenTimer = null;
+let listenErrorTimer = null;
+let firstListenError = null;
 let lastObservedListenPort = 0;
 const observedPorts = new Set();
 const ignoredPorts = new Set([57575]);
@@ -173,6 +175,14 @@ function finalizePort(port, source) {
     return;
   }
   portReported = true;
+  if (listenErrorTimer) {
+    clearTimeout(listenErrorTimer);
+    listenErrorTimer = null;
+    if (firstListenError) {
+      log(`auxiliary listen failure ignored, main service is up: ${firstListenError.message}`);
+      firstListenError = null;
+    }
+  }
   if (fallbackListenTimer) {
     clearTimeout(fallbackListenTimer);
     fallbackListenTimer = null;
@@ -209,10 +219,21 @@ net.Server.prototype.listen = function patchedListen(...args) {
   const result = originalListen.apply(this, args);
   this.once('error', (error) => {
     if (portReported) return;
+    // A package binds many fixed ports (main + music/iptv/singbox/...).
+    // One auxiliary port still held by a leftover child process must not
+    // kill the whole worker if the main server comes up; only fail when
+    // no main port is reported within the grace window.
     log(`listen failed: ${error && error.message ? error.message : error}`);
-    writeStartupError(error);
-    sendToParent({ type: 'error', message: error && error.message ? error.message : String(error) });
-    process.exit(1);
+    if (!firstListenError) firstListenError = error;
+    if (listenErrorTimer) return;
+    listenErrorTimer = setTimeout(() => {
+      listenErrorTimer = null;
+      if (portReported) return;
+      const failure = firstListenError || error;
+      writeStartupError(failure);
+      sendToParent({ type: 'error', message: failure && failure.message ? failure.message : String(failure) });
+      process.exit(1);
+    }, 5000);
   });
   this.on('listening', () => {
     if (this.__koreplayAuxiliary) return;
@@ -229,9 +250,17 @@ net.Server.prototype.listen = function patchedListen(...args) {
     // Give the engine a moment to write the authoritative file; never buffer
     // startup longer than this.
     fallbackListenTimer = setTimeout(() => {
-      if (!tryReportPortFromFile('listen-fallback')) {
-        finalizePort(lastObservedListenPort, 'listen-fallback');
+      if (tryReportPortFromFile('listen-fallback')) return;
+      // A listen already failed (likely the main port, held by a stale
+      // worker) and no authoritative port file appeared: this listener
+      // is probably auxiliary. Reporting it as the main port would strand
+      // the engine probing the wrong service; let the listen-error grace
+      // expire and exit so the engine recycles and retries.
+      if (firstListenError) {
+        log('listen fallback suppressed after listen failure, waiting for main port file');
+        return;
       }
+      finalizePort(lastObservedListenPort, 'listen-fallback');
     }, 1200);
   });
   return result;

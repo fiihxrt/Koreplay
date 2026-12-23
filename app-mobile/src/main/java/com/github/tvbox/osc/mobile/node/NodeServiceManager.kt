@@ -169,7 +169,10 @@ object NodeServiceManager {
                 .url("$controlBase/stop")
                 .post(RequestBody.create(jsonMedia, body.toString()))
                 .build()
-            controlClient.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
+            // Manager shutdown grace is 3.5s + up to 2.5s terminate; the
+            // control call must outlast it or the caller retries while the
+            // old worker still holds its ports.
+            controlClient.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
                 .newCall(request).execute().use { response ->
                 val result = JsonParser.parseString(response.body()?.string().orEmpty()).asJsonObject
                 if (!response.isSuccessful || result.get("success")?.asBoolean != true) {
@@ -188,6 +191,7 @@ object NodeServiceManager {
             .forEach { id ->
                 runCatching { stopService(id) }
                     .onFailure { Log.w(TAG, "stop stale service $id failed: ${it.message}") }
+                runCatching { waitForWorkerStop(id) }
             }
     }
 
@@ -281,11 +285,16 @@ object NodeServiceManager {
     }
 
     suspend fun waitForWorkerStop(id: String = SERVICE_ID) {
-        repeat(20) {
+        // 'shutdown' only means termination was requested; the worker may
+        // still hold its ports. Wait for a terminal status (or removal).
+        repeat(60) {
             val info = serviceStatus(id)
-            if (info == null || info.status != "running") return
+            if (info == null || info.status == "stopped" || info.status == "error" ||
+                info.status == "not-running"
+            ) return
             delay(100)
         }
+        Log.w(TAG, "waitForWorkerStop $id timed out, status=${serviceStatus(id)?.status}")
     }
 
     fun isConnectionRefused(error: Throwable): Boolean =

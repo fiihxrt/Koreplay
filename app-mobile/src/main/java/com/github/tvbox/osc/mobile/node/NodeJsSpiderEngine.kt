@@ -12,6 +12,8 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import fi.iki.elonen.NanoHTTPD
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -448,43 +450,69 @@ object NodeJsSpiderEngine : NodePlugin {
                 // The package owns its listening port; other instances are left untouched
                 // unless startup confirms a port conflict and enters the retry path.
             }
-            val ready = try {
-                val reported = NodeServiceManager.startService(
-                    context = context,
-                    scriptPath = SCRIPT_NAME,
-                    workingDir = dir.absolutePath,
-                    env = env,
-                    id = targetServiceId,
-                )
-                mark("worker")
-
-                setState(NodePhase.Starting, step = "正在获取 Node.js 配置信息...", url = target)
-                awaitConfig(context, dir, reported, targetServiceId)
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                if (!hasPortConflict(dir, error)) throw error
-                Log.w(TAG, "node start hit port conflict, stopping stale workers before retry: ${error.message}")
-                runCatching { NodeServiceManager.stopService(targetServiceId) }
-                    .onFailure { Log.w(TAG, "stop failed node worker before port retry: ${it.message}") }
-                stopOtherWorkersLocked(target)
-                setState(NodePhase.Starting, step = "端口被占用，正在回收旧 Node 服务并重试...", url = target)
-                val retryReported = NodeServiceManager.startService(
-                    context = context,
-                    scriptPath = SCRIPT_NAME,
-                    workingDir = dir.absolutePath,
-                    env = env,
-                    id = targetServiceId,
-                )
-                mark("workerRetry")
-                awaitConfig(context, dir, retryReported, targetServiceId)
+            // Resident workers of other interfaces share the package's fixed
+            // ports. On a confirmed conflict, recycle them and retry a few
+            // times, waiting for the ports to actually free up between
+            // attempts: a stopped worker can leave child processes
+            // (sing-box etc.) holding auxiliary ports, and one immediate
+            // retry used to fail the whole interface switch.
+            var ready: Pair<Int, JsonObject>? = null
+            var lastConflict: Exception? = null
+            var stillOccupied: List<Int> = emptyList()
+            for (attempt in 0..3) {
+                try {
+                    val reported = NodeServiceManager.startService(
+                        context = context,
+                        scriptPath = SCRIPT_NAME,
+                        workingDir = dir.absolutePath,
+                        env = env,
+                        id = targetServiceId,
+                    )
+                    mark(if (attempt == 0) "worker" else "workerRetry$attempt")
+                    setState(NodePhase.Starting, step = "正在获取 Node.js 配置信息...", url = target)
+                    ready = awaitConfig(context, dir, reported, targetServiceId)
+                    break
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    if (!hasPortConflict(dir, error)) throw error
+                    lastConflict = error
+                    if (attempt == 3) break
+                    Log.w(TAG, "node start hit port conflict (attempt $attempt), recycling stale workers: ${error.message}")
+                    val portsToFree = collectOccupiedPorts(dir, startedMessageServer?.listeningPort ?: 0)
+                    runCatching { NodeServiceManager.stopService(targetServiceId) }
+                        .onFailure { Log.w(TAG, "stop failed node worker before port retry: ${it.message}") }
+                    runCatching { NodeServiceManager.waitForWorkerStop(targetServiceId) }
+                    stopOtherWorkersLocked(target)
+                    setState(
+                        NodePhase.Starting,
+                        step = "端口被占用，正在回收旧 Node 服务并重试（第${attempt + 1}次）...",
+                        url = target,
+                    )
+                    stillOccupied = waitPortsFree(portsToFree, if (attempt == 0) 5_000L else 3_000L)
+                    if (stillOccupied.isNotEmpty()) {
+                        Log.w(TAG, "ports still occupied after recycling: $stillOccupied, killing package child processes")
+                        killPackageChildProcesses()
+                        stillOccupied = waitPortsFree(stillOccupied.toSet(), 3_000L)
+                        if (stillOccupied.isNotEmpty()) {
+                            Log.w(TAG, "ports still occupied after killing child processes: $stillOccupied")
+                        }
+                    }
+                    delay(500L * (attempt + 1))
+                }
             }
+            val readyResult = ready ?: throw NodeSpiderException(
+                "端口仍被占用${if (stillOccupied.isNotEmpty()) "（${stillOccupied.joinToString()}）" else ""}，" +
+                    "回收旧 Node 服务重试 3 次后仍未释放，请划掉应用重开再切接口\n" +
+                    (lastConflict?.message ?: "EADDRINUSE"),
+            )
+            val readyPair = readyResult
             mark("ready")
 
             if (NodeJsApiStore.activeUrl() != target) throw NodeSpiderException("接口已切换")
 
-            val count = applyConfigJson(ready.second.toString())
+            val count = applyConfigJson(readyPair.second.toString())
             mark("merge")
-            NodeRuntimeFiles.writeConfigCache(dir, ready.second.toString())
+            NodeRuntimeFiles.writeConfigCache(dir, readyPair.second.toString())
             mark("cache")
             NodeProfileStore.snapshotDatabase(context, target, dir)
             mark("snapshot")
@@ -492,8 +520,8 @@ object NodeJsSpiderEngine : NodePlugin {
                 url = target,
                 dir = dir,
                 serviceId = targetServiceId,
-                port = ready.first,
-                config = ready.second,
+                port = readyPair.first,
+                config = readyPair.second,
                 messageServer = startedMessageServer,
                 messagePort = startedMessageServer?.listeningPort ?: 0,
             )
@@ -557,6 +585,20 @@ object NodeJsSpiderEngine : NodePlugin {
                     return port to getConfigAt(port)
                 } catch (error: Exception) {
                     lastError = error.message.orEmpty()
+                }
+            }
+            // worker_entry only writes startup_error.log for a listen
+            // failure when no main port was reported within its grace
+            // window, so a fresh EADDRINUSE there is definitive: bail into
+            // the recycle/retry path instead of burning the ready timeout.
+            // Auxiliary-only conflicts never write it once main is up.
+            if (round > 0 && round % 12 == 0) {
+                val startupError = File(dir, "startup_error.log")
+                if (startupError.exists() && startupError.lastModified() >= launchAtMs - 2_000L &&
+                    runCatching { startupError.readText() }.getOrDefault("")
+                        .contains("EADDRINUSE", ignoreCase = true)
+                ) {
+                    throw NodeSpiderException("EADDRINUSE: main port held by stale Node service")
                 }
             }
             delay(PROBE_INTERVAL_MS)
@@ -638,6 +680,66 @@ object NodeJsSpiderEngine : NodePlugin {
                     .onFailure { Log.w(TAG, "stop old node worker failed url=$oldUrl: ${it.message}") }
             }
         NodeServiceManager.stopOtherServices(serviceId(target))
+    }
+
+    /** Ports the stale workers were seen listening on, minus our own message servers. */
+    private suspend fun collectOccupiedPorts(targetDir: File, ownMessagePort: Int): Set<Int> {
+        val ports = LinkedHashSet<Int>()
+        runningInstances.values.forEach { instance ->
+            if (instance.port > 0) ports.add(instance.port)
+            readObservedPorts(File(instance.dir, "server_ports.json")).forEach { ports.add(it) }
+            if (instance.messagePort > 0) ports.remove(instance.messagePort)
+        }
+        readObservedPorts(File(targetDir, "server_ports.json")).forEach { ports.add(it) }
+        runCatching { NodeServiceManager.listServices() }.getOrDefault(emptyList())
+            .forEach { if (it.port > 0) ports.add(it.port) }
+        if (ownMessagePort > 0) ports.remove(ownMessagePort)
+        ports.remove(57575)
+        return ports
+    }
+
+    private fun portFree(port: Int): Boolean = runCatching {
+        ServerSocket().use { socket ->
+            socket.reuseAddress = false
+            socket.bind(InetSocketAddress("127.0.0.1", port))
+        }
+        true
+    }.getOrDefault(false)
+
+    /** Poll until every port can be bound again; returns those still held. */
+    private suspend fun waitPortsFree(ports: Set<Int>, timeoutMs: Long): List<Int> {
+        if (ports.isEmpty()) return emptyList()
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        var occupied = ports.filter { !portFree(it) }
+        while (occupied.isNotEmpty() && SystemClock.elapsedRealtime() < deadline) {
+            delay(200)
+            occupied = occupied.filter { !portFree(it) }
+        }
+        return occupied
+    }
+
+    /**
+     * Packages spawn native helpers (sing-box, pansou, ...) as child
+     * processes from their cache dir; worker exit does not kill them and
+     * they keep holding fixed ports. Only called on the port-conflict
+     * recycle path, after the workers themselves are stopped.
+     */
+    private fun killPackageChildProcesses() {
+        val ownPid = android.os.Process.myPid()
+        val procDir = File("/proc")
+        val children = procDir.listFiles().orEmpty().mapNotNull { entry ->
+            val pid = entry.name.toIntOrNull() ?: return@mapNotNull null
+            if (pid == ownPid) return@mapNotNull null
+            val cmdline = runCatching {
+                File(entry, "cmdline").readBytes().toString(Charsets.UTF_8)
+            }.getOrDefault("")
+            if (cmdline.contains("/nodejs_cache/")) pid to cmdline else null
+        }
+        children.forEach { (pid, cmdline) ->
+            Log.w(TAG, "killing stale package child pid=$pid cmd=${cmdline.substringBefore('\u0000').substringAfterLast('/')}")
+            runCatching { android.os.Process.killProcess(pid) }
+        }
+        if (children.isEmpty()) Log.w(TAG, "no package child processes found under nodejs_cache")
     }
 
     private fun hasPortConflict(dir: File, error: Throwable): Boolean {
