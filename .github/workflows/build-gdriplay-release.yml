@@ -128,5 +128,6 @@ jobs:
             echo "plugins unchanged"
           else
             git commit -m "GDriplay plugins dist ${GITHUB_SHA::7}"
+            git stash push -u -m ci-build-leftovers || true
             git pull --rebase origin main && git push origin HEAD:main
           fi
