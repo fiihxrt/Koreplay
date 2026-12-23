@@ -652,12 +652,7 @@ private fun CenterTransport(
         }
         Box(Modifier.size(mainBox), contentAlignment = Alignment.Center) {
             if (isBuffering(session)) {
-                CircularProgressIndicator(
-                    color = Color.White,
-                    trackColor = Color(0x40FFFFFF),
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(main * 0.6f),
-                )
+                DiscLoading(size = main * 0.85f)
             } else {
                 CenterGlyph(
                     if (session.playing) CinemaIcons.Pause else CinemaIcons.Play,

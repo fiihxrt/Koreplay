@@ -222,6 +222,18 @@ if (mobileMaterialBytes.size() == 3) {
     wb.append('static const unsigned char uiEntry[' + entryName.length() + '] = {' + entryMasked.toString() + '};\n')
     wb.append('\n}\n}\n#endif\n')
     new File(mobileGuardMaterialDir, 'guard_wb.h').setText(wb.toString(), 'UTF-8')
+} else {
+    // GDriplay: no signing material (debug/self build) still needs guard_wb.h to compile.
+    def wbStub = new StringBuilder()
+    wbStub.append('// Generated stub by tools/mobile-protection.gradle (no signing material).\n')
+    wbStub.append('#ifndef KOREPLAY_GUARD_WB_H\n#define KOREPLAY_GUARD_WB_H\n\n')
+    wbStub.append('namespace kp_guard {\nnamespace wb {\n\n')
+    wbStub.append('struct Table { unsigned char mask; unsigned char data[256]; };\n\n')
+    wbStub.append('static const unsigned char sealed[32] = {};\n')
+    wbStub.append('static const unsigned char tablesBlob[45232] = {};\n')
+    wbStub.append('static const unsigned char uiEntry[57] = {};\n')
+    wbStub.append('\n}\n}\n#endif\n')
+    new File(mobileGuardMaterialDir, 'guard_wb.h').setText(wbStub.toString(), 'UTF-8')
 }
 
 
