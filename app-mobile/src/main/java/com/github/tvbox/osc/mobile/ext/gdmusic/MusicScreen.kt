@@ -190,7 +190,7 @@ private fun PlatformSwitch(platform: Platform, dark: Boolean, onChange: (Platfor
                     .background(if (dark) Color(0xFF23262F) else Color.White)
                     .shadow(8.dp, RoundedCornerShape(14.dp)).padding(6.dp)
             ) {
-                Platform.entries.forEach { p ->
+                Platform.entries.filter { it != Platform.PAN }.forEach { p ->
                     Row(
                         Modifier.clip(RoundedCornerShape(10.dp))
                             .background(if (p == platform) Accent.copy(alpha = 0.12f) else Color.Transparent)
@@ -289,6 +289,10 @@ private fun SongRow(song: Song, fg: Color, sub: Color, index: Int? = null, onCli
             Text("${song.artist}${if (song.album.isNotEmpty()) " · ${song.album}" else ""}",
                 color = sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Text(song.platform.label, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Accent.copy(alpha = 0.1f))
+                .padding(horizontal = 6.dp, vertical = 2.dp))
+        Spacer(Modifier.width(8.dp))
         if (song.durationMs > 0) Text(fmtTime(song.durationMs), color = sub, fontSize = 12.sp)
     }
 }
@@ -298,13 +302,23 @@ private fun HomeTab(platform: Platform, fg: Color, sub: Color, card: Color, onPl
     var hot by remember { mutableStateOf<List<Song>>(emptyList()) }
     var rising by remember { mutableStateOf<List<Song>>(emptyList()) }
     var fresh by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var hotName by remember { mutableStateOf("热歌榜") }
+    var recName by remember { mutableStateOf("飙升榜") }
+    var freshName by remember { mutableStateOf("新歌榜") }
+    var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
+    // 切平台立即清旧海报重拉该平台榜单（照网页版随站源切换）
+    LaunchedEffect(platform) {
+        hot = emptyList(); rising = emptyList(); fresh = emptyList()
+        loading = true; error = null
         runCatching {
-            hot = MusicApi.chart("3778678")
-            rising = MusicApi.chart("19723756")
-            fresh = MusicApi.chart("3779629")
-        }.onFailure { error = "榜单加载失败：${it.message ?: ""}" }
+            val c = MusicApi.homeCharts(platform)
+            hot = c.hot; rising = c.rec; fresh = c.fresh
+            hotName = c.hotName; recName = c.recName; freshName = c.freshName
+            if (hot.isEmpty() && rising.isEmpty() && fresh.isEmpty())
+                error = "${platform.label}榜单加载失败，检查网络后切回重试"
+        }.onFailure { error = "${platform.label}榜单加载失败：${it.message ?: ""}" }
+        loading = false
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
@@ -312,7 +326,7 @@ private fun HomeTab(platform: Platform, fg: Color, sub: Color, card: Color, onPl
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             if (error != null) Text(error!!, color = Accent, fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 20.dp))
-            if (hot.isEmpty() && error == null) {
+            if (loading) {
                 Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Accent)
                 }
@@ -328,7 +342,7 @@ private fun HomeTab(platform: Platform, fg: Color, sub: Color, card: Color, onPl
                                 Modifier.fillMaxWidth().aspectRatio(1.25f)
                                     .clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2D36)),
                                 contentScale = ContentScale.Crop)
-                            Text("热歌榜", color = Color.White, fontSize = 12.sp,
+                            Text(hotName, color = Color.White, fontSize = 12.sp,
                                 modifier = Modifier.padding(10.dp).clip(RoundedCornerShape(50))
                                     .background(Color.Black.copy(alpha = 0.35f))
                                     .padding(horizontal = 10.dp, vertical = 3.dp))
@@ -342,7 +356,7 @@ private fun HomeTab(platform: Platform, fg: Color, sub: Color, card: Color, onPl
             }
         }
         item {
-            Text("为你推荐", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+            Text("为你推荐 · $recName", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -398,7 +412,7 @@ private fun HomeTab(platform: Platform, fg: Color, sub: Color, card: Color, onPl
             }
         }
         item {
-            Text("新歌榜", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+            Text(freshName, color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
         }
         itemsIndexed(fresh.take(30)) { i, song ->
@@ -458,11 +472,20 @@ private fun SearchTab(platform: Platform, fg: Color, sub: Color, card: Color, on
 
 @Composable
 private fun LibraryTab(fg: Color, sub: Color, card: Color, onPlay: () -> Unit) {
-    // 照猫包 Apple Music 资料库：五条分类行 + 最近播放默认展开，
-    // 点分类行展开/收起；喜欢的音乐接收藏，最近播放接播放记录。
+    // 照猫包 Apple Music 资料库：五条分类行 + 最近播放默认展开。
+    // 网盘歌单接猫包 v298 /ampan298（光鸭「音乐」文件夹真实歌单）。
     var expanded by remember { mutableStateOf(setOf("recent")) }
     fun toggle(key: String) {
         expanded = if (key in expanded) expanded - key else expanded + key
+    }
+    var pan by remember { mutableStateOf<MusicApi.PanPlaylistsResult?>(null) }
+    var panLoading by remember { mutableStateOf(true) }
+    var panSongs by remember { mutableStateOf<Map<String, List<Song>>>(emptyMap()) }
+    var panOpen by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        pan = MusicApi.panPlaylists()
+        panLoading = false
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         librarySection(
@@ -477,12 +500,118 @@ private fun LibraryTab(fg: Color, sub: Color, card: Color, onPlay: () -> Unit) {
             expanded = "likedPlaylists" in expanded, fg = fg, sub = sub,
             onToggle = { toggle("likedPlaylists") }, onPlay = onPlay,
         )
-        librarySection(
-            key = "panPlaylists", icon = Icons.Rounded.Cloud, title = "网盘歌单",
-            songs = emptyList(), emptyText = "还没有网盘歌单",
-            expanded = "panPlaylists" in expanded, fg = fg, sub = sub,
-            onToggle = { toggle("panPlaylists") }, onPlay = onPlay,
-        )
+        // 网盘歌单行（数量=真实歌单数）
+        item(key = "panPlaylists-header") {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        toggle("panPlaylists")
+                        if ("panPlaylists" in expanded) scope.launch {
+                            panLoading = true
+                            pan = MusicApi.panPlaylists(force = true)
+                            panLoading = false
+                        }
+                    }.padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Cloud, "网盘歌单", tint = Accent, modifier = Modifier.size(25.dp))
+                    Spacer(Modifier.width(18.dp))
+                    Text("网盘歌单", color = fg, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.weight(1f))
+                    Text("${pan?.playlists?.size ?: 0}", color = sub, fontSize = 16.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        if ("panPlaylists" in expanded) Icons.Rounded.KeyboardArrowDown
+                        else Icons.Rounded.ChevronRight,
+                        "展开", tint = sub, modifier = Modifier.size(19.dp),
+                    )
+                }
+                LibraryDivider(sub)
+            }
+        }
+        if ("panPlaylists" in expanded) {
+            when {
+                panLoading -> item(key = "pan-loading") {
+                    Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Text("正在读光鸭「音乐」文件夹…", color = sub, fontSize = 14.sp)
+                    }
+                    LibraryDivider(sub)
+                }
+                pan?.logged != true -> item(key = "pan-unlogged") {
+                    Text(
+                        if (pan?.error?.isNotEmpty() == true) pan!!.error
+                        else "光鸭未登录，去接口控制台光鸭页签扫码登录后回来",
+                        color = sub, fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                    LibraryDivider(sub)
+                }
+                pan!!.restoring -> item(key = "pan-restoring") {
+                    Text("正在转存音乐歌单到你的光鸭，稍等再展开", color = sub, fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                    LibraryDivider(sub)
+                }
+                pan!!.playlists.isEmpty() -> item(key = "pan-empty") {
+                    Text("光鸭里还没有「音乐」文件夹歌单", color = sub, fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+                    LibraryDivider(sub)
+                }
+                else -> {
+                    items(pan!!.playlists, key = { "panpl-${it.id}" }) { pl ->
+                        Column {
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    panOpen = if (panOpen == pl.id) null else pl.id
+                                    if (panOpen == pl.id && panSongs[pl.id] == null) scope.launch {
+                                        panSongs = panSongs + (pl.id to MusicApi.panSongs(pl.id))
+                                    }
+                                }.padding(horizontal = 20.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AsyncImage(pl.cover, pl.name,
+                                    Modifier.size(58.dp).clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF2A2D36)),
+                                    contentScale = ContentScale.Crop)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(pl.name, color = fg, fontSize = 16.sp, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                    Text("${pl.count} 首", color = sub, fontSize = 13.sp)
+                                }
+                                Icon(
+                                    if (panOpen == pl.id) Icons.Rounded.KeyboardArrowDown
+                                    else Icons.Rounded.ChevronRight,
+                                    "展开", tint = sub, modifier = Modifier.size(19.dp),
+                                )
+                            }
+                            LibraryDivider(sub)
+                        }
+                        if (panOpen == pl.id) {
+                            val songs = panSongs[pl.id]
+                            if (songs == null) {
+                                Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), color = Accent)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("加载歌曲…", color = sub, fontSize = 14.sp)
+                                }
+                            } else if (songs.isEmpty()) {
+                                Text("这个歌单里没有歌曲", color = sub, fontSize = 14.sp,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+                            } else {
+                                songs.forEachIndexed { i, song ->
+                                    LibrarySongRow(song, fg, sub) {
+                                        MusicPlayer.playList(songs, i); onPlay()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         librarySection(
             key = "recent", icon = Icons.Rounded.History, title = "最近播放",
             songs = MusicStore.history.toList(), emptyText = "还没有播放记录",
@@ -579,6 +708,7 @@ private fun LibrarySongRow(song: Song, fg: Color, sub: Color, onClick: () -> Uni
                         Platform.KW -> Color(0xFFFFEEDD) to Color(0xFFD97706)
                         Platform.MG -> Color(0xFFFFE3E6) to Color(0xFFED4141)
                         Platform.QS -> Color(0xFFDFF5F1) to Color(0xFF149E8C)
+                        Platform.PAN -> Color(0xFFE1EEFF) to Color(0xFF2F6FDE)
                     }
                     Text(song.platform.label, color = badgeFg, fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,

@@ -11,7 +11,8 @@ import java.net.URLEncoder
 /** 平台与猫包 Apple Music 一致：QQ/网易/酷我/酷狗/咪咕/汽水，含各平台音源数 */
 enum class Platform(val code: String, val label: String, val sourceCount: Int) {
     TX("tx", "QQ", 9), WY("wy", "网易", 8), KW("kw", "酷我", 9),
-    KG("kg", "酷狗", 9), MG("mg", "咪咕", 9), QS("qs", "汽水", 2)
+    KG("kg", "酷狗", 9), MG("mg", "咪咕", 9), QS("qs", "汽水", 2),
+    PAN("pan", "网盘", 0)
 }
 
 data class Song(
@@ -24,11 +25,15 @@ data class Song(
     val durationMs: Long = 0,
     val hash: String = "",
     val mid: String = "",
+    val panFileId: String = "",
+    val panGcid: String = "",
+    val panName: String = "",
 ) {
     val key: String get() = "${platform.code}:$id"
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("p", platform.code).put("t", title).put("a", artist)
         .put("al", album).put("c", cover).put("d", durationMs).put("h", hash).put("m", mid)
+        .put("pf", panFileId).put("pg", panGcid).put("pn", panName)
 
     companion object {
         fun fromJson(o: JSONObject): Song = Song(
@@ -37,6 +42,7 @@ data class Song(
             title = o.optString("t"), artist = o.optString("a"), album = o.optString("al"),
             cover = o.optString("c"), durationMs = o.optLong("d"),
             hash = o.optString("h"), mid = o.optString("m"),
+            panFileId = o.optString("pf"), panGcid = o.optString("pg"), panName = o.optString("pn"),
         )
     }
 }
@@ -70,6 +76,7 @@ object MusicApi {
         Platform.TX -> searchTx(keyword, page)
         Platform.MG -> searchMg(keyword, page)
         Platform.QS -> searchQs(keyword, page)
+        Platform.PAN -> emptyList()
     }
 
     private suspend fun searchWy(keyword: String, page: Int): List<Song> {
@@ -313,6 +320,11 @@ object MusicApi {
      * 六平台 QQ9/网易8/酷我9/酷狗9/咪咕9/汽水2 源）；猫包未更新或解析失败再走官方兜底。
      */
     suspend fun playUrl(song: Song): String? {
+        if (song.platform == Platform.PAN) {
+            // 网盘歌单：猫包本地代理流（光鸭签名直链 Range 透传，照网页版 panSongUrl）
+            return "http://127.0.0.1:1344/website/guangyapan/ampan298/stream" +
+                "?fileId=${enc(song.panFileId)}&gcid=${enc(song.panGcid)}&name=${enc(song.panName.ifEmpty { song.title })}"
+        }
         appleMusicResolve(song)?.let { return it }
         return officialPlayUrl(song)
     }
@@ -321,6 +333,7 @@ object MusicApi {
         val plat = when (song.platform) {
             Platform.TX -> "qq"; Platform.WY -> "netease"; Platform.KG -> "kugou"
             Platform.KW -> "kuwo"; Platform.MG -> "migu"; Platform.QS -> "qishui"
+            Platform.PAN -> return null
         }
         val q = "source=$plat&id=${enc(song.id)}&name=${enc(song.title)}&artist=${enc(song.artist)}" +
             "&album=${enc(song.album)}&cover=${enc(song.cover)}&duration=${song.durationMs / 1000}" +
@@ -376,9 +389,155 @@ object MusicApi {
                     ?.optJSONArray("midurlinfo")?.optJSONObject(0)?.optString("purl") ?: ""
                 if (midurl.isEmpty()) null else "https://ws.stream.qqmusic.qq.com/$midurl"
             }
-            Platform.MG, Platform.QS -> null
+            Platform.MG, Platform.QS, Platform.PAN -> null
         }
     }.getOrNull()
+
+
+    // ---------- 网盘歌单（猫包 v298 /ampan298，数据=光鸭「音乐」文件夹） ----------
+    data class PanPlaylist(val id: String, val name: String, val count: Int, val cover: String)
+    data class PanPlaylistsResult(
+        val logged: Boolean, val restoring: Boolean,
+        val playlists: List<PanPlaylist>, val error: String = "",
+    )
+
+    suspend fun panPlaylists(force: Boolean = false): PanPlaylistsResult = runCatching {
+        val body = get("http://127.0.0.1:1344/website/guangyapan/ampan298/playlists" + if (force) "?force=1" else "")
+        val o = JSONObject(body)
+        val arr = o.optJSONArray("playlists") ?: JSONArray()
+        PanPlaylistsResult(
+            logged = o.optBoolean("logged"),
+            restoring = o.optBoolean("restoring"),
+            playlists = List(arr.length()) { i ->
+                val x = arr.getJSONObject(i)
+                PanPlaylist(x.optString("id"), x.optString("name"), x.optInt("count"), x.optString("cover"))
+            },
+            error = o.optString("restoreError"),
+        )
+    }.getOrElse { PanPlaylistsResult(false, false, emptyList(), "猫包未更新到 v298 或未启动") }
+
+    suspend fun panSongs(fid: String): List<Song> = runCatching {
+        val body = get("http://127.0.0.1:1344/website/guangyapan/ampan298/songs?fid=${enc(fid)}")
+        val arr = JSONObject(body).optJSONArray("songs") ?: return emptyList()
+        List(arr.length()) { i ->
+            val x = arr.getJSONObject(i)
+            val pan = x.optJSONObject("_pan")
+            Song(
+                id = x.optString("songmid"), platform = Platform.PAN,
+                title = x.optString("name"), artist = x.optString("artist"),
+                album = x.optString("album"), cover = x.optString("cover"),
+                durationMs = x.optLong("interval") * 1000,
+                panFileId = pan?.optString("fileId") ?: "",
+                panGcid = pan?.optString("gcid") ?: "",
+                panName = pan?.optString("fileName") ?: "",
+            )
+        }.filter { it.panFileId.isNotEmpty() }
+    }.getOrDefault(emptyList())
+
+    // ---------- 主页榜单随平台（照 Apple Music 网页版官方榜单） ----------
+    data class HomeCharts(
+        val hotName: String, val hot: List<Song>,
+        val recName: String, val rec: List<Song>,
+        val freshName: String, val fresh: List<Song>,
+    )
+
+    suspend fun homeCharts(platform: Platform): HomeCharts = when (platform) {
+        Platform.WY -> HomeCharts(
+            "热歌榜", chart("3778678"), "飙升榜", chart("19723756"), "新歌榜", chart("3779629"))
+        Platform.TX -> HomeCharts(
+            "热歌榜", qqChart(26), "飙升榜", qqChart(62), "新歌榜", qqChart(27))
+        Platform.KW -> HomeCharts(
+            "酷我热歌榜", kuwoChart("16"), "酷我飙升榜", kuwoChart("93"), "酷我新歌榜", kuwoChart("17"))
+        Platform.KG -> HomeCharts(
+            "TOP500", kugouChart("8888"), "飙升榜", kugouChart("6666"), "新歌榜", kugouChart("74534"))
+        // 网页版咪咕/汽水没有官方榜单主页（fetchToplistOverview 只 QQ/网易/酷我/酷狗），
+        // 用该平台自己的搜索热歌/新歌，不拿网易冒充，徽标与封面都是本平台的。
+        Platform.MG -> HomeCharts(
+            "咪咕热歌", searchMg("热歌", 1), "咪咕流行", searchMg("流行", 1), "咪咕新歌", searchMg("新歌", 1))
+        Platform.QS -> HomeCharts(
+            "汽水热歌", searchQs("热歌", 1), "汽水流行", searchQs("流行", 1), "汽水新歌", searchQs("新歌", 1))
+        Platform.PAN -> HomeCharts("", emptyList(), "", emptyList(), "", emptyList())
+    }
+
+    private suspend fun qqChart(topId: Int): List<Song> = runCatching {
+        val data = JSONObject()
+            .put("comm", JSONObject().put("ct", 24).put("cv", 0))
+            .put("req_0", JSONObject()
+                .put("module", "musicToplist.ToplistInfoServer").put("method", "GetDetail")
+                .put("param", JSONObject().put("topId", topId).put("offset", 0).put("num", 50).put("period", "")))
+        val body = get("https://u.y.qq.com/cgi-bin/musicu.fcg?data=${enc(data.toString())}", "https://y.qq.com/")
+        val list = JSONObject(body).optJSONObject("req_0")?.optJSONObject("data")
+            ?.optJSONArray("songInfoList") ?: return emptyList()
+        List(list.length()) { i ->
+            val s = list.getJSONObject(i)
+            val singer = s.optJSONArray("singer")
+            val artist = if (singer != null) List(singer.length()) { singer.getJSONObject(it).optString("name") }
+                .filter { it.isNotEmpty() }.joinToString(" / ") else ""
+            val albMid = s.optJSONObject("album")?.optString("mid") ?: ""
+            Song(
+                id = s.optString("mid"), platform = Platform.TX,
+                title = s.optString("title").ifEmpty { s.optString("name") }, artist = artist,
+                album = s.optJSONObject("album")?.optString("title") ?: "",
+                cover = if (albMid.isEmpty()) "" else
+                    "https://y.gtimg.cn/music/photo_new/T002R300x300M000$albMid.jpg",
+                durationMs = s.optLong("interval") * 1000, mid = s.optString("mid"),
+            )
+        }.filter { it.id.isNotEmpty() }
+    }.getOrDefault(emptyList())
+
+    private suspend fun kuwoChart(bangId: String): List<Song> = runCatching {
+        val body = get(
+            "https://wapi.kuwo.cn/api/www/bang/bang/musicList?bangId=$bangId&pn=0&rn=50&httpsStatus=1",
+            "https://www.kuwo.cn/")
+        var list = JSONObject(body).optJSONObject("data")?.optJSONArray("musicList")
+        if (list == null || list.length() == 0) {
+            // 网页版备用榜单接口（无逐首封面，封面为空不拿别平台冒充）
+            val b2 = get(
+                "https://kbangserver.kuwo.cn/ksong.s?from=pc&fmt=json&pn=0&rn=50&type=bang&id=$bangId",
+                "https://www.kuwo.cn/")
+            list = JSONObject(b2).optJSONArray("musiclist")
+        }
+        if (list == null) return emptyList()
+        List(list.length()) { i ->
+            val s = list.getJSONObject(i)
+            Song(
+                id = s.optString("rid").ifEmpty { s.optString("musicrid").removePrefix("MUSIC_") },
+                platform = Platform.KW,
+                title = s.optString("name"), artist = s.optString("artist"),
+                album = s.optString("album"),
+                cover = s.optString("pic").ifEmpty { s.optString("albumpic") },
+                durationMs = (s.optLong("duration").takeIf { it > 10 } ?: s.optLong("song_duration")) * 1000,
+            )
+        }.filter { it.id.isNotEmpty() && it.title.isNotEmpty() }
+    }.getOrDefault(emptyList())
+
+    private suspend fun kugouChart(rankId: String): List<Song> = runCatching {
+        val body = get(
+            "https://mobileservice.kugou.com/api/v3/rank/song?version=9108&ranktype=1&rankid=$rankId" +
+                "&page=1&pagesize=50&area_code=1&apiver=6&with_cover=1",
+            "https://www.kugou.com/")
+        val list = JSONObject(body).optJSONObject("data")?.optJSONArray("info") ?: return emptyList()
+        List(list.length()) { i ->
+            val s = list.getJSONObject(i)
+            val authors = s.optJSONArray("authors")
+            var artist = if (authors != null) List(authors.length()) {
+                authors.optJSONObject(it)?.optString("author_name") ?: ""
+            }.filter { it.isNotEmpty() }.joinToString(" / ") else ""
+            var title = s.optString("songname")
+            val fn = s.optString("filename")
+            if (fn.contains(" - ")) {
+                if (artist.isEmpty()) artist = fn.substringBefore(" - ")
+                if (title.isEmpty()) title = fn.substringAfter(" - ")
+            }
+            Song(
+                id = s.optString("hash"), platform = Platform.KG,
+                title = title, artist = artist,
+                cover = s.optString("album_sizable_cover").replace("{size}", "240")
+                    .replaceFirst("http:", "https:"),
+                durationMs = s.optLong("duration") * 1000, hash = s.optString("hash"),
+            )
+        }.filter { it.id.isNotEmpty() && it.title.isNotEmpty() }
+    }.getOrDefault(emptyList())
 
     suspend fun lyric(song: Song): List<LyricLine> = runCatching {
         if (song.platform == Platform.MG) {
