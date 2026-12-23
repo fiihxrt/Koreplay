@@ -65,13 +65,13 @@ import com.github.tvbox.osc.mobile.extension.SettingsEntry
 class PluginEntry : MobileExtension {
     override fun register(registry: ExtensionRegistry) {
         registry.navTab(
-            NavTab("gdmedia.tab", "悦享", Icons.Rounded.AutoStories,
+            NavTab("gdmedia.tab", "汇璟", Icons.Rounded.AutoStories,
                 Icons.Rounded.AutoStories, 55) { inset ->
                 GdMediaScreen(inset)
             }
         )
         registry.settingsEntry(
-            SettingsEntry("gdmedia.settings", "其他", "悦享（阅读·漫画·听书·音乐·红果）",
+            SettingsEntry("gdmedia.settings", "其他", "汇璟（阅读·漫画·听书·音乐·红果）",
                 Icons.Rounded.AutoStories, Color(0xFF2F45FF), 55,
                 value = { "gdmedia 1.0.0" }) { nav ->
                 nav.openPage("gdmedia.page")
