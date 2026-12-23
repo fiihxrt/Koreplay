@@ -8,9 +8,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** 平台：tx=QQ wy=网易 kg=酷狗 kw=酷我（与猫包 Apple Music 的平台代号一致） */
-enum class Platform(val code: String, val label: String) {
-    TX("tx", "QQ"), WY("wy", "网易"), KG("kg", "酷狗"), KW("kw", "酷我")
+/** 平台与猫包 Apple Music 一致：QQ/网易/酷我/酷狗/咪咕/汽水，含各平台音源数 */
+enum class Platform(val code: String, val label: String, val sourceCount: Int) {
+    TX("tx", "QQ", 9), WY("wy", "网易", 8), KW("kw", "酷我", 9),
+    KG("kg", "酷狗", 9), MG("mg", "咪咕", 9), QS("qs", "汽水", 2)
 }
 
 data class Song(
@@ -67,6 +68,8 @@ object MusicApi {
         Platform.KG -> searchKg(keyword, page)
         Platform.KW -> searchKw(keyword, page)
         Platform.TX -> searchTx(keyword, page)
+        Platform.MG -> searchMg(keyword, page)
+        Platform.QS -> searchQs(keyword, page)
     }
 
     private suspend fun searchWy(keyword: String, page: Int): List<Song> {
@@ -161,6 +164,131 @@ object MusicApi {
         }
     }
 
+
+    private fun stripEm(s: String): String = s.replace(Regex("<[^>]+>"), "").trim()
+
+    /** 咪咕搜索：照猫包 Apple Music searchMigu */
+    private suspend fun searchMg(keyword: String, page: Int): List<Song> {
+        val sw = enc("{\"song\":1,\"album\":0,\"singer\":0,\"tagSong\":0,\"mvSong\":0,\"songlist\":0,\"bestShow\":0}")
+        val body = get(
+            "https://pd.musicapp.migu.cn/MIGUM3.0/v1.0/content/search_all.do?text=${enc(keyword)}" +
+                "&pageNo=$page&pageSize=30&searchSwitch=$sw",
+            "https://music.migu.cn/",
+        )
+        val root = JSONObject(body)
+        val result = root.optJSONObject("songResultData")?.optJSONArray("result")
+            ?: root.optJSONObject("data")?.optJSONObject("songResultData")?.optJSONArray("result")
+            ?: return emptyList()
+        return List(result.length()) { i ->
+            val s = result.getJSONObject(i)
+            val mid = s.optString("copyrightId").ifEmpty { s.optString("songId") }
+                .ifEmpty { s.optString("contentId") }.ifEmpty { s.optString("id") }
+            val singers = s.optJSONArray("singerList") ?: s.optJSONArray("singers")
+            val artist = if (singers != null) List(singers.length()) {
+                val a = singers.opt(it)
+                if (a is JSONObject) a.optString("name").ifEmpty { a.optString("singerName") } else a?.toString() ?: ""
+            }.filter { it.isNotEmpty() }.joinToString(" / ") else s.optString("singerName")
+            val imgs = s.optJSONArray("imgItems") ?: s.optJSONArray("imgs") ?: s.optJSONArray("albumImgItems")
+            var pic = if (imgs != null && imgs.length() > 0) {
+                val im = imgs.optJSONObject(0)
+                im?.optString("img")?.ifEmpty { im.optString("url") }?.ifEmpty { im.optString("pic") } ?: ""
+            } else ""
+            if (pic.isEmpty()) pic = s.optString("cover").ifEmpty { s.optString("pic") }
+                .ifEmpty { s.optString("imgUrl") }.ifEmpty { s.optString("albumPic") }
+            Song(
+                id = mid, platform = Platform.MG,
+                title = stripEm(s.optString("songName").ifEmpty { s.optString("name") }.ifEmpty { s.optString("title") }),
+                artist = stripEm(artist).ifEmpty { "未知" },
+                album = stripEm(s.optString("albumName").ifEmpty { s.optString("album") }),
+                cover = pic.replaceFirst("http:", "https:"),
+                mid = mid,
+            )
+        }.filter { it.id.isNotEmpty() && it.title.isNotEmpty() }
+    }
+
+    private fun qsCover(o: JSONObject?): String {
+        if (o == null) return ""
+        val uri = o.optString("uri")
+        val urls = o.optJSONArray("urls")
+        if (uri.isNotEmpty() && urls != null && urls.length() > 0) {
+            return urls.optString(0) + uri + "~tplv-b829550vbb-crop-center:400:400.jpeg"
+        }
+        return ""
+    }
+
+    private fun qsSong(t: JSONObject?): Song? {
+        if (t == null) return null
+        val id = t.optString("id")
+        val name = stripEm(t.optString("name"))
+        if (id.isEmpty() || name.isEmpty()) return null
+        val artists = t.optJSONArray("artists")
+        val artist = if (artists != null) List(artists.length()) {
+            artists.optJSONObject(it)?.optString("name") ?: ""
+        }.filter { it.isNotEmpty() }.joinToString(" / ") else ""
+        val album = t.optJSONObject("album")
+        return Song(
+            id = id, platform = Platform.QS, title = name,
+            artist = stripEm(artist).ifEmpty { "未知" },
+            album = stripEm(album?.optString("name") ?: ""),
+            cover = qsCover(album?.optJSONObject("url_cover")),
+            durationMs = t.optLong("duration"),
+            mid = id,
+        )
+    }
+
+    private suspend fun qsGetJson(url: String): JSONObject? {
+        // 先走猫包本地 /qs294 转发，失败直连官方
+        runCatching {
+            val local = get("http://127.0.0.1:1344/website/guangyapan/qs294?u=${enc(url)}")
+            val d = JSONObject(local)
+            if (d.has("result_groups") || d.has("media_resources") || d.has("lyric")) return d
+        }
+        return runCatching { JSONObject(get(url, "https://www.qishui.com/")) }.getOrNull()
+    }
+
+    /** 汽水搜索：照猫包 Apple Music searchQishui（search/all + 歌单聚合） */
+    private suspend fun searchQs(keyword: String, page: Int): List<Song> {
+        val tail = "&aid=386088&device_platform=web&channel=pc_web"
+        val songs = linkedMapOf<String, Song>()
+        val playlists = mutableListOf<String>()
+        fun push(t: JSONObject?) { qsSong(t)?.let { songs.putIfAbsent(it.id, it) } }
+        val d1 = qsGetJson("https://api.qishui.com/luna/search/all?q=${enc(keyword)}$tail")
+        val groups = d1?.optJSONArray("result_groups")
+        if (groups != null) for (gi in 0 until groups.length()) {
+            val data = groups.optJSONObject(gi)?.optJSONArray("data") ?: continue
+            for (di in 0 until data.length()) {
+                val e = data.optJSONObject(di)?.optJSONObject("entity") ?: continue
+                push(e.optJSONObject("track_wrapper")?.optJSONObject("track") ?: e.optJSONObject("track"))
+                e.optJSONObject("playlist")?.optString("id")?.takeIf { it.isNotEmpty() }?.let { playlists.add(it) }
+            }
+        }
+        if (songs.size < 12 && playlists.isNotEmpty()) {
+            val start = maxOf(0, (page - 1) * 2)
+            val take = playlists.drop(start).take(3).ifEmpty { playlists.take(3) }
+            for (pid in take) {
+                val d = qsGetJson("https://api.qishui.com/luna/playlist/detail?playlist_id=${enc(pid)}$tail")
+                val media = d?.optJSONArray("media_resources") ?: continue
+                for (mi in 0 until media.length()) {
+                    val e = media.optJSONObject(mi)?.optJSONObject("entity") ?: continue
+                    push(e.optJSONObject("track_wrapper")?.optJSONObject("track") ?: e.optJSONObject("track"))
+                }
+            }
+        }
+        val tokens = keyword.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        fun score(s: Song): Int {
+            var sc = 0
+            tokens.forEach { tk ->
+                if (s.title.contains(tk)) sc += 3
+                if (s.artist.contains(tk)) sc += 2
+                if (s.album.contains(tk)) sc += 1
+            }
+            if (s.title == keyword) sc += 5
+            return sc
+        }
+        val scored = songs.values.filter { score(it) > 0 }
+        return (scored.ifEmpty { songs.values.toList() }).sortedByDescending { score(it) }.take(30)
+    }
+
     /** 首页榜单：网易热歌榜 / 飙升榜 / 新歌榜 */
     suspend fun chart(chartId: String): List<Song> {
         val body = get("https://music.163.com/api/playlist/detail?id=$chartId")
@@ -180,8 +308,30 @@ object MusicApi {
         }
     }
 
-    /** 官方取链。版权曲官方可能不给整曲，返回 null 由界面提示换平台。 */
-    suspend fun playUrl(song: Song): String? = runCatching {
+    /**
+     * 取链先走猫包 Apple Music 解析（本地 /amresolve297，同一套 LX 音源竞速，
+     * 六平台 QQ9/网易8/酷我9/酷狗9/咪咕9/汽水2 源）；猫包未更新或解析失败再走官方兜底。
+     */
+    suspend fun playUrl(song: Song): String? {
+        appleMusicResolve(song)?.let { return it }
+        return officialPlayUrl(song)
+    }
+
+    private suspend fun appleMusicResolve(song: Song): String? = runCatching {
+        val plat = when (song.platform) {
+            Platform.TX -> "qq"; Platform.WY -> "netease"; Platform.KG -> "kugou"
+            Platform.KW -> "kuwo"; Platform.MG -> "migu"; Platform.QS -> "qishui"
+        }
+        val q = "source=$plat&id=${enc(song.id)}&name=${enc(song.title)}&artist=${enc(song.artist)}" +
+            "&album=${enc(song.album)}&cover=${enc(song.cover)}&duration=${song.durationMs / 1000}" +
+            "&hash=${enc(song.hash)}&mid=${enc(song.mid.ifEmpty { song.id })}&quality=320k"
+        val body = get("http://127.0.0.1:1344/website/guangyapan/amresolve297?$q")
+        JSONObject(body).optString("url").takeIf { it.startsWith("http") }
+            ?.substringBefore("#aq_q=")
+    }.getOrNull()
+
+    /** 官方取链兜底。版权曲官方可能不给整曲，返回 null 由界面提示换平台。 */
+    private suspend fun officialPlayUrl(song: Song): String? = runCatching {
         when (song.platform) {
             Platform.WY -> {
                 val body = get(
@@ -226,10 +376,43 @@ object MusicApi {
                     ?.optJSONArray("midurlinfo")?.optJSONObject(0)?.optString("purl") ?: ""
                 if (midurl.isEmpty()) null else "https://ws.stream.qqmusic.qq.com/$midurl"
             }
+            Platform.MG, Platform.QS -> null
         }
     }.getOrNull()
 
     suspend fun lyric(song: Song): List<LyricLine> = runCatching {
+        if (song.platform == Platform.MG) {
+            // 照 Apple Music API_lyricMigu
+            val urls = listOf(
+                "https://music.migu.cn/v3/api/music/audioPlayer/getLyric?copyrightId=${enc(song.id)}",
+                "https://app.c.nf.migu.cn/MIGUM2.0/strategy/lyric/v2.0?copyrightId=${enc(song.id)}",
+            )
+            for (u in urls) {
+                val d = runCatching { JSONObject(get(u, "https://music.migu.cn/")) }.getOrNull() ?: continue
+                val lrc = d.optString("lyric").ifEmpty { d.optString("lrc") }
+                    .ifEmpty { d.optJSONObject("data")?.optString("lyric") ?: "" }
+                    .ifEmpty { d.optJSONObject("data")?.optString("lrc") ?: "" }
+                if (lrc.replace(Regex("\\s+"), "").length > 4) return parseLrc(lrc)
+            }
+            return emptyList()
+        }
+        if (song.platform == Platform.QS) {
+            // 照 Apple Music API_lyricQishui：seo_track 逐字转 LRC
+            val d = qsGetJson("https://api.qishui.com/luna/h5/seo_track?track_id=${enc(song.id)}&aid=386088")
+            val content = d?.optJSONObject("lyric")?.optString("content") ?: return emptyList()
+            val lines = mutableListOf<String>()
+            content.split(Regex("\\r?\\n")).forEach { line ->
+                val m = Regex("^\\[(\\d+)\\s*,\\s*\\d+\\](.*)$").find(line) ?: return@forEach
+                val startMs = m.groupValues[1].toLongOrNull() ?: return@forEach
+                val text = m.groupValues[2].replace(Regex("<[^>]*>"), "").trim()
+                if (text.isEmpty()) return@forEach
+                val sec = startMs / 1000.0
+                val mm = (sec / 60).toInt()
+                val ss = sec - mm * 60
+                lines.add("[%02d:%05.2f]%s".format(mm, ss, text))
+            }
+            return if (lines.size < 2) emptyList() else parseLrc(lines.joinToString("\n"))
+        }
         if (song.platform != Platform.WY) {
             // 非网易：按歌名+歌手去网易搜同名歌拿歌词
             val hit = searchWy("${song.title} ${song.artist}", 1).firstOrNull() ?: return emptyList()

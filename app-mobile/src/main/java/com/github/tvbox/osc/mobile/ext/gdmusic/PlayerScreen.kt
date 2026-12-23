@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -49,7 +50,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -228,10 +231,16 @@ fun PlayerScreen(style: PlayerStyle, dark: Boolean, onClose: () -> Unit, onQueue
                 IconButton(onClick = { MusicPlayer.next() }) {
                     Icon(Icons.Rounded.SkipNext, "下一首", tint = onBg, modifier = Modifier.size(40.dp))
                 }
-                Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
-                    Text("${MusicPlayer.queue.size}", color = onBgSub, fontSize = 13.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(50))
-                            .background(Color(0xFF2FBF9B)).padding(horizontal = 8.dp, vertical = 2.dp))
+                // 队列：三横图标（照 Apple Music），右上角小徽标显示首数，点开队列
+                Box(Modifier.width(52.dp).clickable { onQueue() }.padding(6.dp),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Rounded.List, "队列", tint = onBg,
+                        modifier = Modifier.size(30.dp))
+                    if (MusicPlayer.queue.isNotEmpty()) {
+                        Text("${MusicPlayer.queue.size}", color = Color.White, fontSize = 10.sp,
+                            modifier = Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(50))
+                                .background(Color(0xFF2FBF9B)).padding(horizontal = 5.dp, vertical = 1.dp))
+                    }
                 }
             }
         }
@@ -282,13 +291,18 @@ private fun LyricView(fg: Color, sub: Color, modifier: Modifier) {
 /** 唱片样式：黑胶唱盘（旋转）+ 中间海报 + 右上唱臂，照 MusicK 播放页 */
 @Composable
 fun VinylDisc(song: Song, playing: Boolean, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "vinyl")
-    val angle by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
-        label = "angle",
-    )
-    val armAngle by animateFloatAsState(if (playing) 24f else 6f, tween(700), label = "arm")
+    // 唱盘只在播放时转，暂停停在当前角度不跳回
+    var angle by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        var last = withFrameMillis { it }
+        while (true) {
+            val now = withFrameMillis { it }
+            angle = (angle + (now - last) * 360f / 14000f) % 360f
+            last = now
+        }
+    }
+    val armAngle by animateFloatAsState(if (playing) 6f else 24f, tween(700), label = "arm") // 播放落盘、暂停抬起
     Box(modifier.aspectRatio(1.08f), contentAlignment = Alignment.Center) {
         // 唱盘
         Box(
@@ -299,7 +313,7 @@ fun VinylDisc(song: Song, playing: Boolean, modifier: Modifier = Modifier) {
                         listOf(Color(0xFF3A3D46), Color(0xFF17181D), Color(0xFF26282F), Color(0xFF101116))
                     )
                 )
-                .rotate(if (playing) angle else 0f),
+                .rotate(angle),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.fillMaxSize()) {

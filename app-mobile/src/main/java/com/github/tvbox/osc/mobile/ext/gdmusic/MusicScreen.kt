@@ -191,11 +191,19 @@ private fun PlatformSwitch(platform: Platform, dark: Boolean, onChange: (Platfor
                     .shadow(8.dp, RoundedCornerShape(14.dp)).padding(6.dp)
             ) {
                 Platform.entries.forEach { p ->
-                    Text(p.label, fontSize = 15.sp,
-                        color = if (p == platform) Accent else if (dark) Color.White else Color(0xFF1A1C22),
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                    Row(
+                        Modifier.clip(RoundedCornerShape(10.dp))
+                            .background(if (p == platform) Accent.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable { onChange(p); open = false }
-                            .padding(horizontal = 26.dp, vertical = 9.dp))
+                            .padding(horizontal = 18.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(p.label, fontSize = 15.sp,
+                            color = if (p == platform) Accent else if (dark) Color.White else Color(0xFF1A1C22))
+                        Spacer(Modifier.width(36.dp))
+                        Text("${p.sourceCount}源", fontSize = 13.sp,
+                            color = if (dark) Color(0xFF9AA0AE) else Color(0xFF8A8F9C))
+                    }
                 }
             }
         }
@@ -569,6 +577,8 @@ private fun LibrarySongRow(song: Song, fg: Color, sub: Color, onClick: () -> Uni
                         Platform.WY -> Color(0xFFFFE3E6) to Accent
                         Platform.KG -> Color(0xFFE1EEFF) to Color(0xFF2F6FDE)
                         Platform.KW -> Color(0xFFFFEEDD) to Color(0xFFD97706)
+                        Platform.MG -> Color(0xFFFFE3E6) to Color(0xFFED4141)
+                        Platform.QS -> Color(0xFFDFF5F1) to Color(0xFF149E8C)
                     }
                     Text(song.platform.label, color = badgeFg, fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
