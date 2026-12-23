@@ -3,15 +3,15 @@
 
 #include <string.h>
 
-// Minimal RSA PKCS#1 v1.5 verification (up to RSA-4096). Only verification is needed here: the
-// issuing private key never leaves the release machine, so a plugin cannot be re-signed by anyone
-// else. GDriplay's stable release key is RSA-4096 (512-byte modulus/signature); kMaxLimbs must
-// cover it or verifyPluginSignature's stack buffers overflow and the app crashes on plugin load.
+// Minimal RSA-2048 PKCS#1 v1.5 verification. Only verification is needed here: the issuing
+// private key never leaves the release machine, so a plugin cannot be re-signed by anyone else.
+// GDriplay's fixed release key is RSA-2048 (same size as the old ephemeral key); do not switch
+// to RSA-4096 without enlarging kMaxLimbs, or plugin verification buffers overflow and crash.
 namespace kp_guard {
 
 namespace rsa {
 
-const int kMaxLimbs = 128;
+const int kMaxLimbs = 64;
 
 inline int compare(const unsigned int *left, const unsigned int *right, int limbs) {
     for (int i = limbs - 1; i >= 0; --i) {
