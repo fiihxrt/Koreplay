@@ -115,7 +115,7 @@ object HuijingStore {
         if (favorites.contains(title)) favorites.remove(title) else favorites.add(0, title)
         save("favorites", favorites)
     }
-    val defaultCats = listOf("推荐", "精选", "游戏", "影视", "美食", "音乐", "二次元", "知识", "小剧场")
+    val defaultCats = listOf("推荐", "精选", "游戏", "影视", "美食", "音乐", "二次元", "知识", "小剧场", "生活 vlog", "体育", "旅行", "汽车", "美妆穿搭", "动物", "亲子", "三农", "公开课")
     val cats = mutableStateListOf<String>()
     var dyCookie by mutableStateOf("")
     fun loadCats() {
@@ -132,10 +132,18 @@ object HuijingStore {
     }
 }
 
+private enum class HjMode(val label: String, val sub: String) {
+    DRAMA("刷剧", "抖音 · 聚推 · 剧场"),
+    READ("阅听", "阅读 · 漫画 · 听书"),
+    MUSIC("音乐", "推荐 · 榜单 · 歌单 · 搜索"),
+}
+
 private enum class HjTab(val label: String, val icon: ImageVector) {
-    DOUYIN("抖推", Icons.Outlined.Explore),
+    DOUYIN("抖音", Icons.Outlined.Explore),
+    JUTUI("聚推", Icons.Outlined.Explore),
     THEATRE("剧场", Icons.Outlined.GridView),
-    BOOK("阅漫", Icons.Outlined.Book),
+    READ("阅读", Icons.Outlined.Book),
+    COMIC("漫画", Icons.Outlined.Book),
     AUDIO("听书", Icons.Outlined.Headphones),
     MUSIC("音乐", Icons.Outlined.LibraryMusic),
     MINE("我的", Icons.Outlined.Person),
@@ -145,23 +153,68 @@ private enum class HjTab(val label: String, val icon: ImageVector) {
 fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { HuijingStore.init(context) }
+    var mode by remember { mutableStateOf<HjMode?>(null) }
     var tab by remember { mutableStateOf(HjTab.DOUYIN) }
+    if (mode == null) {
+        // 原版启动欢迎页：每次启动选模式，上次模式高亮由本地记录（此处默认刷剧高亮）
+        Column(
+            Modifier.fillMaxSize().background(Bg).padding(bottom = bottomPadding, start = 28.dp, end = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(Accent),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(42.dp)) }
+            Spacer(Modifier.height(18.dp))
+            Text("汇璟", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text("刷 剧 · 阅 听 · 音 乐", color = Dim, fontSize = 14.sp)
+            Spacer(Modifier.height(34.dp))
+            HjMode.entries.forEach { m ->
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Card).clickable {
+                            mode = m
+                            tab = when (m) {
+                                HjMode.DRAMA -> HjTab.DOUYIN
+                                HjMode.READ -> HjTab.READ
+                                HjMode.MUSIC -> HjTab.MUSIC
+                            }
+                        }.padding(horizontal = 20.dp, vertical = 18.dp),
+                ) {
+                    Text(m.label, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(m.sub, color = Dim, fontSize = 13.sp)
+                }
+            }
+            Spacer(Modifier.height(26.dp))
+            Text("选择一个模式进入 · 声音随点按解锁", color = Dim, fontSize = 12.sp)
+        }
+        return
+    }
+    val tabs = when (mode) {
+        HjMode.DRAMA -> listOf(HjTab.DOUYIN, HjTab.JUTUI, HjTab.THEATRE, HjTab.MINE)
+        HjMode.READ -> listOf(HjTab.READ, HjTab.COMIC, HjTab.AUDIO, HjTab.MINE)
+        else -> emptyList()
+    }
     Column(Modifier.fillMaxSize().background(Bg).padding(bottom = bottomPadding)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                HjTab.DOUYIN -> DouyinPane()
+                HjTab.DOUYIN -> DouyinPane(0)
+                HjTab.JUTUI -> DouyinPane(1)
                 HjTab.THEATRE -> TheatrePane()
-                HjTab.BOOK -> ComicPane()
+                HjTab.READ -> ReadPane()
+                HjTab.COMIC -> ComicPane()
                 HjTab.AUDIO -> AudioPane()
                 HjTab.MUSIC -> MusicPane()
-                HjTab.MINE -> MinePane()
+                HjTab.MINE -> MinePane { mode = null }
             }
         }
-        // 原版底栏：整宽、图标21、字10、间距2、上下7/6、选中白字600、未选 dim
-        Row(
+        if (tabs.isNotEmpty()) Row(
             Modifier.fillMaxWidth().background(Color(0xF50A0A0E)).padding(top = 7.dp, bottom = 6.dp),
         ) {
-            HjTab.entries.forEach { t ->
+            tabs.forEach { t ->
                 val on = t == tab
                 Column(
                     Modifier.weight(1f).clickable { tab = t },
@@ -176,6 +229,19 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReadPane() {
+    Column(Modifier.fillMaxSize().background(Bg)) {
+        SearchBar("搜书名 / 作者") { }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                "阅读数据源未接通（番茄小说接口待适配），先看漫画/听书",
+                color = Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 32.dp),
+            )
         }
     }
 }
@@ -228,8 +294,8 @@ private fun SearchBar(hint: String, onSearch: (String) -> Unit) {
 // ---------------- 抖推：抖音竖屏流 / 聚推 ----------------
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun DouyinPane() {
-    var mode by remember { mutableStateOf(0) }
+private fun DouyinPane(initialMode: Int = 0) {
+    var mode by remember(initialMode) { mutableStateOf(initialMode) }
     var videos by remember { mutableStateOf<List<HuijingApi.DyVideo>>(emptyList()) }
     var dramas by remember { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -758,7 +824,7 @@ private fun MusicPane() {
 
 // ---------------- 我的 ----------------
 @Composable
-private fun MinePane() {
+private fun MinePane(onSwitchMode: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
         item {
             Column(Modifier.padding(start = 16.dp, top = 22.dp, bottom = 6.dp)) {
@@ -768,7 +834,9 @@ private fun MinePane() {
                 ) { Text("汇", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
                 Spacer(Modifier.height(10.dp))
                 Text("汇璟", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("抖推 · 剧场 · 阅漫 · 听书 · 音乐", color = Dim, fontSize = 12.sp)
+                Text("刷剧 · 阅听 · 音乐", color = Dim, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("切换模式", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onSwitchMode() })
             }
         }
         item {
