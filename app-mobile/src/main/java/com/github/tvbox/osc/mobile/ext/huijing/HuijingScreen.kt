@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -76,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -654,7 +656,7 @@ private class DyPlayer(
     knownHeight: Int = 0,
     private val tag: String = "dy",
 ) {
-    val view = TextureView(context)
+    val view = TextureView(context).apply { isClickable = false; isFocusable = false }
     private val mp = MediaPlayer()
     private var prepared = false
     private var released = false
@@ -739,9 +741,12 @@ private class DyPlayer(
         runCatching {
             mp.playbackParams = mp.playbackParams.setSpeed(speed)
             if (wantPlay) {
+                surface?.let { runCatching { mp.setSurface(it) } }
                 if (!mp.isPlaying) mp.start()
-            } else if (mp.isPlaying) {
-                mp.pause()
+            } else {
+                if (mp.isPlaying) mp.pause()
+                // 非当前页摘掉画面停渲染，预加载页不抢 GPU/解码
+                runCatching { mp.setSurface(null) }
             }
         }
     }
@@ -782,14 +787,25 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     // 当前条播放时：预取后面两条首段暖 CDN，快到底提前续拉 feed
     LaunchedEffect(pager.currentPage, videos.size) {
         val cur = pager.currentPage
-        listOf(cur + 2, cur + 3).forEach { i ->
-            videos.getOrNull(i)?.let { HuijingApi.prefetchHead(it.playUrl) }
-        }
+        // 当前页先播稳 2.5 秒再预取下下条首段，不抢当前页带宽/CPU 致滑动卡顿
+        kotlinx.coroutines.delay(2500)
+        if (pager.currentPage == cur) videos.getOrNull(cur + 2)?.let { HuijingApi.prefetchHead(it.playUrl) }
         if (videos.isNotEmpty() && cur >= videos.size - 4) onNeedMore()
     }
     Box(Modifier.fillMaxSize()) {
     // beyondViewportPageCount=1：上一条/下一条提前组合并预备播放器，滑动即播
-    VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+    VerticalPager(
+        state = pager,
+        modifier = Modifier.fillMaxSize().clipToBounds(),
+        beyondViewportPageCount = 1,
+        pageSpacing = 0.dp,
+        // 一页一停：低阈值吸附+弹簧收尾，松手必整页停住不半截（照本包 ShortDramaPlayer 写法）
+        flingBehavior = PagerDefaults.flingBehavior(
+            state = pager,
+            snapPositionalThreshold = 0.2f,
+            snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = 1.03f, stiffness = 375f),
+        ),
+    ) { page ->
         val v = videos[page]
         var speed by remember(v.id) { mutableStateOf(1f) }
         var firstFrame by remember(v.id) { mutableStateOf(false) }
@@ -797,8 +813,10 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height) }
         DisposableEffect(v.id) { onDispose { player.release() } }
         val isCurrent = pager.currentPage == page
-        LaunchedEffect(isCurrent, speed) { player.setPlaying(isCurrent, speed) }
-        Box(Modifier.fillMaxSize()) {
+        // 滑动中旧页暂停、停稳当前页才播，避免两条同时出声/叠播
+        val settled = isCurrent && !pager.isScrollInProgress
+        LaunchedEffect(settled, speed) { player.setPlaying(settled, speed) }
+        Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
             AndroidView(
                 factory = {
                     player.onFirstFrame = { firstFrame = true }
@@ -815,7 +833,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
                 Box(Modifier.fillMaxSize().clickable { setFullscreen(false, v) })
             }
             // 右栏原版：right:8px 垂直居中
-            if (!HuijingStore.dyFullscreen) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+            if (!HuijingStore.dyFullscreen && isCurrent) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
                 DyRail(
                     v.avatar, v.commentCount, v.likeCount, speed,
                     onSpeed = {
@@ -827,7 +845,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
                 )
             }
             // 左下原版 .vmeta：padding 14px 62px，标题16/600，文案12.5 白78 两行
-            if (!HuijingStore.dyFullscreen) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
+            if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
                 Text("@${v.author}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
                 Text(
@@ -850,7 +868,17 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
 private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     val nav = LocalExtensionNavigator.current
     val pager = rememberPagerState(pageCount = { dramas.size })
-    VerticalPager(pager, Modifier.fillMaxSize()) { page ->
+    VerticalPager(
+        state = pager,
+        modifier = Modifier.fillMaxSize().clipToBounds(),
+        beyondViewportPageCount = 1,
+        pageSpacing = 0.dp,
+        flingBehavior = PagerDefaults.flingBehavior(
+            state = pager,
+            snapPositionalThreshold = 0.2f,
+            snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = 1.03f, stiffness = 375f),
+        ),
+    ) { page ->
         val d = dramas[page]
         var liked by remember(d.id) { mutableStateOf(false) }
         var stream by remember(d.id) { mutableStateOf("") }
@@ -872,8 +900,9 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
             if (stream.isEmpty()) null else DyPlayer(context, stream, tag = "hongguo")
         }
         DisposableEffect(player) { onDispose { player?.release() } }
-        LaunchedEffect(player, isCurrent) { player?.setPlaying(isCurrent, 1f) }
-        Box(Modifier.fillMaxSize()) {
+        val settled = isCurrent && !pager.isScrollInProgress
+        LaunchedEffect(player, settled) { player?.setPlaying(settled, 1f) }
+        Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
             if (player != null) {
                 AndroidView(
                     factory = {
@@ -902,10 +931,10 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                         nav.openVod("hongguo_kore", d.id, d.name, d.pic)
                     }.padding(14.dp),
             )
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+            if (isCurrent) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
                 ActionRail(liked, 0, 0) { liked = !liked }
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
+            if (isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
                 Text(d.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 if (d.remark.isNotEmpty()) {
                     Spacer(Modifier.height(5.dp))

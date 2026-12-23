@@ -329,7 +329,7 @@ object HuijingApi {
 
     private val prefetched = mutableSetOf<String>()
 
-    /** 预取视频首段（Range 512KB）暖 CDN，滑动到该条时首帧更快；同地址只预取一次。 */
+    /** 预取视频首段（Range 256KB，当前页播稳后才预取不抢带宽）暖 CDN，滑动到该条时首帧更快；同地址只预取一次。 */
     suspend fun prefetchHead(url: String) {
         if (url.isEmpty() || !synchronized(prefetched) { prefetched.add(url) }) return
         withContext(Dispatchers.IO) {
@@ -337,7 +337,7 @@ object HuijingApi {
                 val c = URL(url).openConnection() as HttpURLConnection
                 c.connectTimeout = 8000; c.readTimeout = 12000
                 c.setRequestProperty("User-Agent", "okhttp/3.12.1")
-                c.setRequestProperty("Range", "bytes=0-524287")
+                c.setRequestProperty("Range", "bytes=0-262143")
                 val t0 = System.currentTimeMillis()
                 var n = 0L
                 c.inputStream.use { input ->
@@ -361,7 +361,7 @@ object HuijingApi {
             when (node) {
                 is JSONObject -> {
                     val video = node.optJSONObject("video")
-                    // 码率档：bit_rate 多档挑中低档（<=500kbps 里最高一档，没有就最低档），
+                    // 码率档：bit_rate 多档挑清晰档（<=1.5Mbps 里最高一档，没有就最低档），不为速度降到糊，
                     // 不默认 play_addr 最高档拖慢首帧；无 bit_rate 时回退 play_addr。
                     val gears = video?.optJSONArray("bit_rate")
                     var play = ""
@@ -371,7 +371,7 @@ object HuijingApi {
                             val u = g.optJSONObject("play_addr")?.optJSONArray("url_list")?.optString(0) ?: ""
                             if (u.isEmpty()) null else g.optLong("bit_rate") to u
                         }.sortedBy { it.first }
-                        play = (options.lastOrNull { it.first in 1..500_000 } ?: options.firstOrNull())?.second ?: ""
+                        play = (options.lastOrNull { it.first in 1..1_500_000 } ?: options.firstOrNull())?.second ?: ""
                     }
                     if (play.isEmpty()) {
                         play = video?.optJSONObject("play_addr")?.optJSONArray("url_list")?.optString(0) ?: ""
