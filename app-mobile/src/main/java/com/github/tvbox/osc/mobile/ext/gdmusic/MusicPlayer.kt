@@ -85,6 +85,8 @@ object MusicPlayer {
     private var player: MediaPlayer? = null
     private var ticker: Job? = null
     private var listenedSec = 0L
+    // 播放代次：切歌后旧歌的异步取链/播放器回调一律作废，不能把错误写到新歌上
+    private var playGeneration = 0
 
     val queue = mutableStateListOf<Song>()
     var currentIndex by mutableStateOf(-1)
@@ -106,6 +108,7 @@ object MusicPlayer {
 
     fun playAt(index: Int) {
         val song = queue.getOrNull(index) ?: return
+        val generation = ++playGeneration
         currentIndex = index
         error = null
         loading = true
@@ -116,21 +119,22 @@ object MusicPlayer {
         listenedSec = 0
         scope.launch {
             val url = MusicApi.playUrl(song)
-            if (current?.key != song.key) return@launch
+            if (generation != playGeneration || current?.key != song.key) return@launch
             if (url.isNullOrEmpty()) {
                 loading = false
                 error = "这首在${song.platform.label}拿不到整曲，换个平台试试"
                 return@launch
             }
-            startPlayer(url, song)
+            error = null
+            startPlayer(url, song, generation)
         }
         scope.launch {
             val lines = MusicApi.lyric(song)
-            if (current?.key == song.key) lyrics = lines
+            if (generation == playGeneration && current?.key == song.key) lyrics = lines
         }
     }
 
-    private fun startPlayer(url: String, song: Song) {
+    private fun startPlayer(url: String, song: Song, generation: Int) {
         runCatching {
             player?.release()
             val mp = MediaPlayer()
@@ -140,14 +144,18 @@ object MusicPlayer {
             )
             mp.setDataSource(url)
             mp.setOnPreparedListener {
+                if (generation != playGeneration) return@setOnPreparedListener
                 loading = false
+                error = null
                 durationMs = it.duration.toLong().coerceAtLeast(0)
                 it.start()
                 playing = true
+                error = null
                 MusicStore.recordPlay(song)
                 startTicker()
             }
             mp.setOnCompletionListener {
+                if (generation != playGeneration) return@setOnCompletionListener
                 flushListened()
                 when (mode) {
                     PlayMode.LOOP -> playAt(currentIndex)
@@ -160,7 +168,13 @@ object MusicPlayer {
                     else { playing = false; positionMs = 0 }
                 }
             }
-            mp.setOnErrorListener { _, _, _ ->
+            mp.setOnErrorListener { p, _, _ ->
+                if (generation != playGeneration) return@setOnErrorListener true
+                // 已在出声时来的瞬时错误不算失败，别让红字残留在正在播的歌上
+                if (runCatching { p.isPlaying }.getOrDefault(false)) {
+                    error = null
+                    return@setOnErrorListener true
+                }
                 loading = false; playing = false
                 error = "播放失败，换个平台试试"
                 true
@@ -168,6 +182,7 @@ object MusicPlayer {
             player = mp
             mp.prepareAsync()
         }.onFailure {
+            if (generation != playGeneration) return@onFailure
             loading = false
             error = "播放失败：${it.message ?: "未知错误"}"
         }
@@ -180,6 +195,7 @@ object MusicPlayer {
             while (true) {
                 val mp = player ?: break
                 runCatching {
+                    if (mp.isPlaying && error != null) error = null
                     positionMs = mp.currentPosition.toLong()
                     if (mp.duration > 0) durationMs = mp.duration.toLong()
                     val sec = positionMs / 1000
@@ -198,7 +214,7 @@ object MusicPlayer {
     fun toggle() {
         val mp = player ?: return
         if (playing) { mp.pause(); playing = false; flushListened() }
-        else { mp.start(); playing = true }
+        else { mp.start(); playing = true; error = null }
     }
 
     fun next() { if (queue.isNotEmpty()) playAt((currentIndex + 1) % queue.size) }
