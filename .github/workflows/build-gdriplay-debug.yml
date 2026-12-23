@@ -53,7 +53,12 @@ jobs:
       - name: Build GDriplay universal debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :app-mobile:assembleUniversalDebug --no-daemon --stacktrace
+          for i in 1 2 3 4; do
+            ./gradlew :app-mobile:assembleUniversalDebug --no-daemon --stacktrace && break
+            echo "attempt $i failed, retry in 60s"
+            sleep 60
+            [ "$i" = 4 ] && exit 1
+          done
       - name: Collect APK
         run: |
           mkdir -p dist-apk
