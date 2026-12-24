@@ -69,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -716,9 +717,12 @@ private class DyPlayer(
         private set
     val isLandscape: Boolean get() = videoW > videoH && videoH > 0
     var onFirstFrame: (() -> Unit)? = null
+    /** 播完回调：抖音翻下一条、红果切下一集。旧写法 REPEAT_MODE_ONE 单集循环，
+     *  播完永远重复当前条/当前集（Kimura 真机）。改不循环，播完交上层切下一条。 */
+    var onEnded: (() -> Unit)? = null
 
     init {
-        exo.repeatMode = Player.REPEAT_MODE_ONE
+        exo.repeatMode = Player.REPEAT_MODE_OFF
         exo.playWhenReady = false
         exo.setVideoTextureView(view)
         exo.addListener(object : Player.Listener {
@@ -733,6 +737,13 @@ private class DyPlayer(
                 }
             }
             override fun onRenderedFirstFrame() { refreshCrop(); onFirstFrame?.invoke() }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // 只当前正在播的页播完才切下一条；预载页/已滑走页不触发
+                if (playbackState == Player.STATE_ENDED && wantPlay && !released) {
+                    HjLog.add(tag, "播完，自动下一条/下一集")
+                    onEnded?.invoke()
+                }
+            }
             override fun onPlayerError(error: PlaybackException) {
                 HjLog.add(tag, "播放错误 ${error.errorCodeName} ${error.message}")
             }
@@ -827,7 +838,13 @@ private class DyPlayer(
     fun setPlaying(play: Boolean) {
         if (wantPlay == play) return
         wantPlay = play
-        if (play) prepare()
+        if (play) {
+            prepare()
+            // 已播完的页滑回来重播：ENDED 态 playWhenReady 不会自己重头放
+            if (!released && exo.playbackState == Player.STATE_ENDED) {
+                runCatching { exo.seekTo(0) }
+            }
+        }
         applyState()
     }
 
@@ -889,6 +906,7 @@ private fun setHjFullscreen(activity: Activity?, on: Boolean, tag: String, lands
 @Composable
 private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     val pager = rememberPagerState(pageCount = { videos.size })
+    val dyScope = rememberCoroutineScope()
     var commentFor by remember { mutableStateOf<HuijingApi.DyVideo?>(null) }
     val players = remember { mutableMapOf<String, DyPlayer>() }
     val activity = LocalContext.current.findHjActivity()
@@ -952,6 +970,17 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         var dyProgress by remember(v.id) { mutableStateOf(0f) }
         val context = LocalContext.current
         val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height).also { players[v.id] = it; it.setSpeed(HuijingStore.playSpeed) } }
+        // 播完自动下一条：只当前停稳页触发；到底先续拉 feed
+        SideEffect {
+            player.onEnded = {
+                if (pager.settledPage == page) {
+                    if (page + 1 < videos.size) {
+                        HjLog.add("dy", "播完自动下一条 ${page + 1}->${page + 2}")
+                        dyScope.launch { pager.animateScrollToPage(page + 1) }
+                    } else onNeedMore()
+                }
+            }
+        }
         val dyConfig = LocalConfiguration.current
         LaunchedEffect(dyConfig.orientation, dyConfig.screenWidthDp, dyConfig.screenHeightDp) {
             HjLog.add("dy", "方向变化 orientation=${dyConfig.orientation} ${dyConfig.screenWidthDp}x${dyConfig.screenHeightDp}dp")
@@ -1055,6 +1084,8 @@ private fun DramaPlayPage(
     onErrorTap: () -> Unit,
     // 整剧页形态：去掉简介和「看全集」三字，与推荐流分开（Kimura 定）
     episodeFeed: Boolean = false,
+    // 播完自动下一集：推荐流原地切下一集，整剧页翻下一集页
+    onEnded: () -> Unit = {},
 ) {
     var liked by remember(pageKey) { mutableStateOf(false) }
     val speed = HuijingStore.playSpeed
@@ -1068,6 +1099,10 @@ private fun DramaPlayPage(
     }
     DisposableEffect(pageKey) {
         onDispose { onPlayer(pageKey, null); player.release() }
+    }
+    // 播完回调随当前集/当前页刷新；被整剧页盖住的推荐流 isCurrent=false 不切集
+    SideEffect {
+        player.onEnded = { if (isCurrent) onEnded() }
     }
     // 横竖适配照 Apple Music：方向/尺寸变了延时重算画面铺满（@media 两套布局的 Compose 版）
     val playConfig = LocalConfiguration.current
@@ -1234,6 +1269,31 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
             fetching.remove(d.id)
         }
     }
+    // 播完自动下一集（推荐流/剧场单剧共用）：原地切下一集取流，不重复当前集；
+    // 最后一集播完停住不循环。epLoading 防播完回调重复触发切两集。
+    fun playNextEp(d: HuijingApi.Drama) {
+        if (epLoading[d.id] == true) return
+        val next = (epIndex[d.id] ?: 0) + 1
+        epLoading[d.id] = true
+        feedScope.launch {
+            runCatching {
+                val detail = HuijingApi.hongguoDetail(d.id)
+                epTotals[d.id] = detail.episodes.size
+                if (next !in detail.episodes.indices) {
+                    HjLog.add("hongguo", "已是最后一集 ${d.name} 共${detail.episodes.size}集，播完停住")
+                    return@runCatching
+                }
+                epIndex[d.id] = next
+                streams[d.id] = HuijingApi.hongguoEpisodePlayUrl(detail, detail.episodes[next])
+                streamErrors.remove(d.id)
+                HjLog.add("hongguo", "播完自动下一集 ${d.name} 第${next + 1}集/共${detail.episodes.size}集")
+            }.onFailure {
+                streamErrors[d.id] = it.message ?: "取流失败"
+                HjLog.add("hongguo", "自动下一集取流失败 ${d.name} 第${next + 1}集 ${it.message}")
+            }
+            epLoading[d.id] = false
+        }
+    }
     LaunchedEffect(dramas) {
         snapshotFlow { pager.currentPage }.collect { cur ->
             dramas.getOrNull(cur)?.let { fetchStream(it) }
@@ -1300,6 +1360,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                 HjLog.add("hongguo", "看全集进整剧页 ${d.name} 第${curEp + 1}集")
             },
             onErrorTap = { HuijingStore.addHistory(d.name); episodeFeedFor = d },
+            onEnded = { playNextEp(d) },
         )
     }
     epSheetFor?.let { d ->
@@ -1486,6 +1547,13 @@ private fun DramaEpisodeFeedContent(
                 // 整剧页里看全集条开选集网格（原生选集），点集跳到该集
                 onAllEpisodes = { epSheet = true },
                 onErrorTap = { epSheet = true },
+                // 播完自动翻下一集页；最后一集停住不循环
+                onEnded = {
+                    if (pager.settledPage == page && page + 1 < det.episodes.size) {
+                        HjLog.add("hongguo", "整剧页播完自动下一集 ${page + 1}->${page + 2}")
+                        scope.launch { pager.animateScrollToPage(page + 1) }
+                    }
+                },
             )
         }
         if (epSheet) EpisodeSheet(drama, pager.currentPage, onClose = { epSheet = false }) { _, idx ->
