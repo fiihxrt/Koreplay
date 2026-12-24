@@ -987,6 +987,8 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     val commentTotals = remember { mutableStateMapOf<String, Long>() }
     val likeTotals = remember { mutableStateMapOf<String, Long>() }
     val favTotals = remember { mutableStateMapOf<String, Long>() }
+    val epTotals = remember { mutableStateMapOf<String, Int>() }
+    val intros = remember { mutableStateMapOf<String, String>() }
     var relatedPlay by remember { mutableStateOf<HuijingApi.Drama?>(null) }
     val activity = LocalContext.current as? Activity
     fun setDramaFullscreen(on: Boolean) {
@@ -1101,6 +1103,8 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         LaunchedEffect(isCurrent, curEp) {
             if (isCurrent) runCatching {
                 val detail = HuijingApi.hongguoDetail(d.id)
+                epTotals[d.id] = detail.episodes.size
+                if (detail.content.isNotEmpty()) intros[d.id] = detail.content
                 val vid = detail.episodes.getOrNull(curEp)?.vid ?: return@runCatching
                 likeTotals[d.id] = detail.likeByVid[vid] ?: 0
                 favTotals[d.id] = detail.followedCnt
@@ -1164,20 +1168,29 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                 )
             }
             if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 26.dp)) {
+                // 底部照原生红果：剧名、第X集·共N集、简介两行、看全集条点击选集
                 Text(d.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (d.remark.isNotEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                val total = epTotals[d.id] ?: 0
+                Text(
+                    if (total > 0) "第${(epIndex[d.id] ?: 0) + 1}集 · 共${total}集" else d.remark,
+                    color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1)
+                val intro = intros[d.id] ?: ""
+                if (intro.isNotEmpty()) {
                     Spacer(Modifier.height(5.dp))
-                    Text(d.remark, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(intro, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(9.dp))
                 Text(
-                    "选集 · 第${(epIndex[d.id] ?: 0) + 1}集 ›", color = Color.White, fontSize = 13.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                    if (total > 0) "看全集 · 全${total}集 ›" else "选集 ›",
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                         .background(Color.White.copy(alpha = 0.16f)).clickable {
                             HuijingStore.addHistory(d.name)
                             epSheetFor = d
-                        }.padding(horizontal = 11.dp, vertical = 4.dp),
+                        }.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
             // 进度条与抖音对齐：底3dp 白28底轨 + #fe2c55，红果为真实播放进度
