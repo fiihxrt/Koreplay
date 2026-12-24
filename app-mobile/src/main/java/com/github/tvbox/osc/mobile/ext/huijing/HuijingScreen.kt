@@ -1,6 +1,7 @@
 package com.github.tvbox.osc.mobile.ext.huijing
 
 import android.app.Activity
+import com.orhanobut.hawk.Hawk
 import androidx.activity.compose.BackHandler
 import android.content.pm.ActivityInfo
 import android.content.ClipData
@@ -600,6 +601,13 @@ private fun CatManageSheet(onClose: () -> Unit) {
     }
 }
 
+/** 红色进度条与壳子播放器迷你进度条设置同步：Hawk mobile_btm_progress
+ * 0总是显示/1仅全屏隐藏/2总是隐藏（照原生 showPlayerMiniProgress 语义）。 */
+private fun hjShowProgress(fullscreen: Boolean): Boolean {
+    val mode = runCatching { Hawk.get<Int>("mobile_btm_progress", 0) }.getOrDefault(0)
+    return mode == 0 || (mode == 1 && !fullscreen)
+}
+
 @Composable
 private fun ActionRail(
     avatar: String,
@@ -928,12 +936,19 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         val speed = HuijingStore.playSpeed
         var liked by remember(v.id) { mutableStateOf(false) }
         var firstFrame by remember(v.id) { mutableStateOf(false) }
+        var dyProgress by remember(v.id) { mutableStateOf(0f) }
         val context = LocalContext.current
         val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height).also { players[v.id] = it; it.setSpeed(HuijingStore.playSpeed) } }
         val dyConfig = LocalConfiguration.current
         LaunchedEffect(dyConfig.orientation, dyConfig.screenWidthDp, dyConfig.screenHeightDp) {
             HjLog.add("dy", "方向变化 orientation=${dyConfig.orientation} ${dyConfig.screenWidthDp}x${dyConfig.screenHeightDp}dp")
             player.refreshCrop()
+        }
+        LaunchedEffect(pager.currentPage == page) {
+            while (pager.currentPage == page) {
+                dyProgress = player.progressFraction()
+                kotlinx.coroutines.delay(500)
+            }
         }
         DisposableEffect(v.id) {
             // 注册时兜底：当前/下一页立即预备，停稳页直接播（集中控制可能先于本页组合触发）
@@ -989,10 +1004,12 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
-            // 进度条原版 .dy-progress：底2.5px 白28底轨 + #fe2c55
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
-                .background(Color.White.copy(alpha = 0.28f))) {
-                Box(Modifier.fillMaxWidth(0.35f).height(3.dp).background(Color(0xFFFE2C55)))
+            // 进度条原版 .dy-progress：底3dp 白28底轨 + #fe2c55，真实进度，
+            // 显示照壳子迷你进度条设置（总是显示/仅全屏隐藏/总是隐藏）
+            if (isCurrent && hjShowProgress(HuijingStore.dyFullscreen)) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+                    .background(Color.White.copy(alpha = 0.28f))) {
+                Box(Modifier.fillMaxWidth(dyProgress).height(3.dp).background(Color(0xFFFE2C55)))
             }
         }
     }
@@ -1023,6 +1040,8 @@ private fun DramaPlayPage(
     onFullscreen: (Boolean) -> Unit,
     onAllEpisodes: () -> Unit,
     onErrorTap: () -> Unit,
+    // 整剧页形态：去掉简介和「看全集」三字，与推荐流分开（Kimura 定）
+    episodeFeed: Boolean = false,
 ) {
     var liked by remember(pageKey) { mutableStateOf(false) }
     val speed = HuijingStore.playSpeed
@@ -1114,22 +1133,25 @@ private fun DramaPlayPage(
             Text(
                 if (total > 0) "第${epIndex + 1}集 · 共${total}集" else drama.remark,
                 color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1)
-            if (intro.isNotEmpty()) {
+            if (!episodeFeed && intro.isNotEmpty()) {
                 Spacer(Modifier.height(5.dp))
                 Text(intro, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(9.dp))
             Text(
-                if (total > 0) "看全集 · 全${total}集 ›" else "选集 ›",
+                if (episodeFeed) {
+                    if (total > 0) "全${total}集 ›" else "选集 ›"
+                } else if (total > 0) "看全集 · 全${total}集 ›" else "选集 ›",
                 color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .background(Color.White.copy(alpha = 0.16f)).clickable { onAllEpisodes() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
-        // 进度条与抖音对齐：底3dp 白28底轨 + #fe2c55，真实播放进度
-        if (isCurrent) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+        // 进度条与抖音对齐：底3dp 白28底轨 + #fe2c55，真实播放进度；
+        // 显示照壳子迷你进度条设置同步
+        if (isCurrent && hjShowProgress(HuijingStore.dyFullscreen)) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
             .background(Color.White.copy(alpha = 0.28f))) {
             Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Color(0xFFFE2C55)))
         }
@@ -1319,7 +1341,15 @@ private fun DramaEpisodeFeed(drama: HuijingApi.Drama, initialEp: Int, onClose: (
     var reload by remember(drama.id) { mutableStateOf(0) }
     LaunchedEffect(drama.id, reload) {
         loading = true; error = null
-        runCatching { detail = HuijingApi.hongguoDetail(drama.id) }
+        runCatching {
+            var d = HuijingApi.hongguoDetail(drama.id)
+            // 整剧页点赞/收藏没数字：缓存 detail 无真数时强制重拉一次补真数
+            if (d.likeByVid.isEmpty() && d.followedCnt == 0L) {
+                d = HuijingApi.hongguoDetail(drama.id, force = true)
+                HjLog.add("hongguo", "整剧页重拉真数 like=${d.likeByVid.size} followed=${d.followedCnt}")
+            }
+            detail = d
+        }
             .onFailure {
                 error = "整剧加载失败：${it.message ?: ""}\n确认猫包已加载、红果可用，日志在我的→诊断日志"
                 HjLog.add("hongguo", "整剧页失败 ${drama.name} ${it.message}")
@@ -1424,7 +1454,7 @@ private fun DramaEpisodeFeedContent(
             }
             DramaPlayPage(
                 drama = drama, pageKey = "ep-$page", epIndex = page,
-                total = det.episodes.size, intro = det.content,
+                total = det.episodes.size, intro = det.content, episodeFeed = true,
                 stream = streams[page] ?: "", playError = streamErrors[page],
                 epLoading = false, isCurrent = isCurrent,
                 isSettled = { pager.settledPage == page },

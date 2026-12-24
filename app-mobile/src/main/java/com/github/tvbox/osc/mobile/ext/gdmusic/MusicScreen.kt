@@ -141,9 +141,10 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val sub = if (dark) Color(0xFF9AA0AE) else Color(0xFF7A7F8C)
     val card = if (dark) Color(0xFF1E212A) else Color.White
 
-    // 横屏适配照 Apple Music @media landscape：顶栏紧凑、去底边距，竖屏原样不动
+    // 横屏适配照 Apple Music @media landscape：顶栏紧凑，竖屏原样不动。
+    // 横屏底部留手势条安全距，底栏字不被切一半（旧写法横屏去底边距贴底被手势条压住）
     val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    Box(Modifier.fillMaxSize().background(bg).padding(bottom = if (landscape) 0.dp else bottomPadding)) {
+    Box(Modifier.fillMaxSize().background(bg).padding(bottom = if (landscape) maxOf(bottomPadding, 10.dp) else bottomPadding)) {
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (landscape) 6.dp else 14.dp),
@@ -251,7 +252,8 @@ private fun BottomDock(tab: Tab, dark: Boolean, fg: Color, sub: Color, onTab: (T
                 modifier = Modifier.clickable { onTab(t) }.padding(horizontal = 10.dp, vertical = 2.dp)) {
                 Icon(icons[t]!!, t.label, tint = if (t == tab) Accent else sub,
                     modifier = Modifier.size(24.dp))
-                Text(t.label, fontSize = 10.sp, color = if (t == tab) Accent else sub)
+                Text(t.label, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
+                    color = if (t == tab) Accent else sub)
             }
         }
     }

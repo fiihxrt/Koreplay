@@ -177,8 +177,8 @@ object HuijingApi {
      * 改取与剧名季号匹配的线路（如「第八季」），其次集数与 vod_remarks「全295集」吻合的
      * 非聚合线，再其次首条非聚合线。
      */
-    suspend fun hongguoDetail(dramaId: String): DramaDetail {
-        detailCache[dramaId]?.let { return it }
+    suspend fun hongguoDetail(dramaId: String, force: Boolean = false): DramaDetail {
+        if (!force) detailCache[dramaId]?.let { return it }
         var lastError: Exception? = null
         for (key in listOf("hongguo_kore", "hongguo")) {
             try {
@@ -236,14 +236,25 @@ object HuijingApi {
                         o.optString("time"), o.optLong("replies"))
                 }.filter { it.content.isNotEmpty() }
                 HjLog.add("hongguo", "detail真数 epStats=${likeByVid.size} followed=${vd.optLong("followed_cnt")} score=${vd.optString("score")} reviews=${reviews.size}")
+                // 收藏兜底：followed_cnt 没透传时从数据条「追剧 152.6万」解析真数
+                val statsList = (vd.optJSONArray("stats")?.let { a -> List(a.length()) { i ->
+                    val o = a.optJSONObject(i) ?: JSONObject()
+                    o.optString("label") to o.optString("value") } } ?: emptyList())
+                val followed = vd.optLong("followed_cnt").takeIf { it > 0 }
+                    ?: statsList.firstOrNull { it.first.contains("追剧") }?.second?.let { v ->
+                        val n = v.filter { it.isDigit() || it == '.' }.toDoubleOrNull() ?: 0.0
+                        when {
+                            v.contains("亿") -> (n * 100000000).toLong()
+                            v.contains("万") -> (n * 10000).toLong()
+                            else -> n.toLong()
+                        }
+                    } ?: 0
                 val out = DramaDetail(
                     key, flag, eps, name, vod.optString("vod_pic"),
                     remarks, vod.optString("vod_content"), seasons,
-                    likeByVid, commentByVid, vd.optLong("followed_cnt"),
+                    likeByVid, commentByVid, followed,
                     vd.optString("score"), reviews, vd.optLong("review_count"),
-                    (vd.optJSONArray("stats")?.let { a -> List(a.length()) { i ->
-                        val o = a.optJSONObject(i) ?: JSONObject()
-                        o.optString("label") to o.optString("value") } } ?: emptyList()),
+                    statsList,
                     (vd.optJSONArray("celebrities")?.let { a -> List(a.length()) { i ->
                         val o = a.optJSONObject(i) ?: JSONObject()
                         o.optString("name") to o.optString("avatar") } } ?: emptyList())
@@ -251,7 +262,8 @@ object HuijingApi {
                     (vd.optJSONArray("sub_titles")?.let { a -> List(a.length()) { a.optString(it) } }
                         ?: emptyList()),
                 )
-                detailCache[dramaId] = out
+                // 点赞真数为空不缓存（app详情偶发失败），下次打开重拉补真数
+                if (likeByVid.isNotEmpty() || followed > 0) detailCache[dramaId] = out
                 return out
             } catch (e: Exception) {
                 lastError = e

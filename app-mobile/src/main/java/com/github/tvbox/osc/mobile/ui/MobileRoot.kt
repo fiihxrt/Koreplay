@@ -1232,7 +1232,12 @@ fun MobileRoot() {
                                         Modifier
                                             .fillMaxSize()
                                             .then(if (!wallpaperAwareExtension) Modifier.background(extScheme.background) else Modifier)
-                                            .tabContentPadding(),
+                                            // 藏壳子导航的插件（汇璟/GD音乐）整页铺满：
+                                            // 不加横向安全区 padding，否则横屏挖孔侧露壳子白底一条
+                                            .then(
+                                                if (current.extension?.hideShellNavigation == true) Modifier
+                                                else Modifier.tabContentPadding()
+                                            ),
                                     ) {
                                         androidx.compose.runtime.CompositionLocalProvider(LocalTabPaddingApplied provides true) {
                                             current.extension?.content?.invoke(
