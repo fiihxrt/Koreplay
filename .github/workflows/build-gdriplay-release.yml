@@ -223,6 +223,30 @@ jobs:
         run: |
           git config user.name "gdriplay-ci"
           git config user.email "gdriplay-ci@users.noreply.github.com"
+          # Another batch may have pushed (source or dist) while this build
+          # ran; rebasing the dist commit onto it conflicts on catalog/APK.
+          # Instead replay only plugins-dist on top of current origin/main,
+          # retaining files the origin catalog references (CDN-cached old
+          # catalog must keep downloading matching hashed files).
+          rm -rf /tmp/new-dist && cp -r plugins-dist /tmp/new-dist
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import json, os, shutil
+          try:
+              old = json.load(open('plugins-dist/catalog.json'))
+              keep = [v['url'].rsplit('/', 1)[-1]
+                      for e in old.get('entries', []) for v in e.get('versions', [])]
+          except Exception:
+              keep = []
+          for name in keep:
+              src = os.path.join('plugins-dist', name)
+              dst = os.path.join('/tmp/new-dist', name)
+              if os.path.isfile(src) and not os.path.exists(dst):
+                  shutil.copyfile(src, dst)
+                  print('retained previous generation', name)
+          PY
+          rm -rf plugins-dist && cp -r /tmp/new-dist plugins-dist
           git add -f plugins-dist
           # Pre-publish self-test: every file the catalog points at must be
           # in the git index (a .gitignore rule once dropped the hashed
@@ -242,6 +266,5 @@ jobs:
             echo "plugins unchanged"
           else
             git commit -m "GDriplay plugins dist ${GITHUB_SHA::7}"
-            git stash push -u -m ci-build-leftovers || true
-            git pull --rebase origin main && git push origin HEAD:main
+            git push origin HEAD:main
           fi
