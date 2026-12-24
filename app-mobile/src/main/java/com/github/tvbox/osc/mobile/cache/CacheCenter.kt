@@ -273,6 +273,8 @@ object CacheCenter {
         context.cacheDir.listFiles().orEmpty().forEach { file ->
             val name = file.name
             if (name == COIL_DIR || name in spiderCacheDirs || name in networkCacheDirs) return@forEach
+            // 市场下载/待装 APK 正在用，清理删掉会让校验打开文件 ENOENT
+            if (name == "market-downloads" || name == "market-apks" || name == "plugin-downloads") return@forEach
             if (name == NextEpisodePrecacheBridge.DIRECTORY) {
                 freed += NextEpisodePrecacheBridge.clear(context)
                 return@forEach

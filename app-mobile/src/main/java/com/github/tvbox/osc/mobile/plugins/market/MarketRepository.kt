@@ -145,7 +145,7 @@ internal class MarketRepository(private val context: Context) {
     }
 
     suspend fun download(entry: MarketEntry, version: MarketVersion, prefix: String, progress: (Long, Long?) -> Unit): File =
-        network.download(marketDownloadAddress(version.url, prefix), File(context.cacheDir, "market-downloads"),
+        network.download(marketDownloadAddress(version.url, prefix), File(context.noBackupFilesDir, "market-downloads"),
             if (entry.kind == "host") MAX_APK_BYTES else PluginPackageInstaller.MAX_PACKAGE_SIZE, progress)
 
     fun verifyDownload(file: File, version: MarketVersion, active: () -> Boolean = { true }) {
@@ -182,7 +182,7 @@ internal class MarketRepository(private val context: Context) {
             }
         }
         require(componentVersion == null || componentVersion == version.version) { "APK 本体版本与所选市场版本不符" }
-        val directory = File(context.cacheDir, "market-apks").apply { mkdirs() }
+        val directory = File(context.noBackupFilesDir, "market-apks").apply { mkdirs() }
         // Only the complete verified APK is shared with the system package installer.
         val destination = File(directory, "koreplay-${version.sha256.take(16)}.apk")
         java.nio.file.Files.move(file.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
@@ -315,6 +315,7 @@ internal fun marketHttpUrl(address: String): HttpUrl = HttpUrl.parse(address.tri
     ?: throw IllegalArgumentException("请输入有效的 HTTP 或 HTTPS 链接")
 
 internal fun verifyMarketDownload(file: File, version: MarketVersion, active: () -> Boolean = { true }) {
+    require(file.isFile) { "下载文件已被清理，请重试" }
     require(file.length() == version.size) { "下载文件大小与目录不符，请刷新市场后重试" }
     val digest = MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->
