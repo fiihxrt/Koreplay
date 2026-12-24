@@ -48,6 +48,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -93,8 +94,12 @@ fun PlayerScreen(style: PlayerStyle, dark: Boolean, onClose: () -> Unit, onQueue
         }
         val onBg = if (style == PlayerStyle.IMMERSIVE) Color.White else fg
         val onBgSub = if (style == PlayerStyle.IMMERSIVE) Color.White.copy(alpha = 0.75f) else sub
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-            Spacer(Modifier.height(18.dp))
+        // 横屏适配照 Apple Music：封面/唱盘按高限尺寸，控件不被顶出屏；竖屏原样
+        val playConfig = LocalConfiguration.current
+        val landscape = playConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val coverDp = (playConfig.screenHeightDp * 0.38f).dp
+        Column(Modifier.fillMaxSize().padding(horizontal = if (landscape) 40.dp else 24.dp)) {
+            Spacer(Modifier.height(if (landscape) 6.dp else 18.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.KeyboardArrowDown, "收起", tint = onBg, modifier = Modifier.size(30.dp))
@@ -123,22 +128,25 @@ fun PlayerScreen(style: PlayerStyle, dark: Boolean, onClose: () -> Unit, onQueue
             if (showLyric) {
                 LyricView(onBg, onBgSub, Modifier.weight(1f).fillMaxWidth())
             } else {
-                Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(if (landscape) 6.dp else 26.dp))
                 when (style) {
-                    PlayerStyle.VINYL -> VinylDisc(song, MusicPlayer.playing, Modifier.fillMaxWidth())
+                    PlayerStyle.VINYL -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        VinylDisc(song, MusicPlayer.playing,
+                            if (landscape) Modifier.width(coverDp * 1.35f) else Modifier.fillMaxWidth())
+                    }
                     PlayerStyle.CLASSIC -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         AsyncImage(
                             song.cover, song.title,
-                            Modifier.fillMaxWidth(0.82f).aspectRatio(1f)
+                            (if (landscape) Modifier.size(coverDp) else Modifier.fillMaxWidth(0.82f).aspectRatio(1f))
                                 .shadow(24.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
                                 .background(Color(0xFF2A2D36)),
                             contentScale = ContentScale.Crop,
                         )
                     }
-                    PlayerStyle.IMMERSIVE -> Spacer(Modifier.height(120.dp))
+                    PlayerStyle.IMMERSIVE -> Spacer(Modifier.height(if (landscape) 24.dp else 120.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                Text(song.title, color = onBg, fontSize = 25.sp, fontWeight = FontWeight.Bold,
+                Text(song.title, color = onBg, fontSize = if (landscape) 20.sp else 25.sp, fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
@@ -199,7 +207,7 @@ fun PlayerScreen(style: PlayerStyle, dark: Boolean, onClose: () -> Unit, onQueue
                 Text(fmtTime(MusicPlayer.durationMs), color = onBgSub, fontSize = 13.sp)
             }
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth().padding(bottom = 30.dp),
+            Row(Modifier.fillMaxWidth().padding(bottom = if (landscape) 10.dp else 30.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,

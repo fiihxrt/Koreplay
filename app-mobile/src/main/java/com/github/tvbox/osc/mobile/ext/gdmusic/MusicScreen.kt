@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -140,13 +141,15 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val sub = if (dark) Color(0xFF9AA0AE) else Color(0xFF7A7F8C)
     val card = if (dark) Color(0xFF1E212A) else Color.White
 
-    Box(Modifier.fillMaxSize().background(bg).padding(bottom = bottomPadding)) {
+    // 横屏适配照 Apple Music @media landscape：顶栏紧凑、去底边距，竖屏原样不动
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    Box(Modifier.fillMaxSize().background(bg).padding(bottom = if (landscape) 0.dp else bottomPadding)) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (landscape) 6.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tab.label, color = fg, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(tab.label, color = fg, fontSize = if (landscape) 22.sp else 30.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 PlatformSwitch(platform, dark) {
                     platform = it; MusicStore.putString("platform", it.code)
