@@ -155,12 +155,15 @@ object HuijingApi {
         val followedCnt: Long = 0, // 追剧/收藏人数 followed_cnt
         val score: String = "", // 红果分，无字段为空显未开分
         val reviews: List<HgReview> = emptyList(),
+        val reviewCount: Long = 0, // 剧评总数 review_count（原生9180那种）
         val stats: List<Pair<String, String>> = emptyList(), // 播放/热度/追剧
         val celebrities: List<Pair<String, String>> = emptyList(), // 演员名 to 头像
         val subTitles: List<String> = emptyList(),
     )
     data class HgReview(val author: String, val avatar: String, val content: String,
-        val score: Double, val likes: Long)
+        val score: Double, val likes: Long, val time: String = "", val replies: Long = 0)
+    data class HgReviewPage(val total: Long, val list: List<HgReview>,
+        val cursor: String, val hasMore: Boolean)
 
     // detail 缓存：实测单次 detail 约 1.7s/178KB，选集抽屉每次打开都重拉是卡顿主因之一。
     private val detailCache = java.util.concurrent.ConcurrentHashMap<String, DramaDetail>()
@@ -227,14 +230,15 @@ object HuijingApi {
                 val reviews = if (revArr == null) emptyList() else List(revArr.length()) { i ->
                     val o = revArr.optJSONObject(i) ?: JSONObject()
                     HgReview(o.optString("author"), o.optString("avatar"), o.optString("content"),
-                        o.optDouble("score", 0.0), o.optLong("likes"))
+                        o.optDouble("star", o.optDouble("score", 0.0)), o.optLong("likes"),
+                        o.optString("time"), o.optLong("replies"))
                 }.filter { it.content.isNotEmpty() }
                 HjLog.add("hongguo", "detail真数 epStats=${likeByVid.size} followed=${vd.optLong("followed_cnt")} score=${vd.optString("score")} reviews=${reviews.size}")
                 val out = DramaDetail(
                     key, flag, eps, name, vod.optString("vod_pic"),
                     remarks, vod.optString("vod_content"), seasons,
                     likeByVid, commentByVid, vd.optLong("followed_cnt"),
-                    vd.optString("score"), reviews,
+                    vd.optString("score"), reviews, vd.optLong("review_count"),
                     (vd.optJSONArray("stats")?.let { a -> List(a.length()) { i ->
                         val o = a.optJSONObject(i) ?: JSONObject()
                         o.optString("label") to o.optString("value") } } ?: emptyList()),
@@ -297,6 +301,27 @@ object HuijingApi {
         val total = r.optLong("total")
         HjLog.add("hongguo", "逐集评论 sid=$sid vid=$vid total=$total n=${list.size}")
         return HgCommentPage(total, list, r.optBoolean("hasMore"))
+    }
+
+    /**
+     * 剧级剧评列表（猫包 hongguo_kore 扩展 dramaReview，commentList 游标分页）：
+     * detail 里 reviews 只是 3 条预览，完整列表走这里一页 20 条，total 为真总数。
+     */
+    suspend fun hongguoReviews(sid: String, cursor: String = ""): HgReviewPage {
+        val r = postJson(
+            "http://127.0.0.1:36987/spider/hongguo_kore/3/dramaReview",
+            JSONObject().put("id", sid).put("cursor", cursor),
+        )
+        val arr = r.optJSONArray("list")
+        val list = if (arr == null) emptyList() else List(arr.length()) { i ->
+            val o = arr.optJSONObject(i) ?: JSONObject()
+            HgReview(o.optString("author"), o.optString("avatar"), o.optString("content"),
+                o.optDouble("star", o.optDouble("score", 0.0)), o.optLong("likes"),
+                o.optString("time"), o.optLong("replies"))
+        }.filter { it.content.isNotEmpty() }
+        val total = r.optLong("total")
+        HjLog.add("hongguo", "剧评 sid=$sid total=$total n=${list.size} hasMore=${r.optBoolean("hasMore")}")
+        return HgReviewPage(total, list, r.optString("cursor"), r.optBoolean("hasMore"))
     }
 
     /** 聚推真播放：detail 首集 -> play 代理流。 */
