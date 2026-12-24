@@ -243,7 +243,7 @@ internal fun RfwIconGlyph(
                     val px = s.dp.toPx()
                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                         textSize = px
-                        color = android.graphics.Color.argb(
+                        this.color = android.graphics.Color.argb(
                             (c.alpha * 255).toInt(),
                             (c.red * 255).toInt(),
                             (c.green * 255).toInt(),
