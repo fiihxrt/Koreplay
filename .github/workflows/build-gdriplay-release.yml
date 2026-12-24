@@ -108,7 +108,7 @@ jobs:
                    'zhuiju': '追剧推荐、追更周历与剧评',
                    'nodeprojects': '导入本地 Node 项目、装 npm 依赖、启停看日志',
                    'gdmusic': '原生音乐：QQ/网易/酷我/酷狗/咪咕/汽水六平台，解析走猫包Apple Music音源，唱片播放页歌词队列收藏',
-                   'huijing': '抖推/剧场红果/阅漫/听书/音乐/我的，UI照聚多星原版原生复刻'}
+                   'huijing': '抖推/剧场红果/阅漫/听书/音乐/我的'}
           entries = {}
           for name in sorted(os.listdir('plugins-dist')):
               if not name.endswith('.koreplugin'):
@@ -130,7 +130,7 @@ jobs:
               }
               # 汇璟用了新本体符号（pager/grid/icons/openVod），旧本体装会报接口不可用，先升本体
               if pid == 'huijing':
-                  ver['minHostVersion'] = '1.0.6'
+                  ver['minHostVersion'] = '1.0.8'
               entry['versions'].append(ver)
           ordered = [entries[k] for k in names if k in entries] + \
                     [v for k, v in entries.items() if k not in names]
