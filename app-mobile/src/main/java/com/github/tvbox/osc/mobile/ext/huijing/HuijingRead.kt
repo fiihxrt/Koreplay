@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 // 聚多星 v0.4.5 阅听/漫画视觉参数（Go so 内 CSS 实测）：
 // --bg #0a0a0e、--card #1c1c25、--dim #9a9aa8、--line rgba(255,255,255,.08)、
