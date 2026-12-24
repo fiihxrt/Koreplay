@@ -116,6 +116,7 @@ class VodLinkCategoryViewModel : ViewModel() {
         yearText = video.yearText.orEmpty(),
         action = video.action,
         des = video.des.orEmpty(),
+        score = video.score.orEmpty(),
     )
 
     private fun mergeItems(previous: List<VodItem>, incoming: List<VodItem>): List<VodItem> {

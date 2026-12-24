@@ -1409,6 +1409,7 @@ class HomeViewModel : ViewModel() {
             action = video.action,
             style = parseSourceStyle(video.style),
             des = video.des.orEmpty(),
+            score = video.score.orEmpty(),
         )
     }
 

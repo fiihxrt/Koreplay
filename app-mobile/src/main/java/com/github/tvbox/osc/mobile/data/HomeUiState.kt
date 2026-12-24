@@ -36,6 +36,8 @@ data class VodItem(
     val style: VodStyle? = null,
     /** 源返回的简介（vod_content/des），主题轮播无 TMDB 素材时兜底显示 */
     val des: String = "",
+    /** 源评分（vod_score），无 TMDB 评分时轮播兜底显示 */
+    val score: String = "",
 ) {
     val isFolder: Boolean get() = tag == "folder"
     val isCategoryEntry: Boolean get() = tag == "folder" || tag == "cover"

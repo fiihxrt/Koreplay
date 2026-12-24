@@ -327,6 +327,7 @@ class SearchViewModel : ViewModel() {
                         tag = video.tag.orEmpty(),
                         action = video.action,
                         des = video.des.orEmpty(),
+                        score = video.score.orEmpty(),
                     )
                 }
         } catch (e: CancellationException) {
@@ -458,6 +459,7 @@ class SearchViewModel : ViewModel() {
                     tag = video.tag.orEmpty(),
                     action = video.action,
                     des = video.des.orEmpty(),
+                    score = video.score.orEmpty(),
                 )
             }
     } catch (e: CancellationException) {

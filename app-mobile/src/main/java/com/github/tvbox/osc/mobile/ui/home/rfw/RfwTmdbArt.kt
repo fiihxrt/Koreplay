@@ -194,7 +194,10 @@ object RfwTmdbArtStore {
                 rating = o.optString("rating"),
                 runtime = o.optString("runtime"),
             ).withOriginalImages(newBase)
-            cache[key] = Stored(o.optLong("at"), art)
+            // v1 缓存可能存了空简介/空评分（详情拉取失败那次），保鲜期内永不重查导致轮播一直没简介评分；
+            // 旧版空字段条目直接过期重查一次，新版存 v2 后不再循环重查。
+            val staleBlank = root.optInt("v", 1) < 2 && (art.overview.isBlank() || art.rating.isBlank())
+            cache[key] = Stored(if (staleBlank) 0L else o.optLong("at"), art)
         }
     }
 
@@ -216,7 +219,7 @@ object RfwTmdbArtStore {
                         .put("year", a.year).put("rating", a.rating).put("runtime", a.runtime))
                 }
             }
-            val json = JSONObject().put("v", 1).put("base", TmdbApi.imageUrlBase).put("items", items).toString()
+            val json = JSONObject().put("v", 2).put("base", TmdbApi.imageUrlBase).put("items", items).toString()
             runCatching {
                 val file = com.github.tvbox.osc.mobile.cache.KpCacheDirs.tmdbArt(App.getInstance())
                 file.parentFile?.mkdirs()
@@ -233,7 +236,9 @@ object RfwTmdbArtStore {
             TmdbMatchResult(saved.tmdbId, saved.title, saved.isMovie, 100.0, saved.posterPath, null, null)
         } else {
             val year = vod.year.takeIf { it > 0 }?.toString()
+            // 照详情页 TmdbNavigator：带年份匹配不上时去年份再匹配（源年份常与 TMDB 首映年差一两年）
             (TmdbMatcher.matchOutcome(vod.name, year) as? TmdbMatchOutcome.Matched)?.result
+                ?: if (year != null) (TmdbMatcher.matchOutcome(vod.name, null) as? TmdbMatchOutcome.Matched)?.result else null
         } ?: return null
 
         val art = if (match.isMovie) {
@@ -241,12 +246,12 @@ object RfwTmdbArtStore {
             val images = runCatching { TmdbApi.getMovieImages(match.id, allLanguages = true) }.getOrNull()
             build(
                 isMovie = true,
-                overview = detail?.overview,
+                overview = overviewOrEnglish(match, detail?.overview),
                 tagline = detail?.tagline,
                 backdropPath = detail?.backdropPath,
                 posterPath = detail?.posterPath ?: match.posterPath,
                 year = detail?.releaseDate?.take(4) ?: vod.year.takeIf { it > 0 }?.toString(),
-                rating = detail?.voteAverage,
+                rating = detail?.voteAverage ?: match.voteAverage,
                 genres = detail?.genres?.map { it.name },
                 runtime = detail?.runtime?.takeIf { it > 0 }?.let { "$it 分钟" },
                 images = images,
@@ -258,12 +263,12 @@ object RfwTmdbArtStore {
             val seasons = detail?.numberOfSeasons ?: 0
             build(
                 isMovie = false,
-                overview = detail?.overview,
+                overview = overviewOrEnglish(match, detail?.overview),
                 tagline = detail?.tagline,
                 backdropPath = detail?.backdropPath,
                 posterPath = detail?.posterPath ?: match.posterPath,
                 year = detail?.firstAirDate?.take(4) ?: vod.year.takeIf { it > 0 }?.toString(),
-                rating = detail?.voteAverage,
+                rating = detail?.voteAverage ?: match.voteAverage,
                 genres = detail?.genres?.map { it.name },
                 runtime = when {
                     episodes > 0 -> "全 $episodes 集"
@@ -279,6 +284,16 @@ object RfwTmdbArtStore {
             TmdbStore.saveMatch(sourceKey, vod.id, TmdbStore.SavedMatch(match.id, match.isMovie, match.title, match.posterPath, null))
         }
         return art.copy(tmdbId = match.id)
+    }
+
+    /** 照二级详情 TmdbStyle2Page：中文简介为空时补英文简介，不留空 */
+    private suspend fun overviewOrEnglish(match: TmdbMatchResult, overview: String?): String? {
+        if (!overview.isNullOrBlank()) return overview
+        val endpoint = "/" + (if (match.isMovie) "movie" else "tv") + "/" + match.id
+        return runCatching {
+            TmdbApi.detailSupplement(endpoint, mapOf("language" to "en-US"))
+                .optString("overview").takeIf { it.isNotBlank() }
+        }.getOrNull() ?: overview
     }
 
     private fun build(

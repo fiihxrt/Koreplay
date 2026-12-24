@@ -86,6 +86,28 @@ class RfwHomeDataTest {
     }
 
     @Test
+    fun ratingFallsBackToSourceScoreAndRemarks() {
+        // 无 TMDB 素材：评分兜底 vod_score / 备注「评分:x」，备注不再重复显示
+        val state = RfwFixtures.state().let { s ->
+            s.copy(recommend = s.recommend.mapIndexed { i, v ->
+                when (i) {
+                    0 -> v.copy(note = "评分:7.3")
+                    1 -> v.copy(score = "8.1", note = "更新至3集")
+                    else -> v
+                }
+            })
+        }
+        @Suppress("UNCHECKED_CAST")
+        val data = RfwFixtures.data(state, 400.0)["home"] as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val recommend = (data["home"] as Map<String, Any?>)["recommend"] as List<Map<String, Any?>>
+        assertEquals("7.3", recommend[0]["rating"])
+        assertEquals("", recommend[0]["remarks"])
+        assertEquals("8.1", recommend[1]["rating"])
+        assertEquals("更新至3集", recommend[1]["remarks"])
+    }
+
+    @Test
     fun loadingStateHasNoListData() {
         val loading = home(phase = LoadPhase.Loading)
         assertEquals(true, loading["loading"])

@@ -1258,6 +1258,7 @@ class DetailViewModel : ViewModel() {
         yearText = yearText.orEmpty(),
         action = action,
         des = des.orEmpty(),
+        score = score.orEmpty(),
     )
 
     private fun ensureEpisodeMeta() {

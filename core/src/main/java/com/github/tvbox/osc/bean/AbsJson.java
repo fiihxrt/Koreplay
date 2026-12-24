@@ -176,7 +176,8 @@ public class AbsJson implements Serializable {
             applyPlayDetailTargets(video, playDetail);
             applyVodFlagEpisodes(video, visualFlags);
             applyPlayDetailTargets(video, playDetail);
-            video.des = vod_content;// <![CDATA[权来]
+            video.des = firstNonBlank(vod_content, vod_blurb);
+            video.score = firstNonBlank(vod_score, vod_douban_score);
             video.contentJson = articleJson();
             video.style = rawText(style);
             video.episodeMetaJson = jsonText(visualFlags);

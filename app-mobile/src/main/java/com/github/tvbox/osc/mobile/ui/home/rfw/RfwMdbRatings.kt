@@ -41,7 +41,7 @@ internal fun PeekMdbRatings(
         // Pager composes adjacent pages ahead of time; read their cache before they become current.
         LaunchedEffect(active) {
             coroutineScope {
-                val mdbJob = async { if (apiKey.isNotBlank()) MdbListRatings.loadAll(tmdbId, isMovie, apiKey) else JSONArray() }
+                val mdbJob = async { if (apiKey.isNotBlank()) MdbListRatings.load(tmdbId, isMovie, apiKey) else JSONArray() }
                 val dbJob = async { DoubanTmdbBridge.ratingItem(tmdbId, isMovie) }
                 val merged = DoubanTmdbBridge.mergeWithDouban(mdbJob.await(), dbJob.await(), tmdbRating)
                 if (merged.length() > 0) ratings = merged

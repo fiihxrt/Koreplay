@@ -61,6 +61,8 @@ public class Movie implements Serializable {
         public UrlBean urlBean;
         @XStreamAlias("des")
         public String des;// <![CDATA[权来]
+        /** 源评分（vod_score/vod_douban_score），主题轮播无 TMDB 评分时兜底 */
+        public String score;
         public String sourceKey;
         @XStreamAlias("tag")
         public String tag;

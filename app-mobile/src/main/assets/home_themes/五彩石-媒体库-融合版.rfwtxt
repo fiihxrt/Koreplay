@@ -158,8 +158,9 @@ widget HeroPortrait = Stack(
           crossAxisAlignment: "center",
           children: [
             HeroTitle(item: args.item, align: "center", lines: 2, size: 38.0, height: 104.0, maxWidth: 320.0, alignment: "bottomCenter", box: { x: 0.0, y: 1.0 }),
-            PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: 0xFFFFFFFF, tmdbRating: args.item.ratingValue),
-            HeroOverview(item: args.item, align: "center", lines: 2),
+            HeroMetaLine(item: args.item),
+            HeroOverview(item: args.item, align: "center", lines: 2, withMeta: true),
+            PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: 0xFFFFFFFF, tmdbRating: args.item.tmdbRatingValue),
           ],
         ),
       ),
@@ -227,7 +228,7 @@ widget HeroLandscape = Padding(
                   // 副行在此截断加省略号，保证不压圆点
                   Padding(
                     padding: [ 0.0, 0.0, 104.0, 0.0 ],
-                    child: HeroOverview(item: args.item, align: "left", lines: 1),
+                    child: HeroOverview(item: args.item, align: "left", lines: 1, withMeta: false),
                   ),
                 ],
               ),
@@ -338,8 +339,9 @@ widget HeroWide = Stack(
             crossAxisAlignment: "start",
             children: [
               HeroTitle(item: args.item, align: "left", lines: 2, size: 34.0, height: 96.0, maxWidth: 360.0, alignment: "centerLeft", box: { x: -1.0, y: 1.0 }),
-              PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: 0xFFFFFFFF, alignment: { x: -1.0, y: 0.0 }, tmdbRating: args.item.ratingValue),
-              HeroOverview(item: args.item, align: "left", lines: 2),
+              HeroMetaLine(item: args.item),
+              HeroOverview(item: args.item, align: "left", lines: 2, withMeta: true),
+              PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: 0xFFFFFFFF, alignment: { x: -1.0, y: 0.0 }, tmdbRating: args.item.tmdbRatingValue),
             ],
           ),
         ),
@@ -409,19 +411,45 @@ widget HeroMetaLine = Padding(
     mainAxisSize: "min",
     crossAxisAlignment: "center",
     children: [
-      switch args.item.rating {
-        "": SizedBoxShrink(),
-        default: RatingMark(rating: args.item.rating),
+      // 照详情：有多评分行（TMDB 已匹配）时元信息行不再重复星分；没匹配才显源评分
+      switch args.item.tmdbId {
+        0: switch args.item.rating {
+          "": SizedBoxShrink(),
+          default: RatingMark(rating: args.item.rating),
+        },
+        default: SizedBoxShrink(),
       },
       Text(
         text: switch args.item.tmdb {
           true: switch args.item.genres {
-            "": args.item.tmdbYear,
-            default: [ args.item.tmdbYear, "  /  ", args.item.genres ],
+            "": switch args.item.tmdbYear {
+              "": switch args.item.remarks {
+                "": args.item.sourceName,
+                default: args.item.remarks,
+              },
+              default: args.item.tmdbYear,
+            },
+            default: switch args.item.tmdbYear {
+              "": args.item.genres,
+              default: [ args.item.tmdbYear, "  /  ", args.item.genres ],
+            },
           },
           false: switch args.item.typeName {
-            "": args.item.year,
-            default: [ args.item.year, "  /  ", args.item.typeName ],
+            "": switch args.item.year {
+              "": switch args.item.remarks {
+                "": args.item.sourceName,
+                default: args.item.remarks,
+              },
+              default: args.item.year,
+            },
+            default: switch args.item.year {
+              // 年份为空：这行退 remarks（集数）/站源名；简介行不再重复 remarks，见 HeroOverview
+              "": switch args.item.remarks {
+                "": args.item.sourceName,
+                default: args.item.remarks,
+              },
+              default: [ args.item.year, "  /  ", args.item.typeName ],
+            },
           },
         },
         maxLines: 1,
@@ -432,22 +460,61 @@ widget HeroMetaLine = Padding(
   ),
 );
 
-widget HeroOverview = Padding(
+widget HeroOverviewText = Padding(
   padding: [ 0.0, 14.0, 0.0, 0.0 ],
   child: Text(
-    text: switch args.item.tmdb {
-      true: switch args.item.overview {
-        "": args.item.remarks,
-        default: args.item.overview,
-      },
-      false: args.item.remarks,
-    },
+    text: args.text,
     maxLines: args.lines,
     overflow: "ellipsis",
     textAlign: args.align,
     style: { color: 0xB3FFFFFF, fontSize: 13.5, height: 1.55, letterSpacing: 0.2 },
   ),
 );
+
+widget HeroOverviewRemarks = switch args.item.remarks {
+  "": SizedBoxShrink(),
+  default: HeroOverviewText(text: args.item.remarks, align: args.align, lines: args.lines),
+};
+
+// 简介行：先显真简介（overview，空退宣传语 subtitle）。
+// withMeta=true 时上面已有 HeroMetaLine：那行没年份/类型可显时退 remarks（集数），
+// 这时简介行绝不再退 remarks（否则「50集」上下两行重复），没真简介就整行收起不占位；
+// 那行显的是年份/类型时，简介行才退 remarks 显示更新集数。
+// withMeta=false 是横版卡、没有评分行，退 remarks/typeName 做副行。
+widget HeroOverview = switch args.withMeta {
+  true: switch args.item.overview {
+    "": switch args.item.subtitle {
+      "": switch args.item.tmdb {
+        true: switch args.item.genres {
+          "": switch args.item.tmdbYear {
+            "": SizedBoxShrink(),
+            default: HeroOverviewRemarks(item: args.item, align: args.align, lines: args.lines),
+          },
+          default: HeroOverviewRemarks(item: args.item, align: args.align, lines: args.lines),
+        },
+        false: switch args.item.year {
+          "": SizedBoxShrink(),
+          default: HeroOverviewRemarks(item: args.item, align: args.align, lines: args.lines),
+        },
+      },
+      default: HeroOverviewText(text: args.item.subtitle, align: args.align, lines: args.lines),
+    },
+    default: HeroOverviewText(text: args.item.overview, align: args.align, lines: args.lines),
+  },
+  default: switch args.item.overview {
+    "": switch args.item.subtitle {
+      "": switch args.item.remarks {
+        "": switch args.item.typeName {
+          "": SizedBoxShrink(),
+          default: HeroOverviewText(text: args.item.typeName, align: args.align, lines: args.lines),
+        },
+        default: HeroOverviewText(text: args.item.remarks, align: args.align, lines: args.lines),
+      },
+      default: HeroOverviewText(text: args.item.subtitle, align: args.align, lines: args.lines),
+    },
+    default: HeroOverviewText(text: args.item.overview, align: args.align, lines: args.lines),
+  },
+};
 
 // 融合版轮播模式：state.heroPortrait true=竖版（全屏竖图），false=横版（横图圆角框）。
 // 快捷入口第三行「横版 / 竖版」切换，默认竖版；state 不跨应用重启保存（文档 11.1），重启回竖版。
@@ -681,8 +748,9 @@ widget HeroFixedCaption = Padding(
     crossAxisAlignment: "center",
     children: [
       HeroTitle(item: args.item, align: "center", lines: 2, size: 38.0, height: 104.0, maxWidth: 320.0, alignment: "bottomCenter", box: { x: 0.0, y: 1.0 }),
-      PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: 0xFFFFFFFF, tmdbRating: args.item.ratingValue),
-      HeroOverview(item: args.item, align: "center", lines: 2),
+      HeroMetaLine(item: args.item),
+      HeroOverview(item: args.item, align: "center", lines: 2, withMeta: true),
+      PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: 0xFFFFFFFF, tmdbRating: args.item.tmdbRatingValue),
     ],
   ),
 );

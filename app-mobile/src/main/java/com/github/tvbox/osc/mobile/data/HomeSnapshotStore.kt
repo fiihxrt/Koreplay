@@ -220,7 +220,7 @@ internal object HomeSnapshotStore {
                 .put("id", v.id).put("name", v.name).put("pic", v.pic).put("note", v.note)
                 .put("year", v.year).put("type", v.type).put("area", v.area).put("tid", v.tid)
                 .put("sk", v.sourceKey).put("tag", v.tag).put("yt", v.yearText)
-                .put("action", v.action).put("style", v.style).put("des", v.des?.take(600)))
+                .put("action", v.action).put("style", v.style).put("des", v.des?.take(600)).put("score", v.score))
         }
     }
 
@@ -244,6 +244,7 @@ internal object HomeSnapshotStore {
                 action = o.optString("action").ifEmpty { null }
                 style = o.optString("style").ifEmpty { null }
                 des = o.optString("des")
+                score = o.optString("score")
             }
         }
         return out

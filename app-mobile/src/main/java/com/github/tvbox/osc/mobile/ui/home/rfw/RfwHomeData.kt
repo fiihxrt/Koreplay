@@ -89,6 +89,15 @@ object RfwHomeData {
         .replace("&quot;", "\"").replace("&#39;", "'")
         .replace(Regex("\\s+"), " ").trim()
 
+    /** 源评分：vod_score 优先，备注「评分:7.3」兜底（豆瓣推荐列表只有备注带分） */
+    fun sourceRating(v: VodItem): String {
+        val fromScore = v.score.trim().toDoubleOrNull()?.takeIf { it > 0 }
+        val fromNote = Regex("评分[:：]?\\s*([0-9]+(?:\\.[0-9]+)?)").find(v.note)
+            ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 }
+        val value = fromScore ?: fromNote ?: return ""
+        return "%.1f".format(java.util.Locale.US, value)
+    }
+
     fun gridColumnsFor(width: Double): Int = when {
         width >= 1200 -> 6
         width >= 800 -> 5
@@ -147,7 +156,8 @@ object RfwHomeData {
                 "name" to v.name,
                 "titleLogo" to tmdbArt?.logo.orEmpty(),
                 "pic" to v.pic,
-                "remarks" to v.note,
+                // 备注只有「评分:x」时评分行已显星分，备注清空防元信息行重复「评分:7.3」
+                "remarks" to if (Regex("^评分[:：]?\\s*[0-9]+(?:\\.[0-9]+)?$").matches(v.note.trim())) "" else v.note,
                 "year" to (if (v.year > 0) v.year.toString() else v.yearText),
                 "typeName" to v.type,
                 "sourceName" to (siteNames[v.sourceKey] ?: ""),
@@ -177,8 +187,11 @@ object RfwHomeData {
                 "tmdbPoster" to tmdbArt?.poster.orEmpty(),
                 "tmdbYear" to tmdbArt?.year.orEmpty(),
                 "tmdbType" to (tmdbArt?.let { if (it.isMovie) "电影" else "剧集" }.orEmpty()),
-                "rating" to tmdbArt?.rating.orEmpty(),
-                "ratingValue" to (tmdbArt?.rating?.toDoubleOrNull() ?: 0.0),
+                // rating：TMDB 评分优先，无素材兜底源评分（vod_score / 备注「评分:x」），照详情页有分就显
+                "rating" to tmdbArt?.rating.orEmpty().ifBlank { sourceRating(v) },
+                "ratingValue" to (tmdbArt?.rating?.toDoubleOrNull() ?: sourceRating(v).toDoubleOrNull() ?: 0.0),
+                "score" to sourceRating(v),
+                "tmdbRatingValue" to (tmdbArt?.rating?.toDoubleOrNull() ?: 0.0),
                 "genres" to tmdbArt?.genres.orEmpty(),
                 "runtime" to tmdbArt?.runtime.orEmpty(),
                 "tagline" to tmdbArt?.tagline.orEmpty(),
@@ -306,6 +319,8 @@ object RfwHomeData {
                 "tmdbType" to "",
                 "rating" to "",
                 "ratingValue" to 0.0,
+                "score" to "",
+                "tmdbRatingValue" to 0.0,
                 "genres" to "",
                 "runtime" to "",
                 "tagline" to "",
