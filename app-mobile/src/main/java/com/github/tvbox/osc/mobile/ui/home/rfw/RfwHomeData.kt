@@ -82,6 +82,13 @@ object RfwHomeData {
     /** 分区每行预览几部（data.home.sections[].items） */
     const val SECTION_PREVIEW = 6
 
+    /** 源简介常带 <p> 等 HTML 标签和实体，主题只显纯文本 */
+    fun cleanDes(raw: String): String = raw
+        .replace(Regex("<[^>]+>"), " ")
+        .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&quot;", "\"").replace("&#39;", "'")
+        .replace(Regex("\\s+"), " ").trim()
+
     fun gridColumnsFor(width: Double): Int = when {
         width >= 1200 -> 6
         width >= 800 -> 5
@@ -175,8 +182,11 @@ object RfwHomeData {
                 "genres" to tmdbArt?.genres.orEmpty(),
                 "runtime" to tmdbArt?.runtime.orEmpty(),
                 "tagline" to tmdbArt?.tagline.orEmpty(),
-                "overview" to tmdbArt?.overview.orEmpty(),
-                "subtitle" to (tmdbArt?.let { it.tagline.ifBlank { it.overview } }.orEmpty()),
+                // overview：TMDB 简介优先，无素材（红果短剧 TMDB 未收录）兜底源简介 des，去 HTML 标签
+                "overview" to tmdbArt?.overview.orEmpty().ifBlank { cleanDes(v.des) },
+                "subtitle" to (tmdbArt?.let { it.tagline.ifBlank { it.overview } }.orEmpty()
+                    .ifBlank { cleanDes(v.des) }),
+                "des" to cleanDes(v.des),
             )
         }
 
@@ -301,6 +311,7 @@ object RfwHomeData {
                 "tagline" to "",
                 "overview" to "",
                 "subtitle" to "",
+                "des" to "",
             )
         } else item(activeRecommend, activeRecommendIndex)
 

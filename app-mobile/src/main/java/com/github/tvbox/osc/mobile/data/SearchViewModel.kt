@@ -326,6 +326,8 @@ class SearchViewModel : ViewModel() {
                         sourceKey = sourceKey,
                         tag = video.tag.orEmpty(),
                         action = video.action,
+                    des = video.des.orEmpty(),
+                        des = video.des.orEmpty(),
                     )
                 }
         } catch (e: CancellationException) {

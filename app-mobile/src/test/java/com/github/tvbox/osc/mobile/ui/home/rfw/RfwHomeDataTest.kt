@@ -69,6 +69,23 @@ class RfwHomeDataTest {
     }
 
     @Test
+    fun overviewFallsBackToSourceDesWithoutTmdb() {
+        // 红果短剧 TMDB 未收录：overview/subtitle 兜底源简介 des，去 HTML 标签
+        val state = RfwFixtures.state().let { s ->
+            s.copy(recommend = s.recommend.mapIndexed { i, v ->
+                if (i == 0) v.copy(des = "<p>惊醒后，窦昭发现自己竟重生回到了童年。</p>") else v
+            })
+        }
+        @Suppress("UNCHECKED_CAST")
+        val data = RfwFixtures.data(state, 400.0)["home"] as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val recommend = (data["home"] as Map<String, Any?>)["recommend"] as List<Map<String, Any?>>
+        assertEquals("惊醒后，窦昭发现自己竟重生回到了童年。", recommend[0]["overview"])
+        assertEquals("惊醒后，窦昭发现自己竟重生回到了童年。", recommend[0]["subtitle"])
+        assertEquals("", recommend[1]["overview"])
+    }
+
+    @Test
     fun loadingStateHasNoListData() {
         val loading = home(phase = LoadPhase.Loading)
         assertEquals(true, loading["loading"])

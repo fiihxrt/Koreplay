@@ -1408,6 +1408,7 @@ class HomeViewModel : ViewModel() {
             yearText = video.yearText.orEmpty(),
             action = video.action,
             style = parseSourceStyle(video.style),
+            des = video.des.orEmpty(),
         )
     }
 

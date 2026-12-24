@@ -1257,6 +1257,7 @@ class DetailViewModel : ViewModel() {
         tag = tag.orEmpty(),
         yearText = yearText.orEmpty(),
         action = action,
+        des = des.orEmpty(),
     )
 
     private fun ensureEpisodeMeta() {
