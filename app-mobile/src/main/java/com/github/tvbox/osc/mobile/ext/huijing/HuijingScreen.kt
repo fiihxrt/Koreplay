@@ -342,10 +342,10 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 HjTab.DOUYIN -> DouyinPane(0)
                 HjTab.JUTUI -> DouyinPane(1)
                 HjTab.THEATRE -> TheatrePane()
-                HjTab.READ -> ReadPane()
-                HjTab.COMIC -> ComicPane()
+                HjTab.READ -> HjReadPane()
+                HjTab.COMIC -> HjComicPane()
                 HjTab.AUDIO -> AudioPane()
-                HjTab.MUSIC -> MusicPane()
+                HjTab.MUSIC -> HjMusicPane()
                 HjTab.MINE -> MinePane { mode = null }
             }
         }
@@ -499,15 +499,8 @@ private fun DouyinPane(initialMode: Int = 0) {
         }
         val paneLandscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         if (!HuijingStore.dyFullscreen && !HuijingStore.detailOpen && !(paneLandscape && mode != 0)) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = if (paneLandscape) 4.dp else 12.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("汇璟", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-            }
+            // 顶部「汇璟」标题去掉（Kimura 定）：只留类目行
             if (mode == 0) {
-                Spacer(Modifier.height(8.dp))
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -707,7 +700,7 @@ private class DyPlayer(
     knownHeight: Int = 0,
     private val tag: String = "dy",
 ) {
-    val view = TextureView(context).apply { isClickable = false; isFocusable = false }
+    val view = TextureView(context).apply { isClickable = false; isFocusable = false; if (knownWidth <= 0 || knownHeight <= 0) alpha = 0f }
     private val loadControl = xyz.doikki.videoplayer.exo.ShortDramaLoadControl()
     private val exo: ExoPlayer = ExoPlayer.Builder(context)
         .setLoadControl(loadControl)
@@ -738,7 +731,7 @@ private class DyPlayer(
                     applyCrop()
                 }
             }
-            override fun onRenderedFirstFrame() { onFirstFrame?.invoke() }
+            override fun onRenderedFirstFrame() { refreshCrop(); onFirstFrame?.invoke() }
             override fun onPlayerError(error: PlaybackException) {
                 HjLog.add(tag, "播放错误 ${error.errorCodeName} ${error.message}")
             }
@@ -788,6 +781,7 @@ private class DyPlayer(
         url = newUrl
         prepareStarted = true
         videoW = 0; videoH = 0
+        view.alpha = 0f // 新流尺寸未定前不露拉伸填满帧，applyCrop 定矩阵后恢复
         runCatching {
             exo.setMediaItem(MediaItem.fromUri(newUrl))
             exo.prepare()
@@ -814,6 +808,8 @@ private class DyPlayer(
         val sx = if (ratio > 1f) 1f else ratio
         val sy = if (ratio > 1f) 1f / ratio else 1f
         view.setTransform(Matrix().apply { setScale(sx, sy, w / 2f, h / 2f) })
+        if (view.alpha != 1f) view.alpha = 1f
+        HjLog.add(tag, "比例 fit 视频${videoW}x$videoH 视图${w}x$h sx=${"%.3f".format(sx)} sy=${"%.3f".format(sy)}")
     }
 
     private fun applyState() {
