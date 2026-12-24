@@ -685,7 +685,7 @@ private fun NavigationPresetSection(c: NavigationConfig) {
 @Composable
 private fun PresetSketch(preset: NavigationPreset) {
     val accent = MaterialTheme.colorScheme.primary
-    val icons = listOf(Icons.Rounded.Home, Icons.Rounded.LiveTv, Icons.Rounded.CalendarMonth, Icons.Rounded.Settings, Icons.Rounded.Search, Icons.Rounded.Star)
+    val icons = listOf(Icons.Rounded.Home, Icons.Rounded.LiveTv, Icons.Rounded.CalendarMonth, Icons.Rounded.Settings, Icons.Rounded.Search, Icons.Rounded.Bookmark)
     Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
         .background(Brush.linearGradient(listOf(accent.copy(alpha = .12f), accent.copy(alpha = .025f)))),
         contentAlignment = Alignment.Center) {
