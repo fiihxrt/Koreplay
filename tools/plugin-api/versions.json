@@ -1,12 +1,12 @@
 {
   "hostApi": 1,
-  "hostVersion": "1.0.14",
+  "hostVersion": "1.0.15",
   "plugins": {
     "ui": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.5",
-        "armeabi-v7a": "1.0.5"
+        "arm64-v8a": "1.0.6",
+        "armeabi-v7a": "1.0.6"
       }
     },
     "java": {
@@ -80,8 +80,8 @@
     },
     "huijing": {
       "versions": {
-        "arm64-v8a": "1.0.37",
-        "armeabi-v7a": "1.0.37"
+        "arm64-v8a": "1.0.38",
+        "armeabi-v7a": "1.0.38"
       }
     }
   }

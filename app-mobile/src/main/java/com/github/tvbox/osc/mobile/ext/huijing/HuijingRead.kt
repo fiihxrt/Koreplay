@@ -652,8 +652,8 @@ private fun HjComicReaderPane(
             images = HjComicApi.chapterImages(source, comicId, chapter.id)
             HjLog.add("comic", "阅读「${chapter.title}」图片 ${images.size} 张 首图=${images.firstOrNull()?.substringBefore('?')}")
             if (images.isEmpty()) error = "本章图片为空（数据源返回空）"
-            listState.scrollToItem(0)
-            if (images.isNotEmpty()) pagerState.scrollToPage(0)
+            // 不能在这里 scrollToItem/scrollToPage：loading 时列表/pager 未组合，
+            // scroll 挂起等布局永远等不到，loading=false 到不了（真机不出图死锁根因）
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -661,6 +661,14 @@ private fun HjComicReaderPane(
             error = "本章加载失败：${e.message ?: e.javaClass.simpleName}\n日志在我的→诊断日志"
         }
         loading = false
+    }
+
+    // 加载完内容已组合后再归位到第 1 页
+    LaunchedEffect(chapter.id, loading) {
+        if (!loading && error == null && images.isNotEmpty()) {
+            listState.scrollToItem(0)
+            pagerState.scrollToPage(0)
+        }
     }
 
     // 页码同步：漫画竖滚看首个可见项，画廊/翻页看 pager
