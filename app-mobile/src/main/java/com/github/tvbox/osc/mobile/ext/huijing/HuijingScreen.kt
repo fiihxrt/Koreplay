@@ -1,6 +1,7 @@
 package com.github.tvbox.osc.mobile.ext.huijing
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import android.content.pm.ActivityInfo
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -187,6 +188,15 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     LaunchedEffect(Unit) { HuijingStore.init(context); HjLog.add("ui", "进入汇璟") }
     var mode by remember { mutableStateOf<HjMode?>(null) }
     var tab by remember { mutableStateOf(HjTab.DOUYIN) }
+    // 侧滑/系统返回先在插件内退（照 GD音乐写法）：抽屉/详情/播放页由内层
+    // BackHandler 先关（后组合先触发），再到这里回欢迎页（插件主页）；
+    // 只有停在欢迎页（mode==null，handler 禁用）才交回壳子回猫源主页。
+    // 旧写法汇璟内一个 BackHandler 都没有，红果页侧滑直接被壳子接走。
+    BackHandler(enabled = mode != null) {
+        HuijingStore.dyFullscreen = false
+        HjLog.add("ui", "返回欢迎页 tab=$tab")
+        mode = null
+    }
     // 沉浸全屏：进汇璟藏状态栏，退出恢复。旧写法只在首次组合藏一次，系统/壳子
     // 把栏显示回来（切页签、回前台、边缘滑动）后永不重藏，通知栏就一直挂着。
     // 改为进页、切模式/页签、回前台各藏一次（事件触发、非每帧强藏，不卡滑动）。
@@ -404,6 +414,7 @@ private fun DouyinPane(initialMode: Int = 0) {
     var manage by remember { mutableStateOf(false) }
     var webFeed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { HuijingStore.loadCats() }
+    BackHandler(enabled = manage) { manage = false }
     LaunchedEffect(mode, reload, cat) {
         loading = true; error = null; webFeed = false
         if (mode == 0) videos.clear()
@@ -895,6 +906,12 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
             if (HuijingStore.dyFullscreen) setFullscreen(false, null)
         }
     }
+    BackHandler(enabled = commentFor != null || HuijingStore.dyFullscreen) {
+        when {
+            commentFor != null -> commentFor = null
+            else -> setFullscreen(false, null)
+        }
+    }
     // 播放控制集中走 snapshotFlow：页面组合不再读 currentPage/isScrollInProgress，
     // 滑动中不触发三页重组（刷着卡主因）。停稳页才播、其余暂停；只预备当前+下一页。
     val players = remember { mutableMapOf<String, DyPlayer>() }
@@ -1020,6 +1037,19 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     }
     DisposableEffect(Unit) {
         onDispose { if (HuijingStore.dyFullscreen) setDramaFullscreen(false) }
+    }
+    // 红果层级返回：相关播放页/详情页/评论/选集抽屉/全屏逐级关，不跳壳子
+    BackHandler(
+        enabled = relatedPlay != null || allSeasonsFor != null || commentFor != null ||
+            epSheetFor != null || HuijingStore.dyFullscreen,
+    ) {
+        when {
+            relatedPlay != null -> relatedPlay = null
+            allSeasonsFor != null -> allSeasonsFor = null
+            commentFor != null -> commentFor = null
+            epSheetFor != null -> epSheetFor = null
+            else -> setDramaFullscreen(false)
+        }
     }
     val epIndex = remember { mutableStateMapOf<String, Int>() }
     val epLoading = remember { mutableStateMapOf<String, Boolean>() }
@@ -1548,6 +1578,7 @@ private fun TheatrePane() {
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+    BackHandler(enabled = playing != null) { playing = null }
     LaunchedEffect(reload) {
         loading = true; error = null
         runCatching {
@@ -1898,6 +1929,7 @@ private fun MinePane(onSwitchMode: () -> Unit = {}) {
 private fun DyLoginSection() {
     var msg by remember { mutableStateOf<String?>(null) }
     var official by remember { mutableStateOf(false) }
+    BackHandler(enabled = official) { official = false }
     LaunchedEffect(Unit) { HuijingStore.loadCats() }
     if (official) {
         Box(Modifier.fillMaxWidth().height(640.dp).clip(RoundedCornerShape(12.dp))) {
@@ -1947,6 +1979,7 @@ private fun LogSection() {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = open) { open = false }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(12.dp)).background(Card).padding(16.dp),
@@ -2304,6 +2337,9 @@ private fun TheatrePlayer(drama: HuijingApi.Drama, onBack: () -> Unit) {
             detail = HuijingApi.hongguoDetail(drama.id)
             playEp(0)
         }.onFailure { error = "详情加载失败：${it.message ?: ""}\n确认猫包已加载、红果可用" }
+    }
+    BackHandler {
+        if (showSheet) showSheet = false else onBack()
     }
     val player = remember(drama.id) { DyPlayer(context, "", tag = "hongguo-theatre") }
     DisposableEffect(drama.id) {
