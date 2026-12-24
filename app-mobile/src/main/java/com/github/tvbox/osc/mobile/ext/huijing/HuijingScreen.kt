@@ -151,12 +151,19 @@ object HuijingStore {
     val cats = mutableStateListOf<String>()
     var dyCookie by mutableStateOf("")
     var dyFullscreen by mutableStateOf(false)
+    // 倍速全局记住：滑到下一部/下一条保持所选倍速（旧写法 remember(id) 每部重置 1.0）
+    var playSpeed by mutableStateOf(1f)
+    fun updatePlaySpeed(v: Float) {
+        playSpeed = v
+        prefs?.edit()?.putFloat("playSpeed", v)?.apply()
+    }
     fun loadCats() {
         if (cats.isEmpty()) {
             val saved = load("dyCats")
             cats.addAll(saved.ifEmpty { defaultCats })
         }
         dyCookie = prefs?.getString("dyCookie", "") ?: ""
+        playSpeed = prefs?.getFloat("playSpeed", 1f) ?: 1f
     }
     fun saveCats() = save("dyCats", cats)
     fun updateDyCookie(c: String) {
@@ -953,10 +960,10 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         ),
     ) { page ->
         val v = videos[page]
-        var speed by remember(v.id) { mutableStateOf(1f) }
+        val speed = HuijingStore.playSpeed
         var firstFrame by remember(v.id) { mutableStateOf(false) }
         val context = LocalContext.current
-        val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height).also { players[v.id] = it } }
+        val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height).also { players[v.id] = it; it.setSpeed(HuijingStore.playSpeed) } }
         DisposableEffect(v.id) {
             // 注册时兜底：当前/下一页立即预备，停稳页直接播（集中控制可能先于本页组合触发）
             if (page == pager.currentPage) player.prepare()
@@ -985,16 +992,17 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
                 DyRail(
                     v.avatar, v.commentCount, v.likeCount, speed,
                     onSpeed = {
-                        speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
-                        player.setSpeed(speed)
-                        HjLog.add("dy", "倍速 $speed")
+                        val next = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+                        HuijingStore.updatePlaySpeed(next)
+                        player.setSpeed(next)
+                        HjLog.add("dy", "倍速 $next")
                     },
                     onComment = { commentFor = v; HjLog.add("dycomment", "打开评论 aweme=${v.id}") },
                     onFullscreen = { setFullscreen(true, v) },
                 )
             }
             // 左下间距以红果页为准：padding start14/end62/bottom18，标题16/600，文案12 白78 两行，与红果标题/简介同位置
-            if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
+            if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 26.dp)) {
                 Text("@${v.author}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
                 Text(
@@ -1107,7 +1115,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     ) { page ->
         val d = dramas[page]
         var liked by remember(d.id) { mutableStateOf(false) }
-        var speed by remember(d.id) { mutableStateOf(1f) }
+        val speed = HuijingStore.playSpeed
         var progress by remember(d.id) { mutableStateOf(0f) }
         val stream = streams[d.id] ?: ""
         val playError = streamErrors[d.id]
@@ -1117,7 +1125,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         // 播放器实例按剧稳定，切集原地 switchTo 换流；旧写法 remember(d.id, stream)
         // 流变新建播放器，但 AndroidView factory 只跑一次，画面挂旧 TextureView 冻结。
         val player = remember(d.id) {
-            DyPlayer(context, "", tag = "hongguo").also { players[d.id] = it }
+            DyPlayer(context, "", tag = "hongguo").also { players[d.id] = it; it.setSpeed(HuijingStore.playSpeed) }
         }
         DisposableEffect(d.id) {
             onDispose { players.remove(d.id); player.release() }
@@ -1194,15 +1202,17 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                     onAvatar = { HuijingStore.addHistory(d.name); allSeasonsFor = d },
                     onComment = { commentFor = d },
                     onSpeed = {
-                        speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
-                        player.setSpeed(speed)
-                        HjLog.add("hongguo", "倍速 $speed")
+                        val next = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+                        HuijingStore.updatePlaySpeed(next)
+                        player.setSpeed(next)
+                        HjLog.add("hongguo", "倍速 $next")
                     },
                     onFullscreen = { setDramaFullscreen(true) },
                 )
             }
-            if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
-                Text(d.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 26.dp)) {
+                Text(d.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (d.remark.isNotEmpty()) {
                     Spacer(Modifier.height(5.dp))
                     Text(d.remark, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -2331,8 +2341,9 @@ private fun TheatrePlayer(drama: HuijingApi.Drama, onBack: () -> Unit) {
                 .clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.35f))
                 .clickable { onBack() }.padding(horizontal = 11.dp, vertical = 5.dp),
         )
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
-            Text(drama.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 26.dp)) {
+            Text(drama.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(5.dp))
             Text(
                 detail?.let { "第 ${epIndex + 1} 集 / 共 ${it.episodes.size} 集" } ?: drama.remark,
