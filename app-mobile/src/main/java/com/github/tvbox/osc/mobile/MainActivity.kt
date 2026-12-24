@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -81,6 +82,10 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
     private val pluginMarket by viewModels<MarketViewModel>()
     private val fileBrowser by viewModels<FileBrowserViewModel>()
     private var showingHostManager = false
+    // 全局隐藏通知栏（状态栏）：Kimura 2026-12-24 定，打开壳子全局无遮挡，
+    // 时间电量不显示、画面全屏，边缘下滑临时出现。事件触发重藏，不每帧强藏。
+    private var statusBarGuardInstalled = false
+    private val statusBarRehide = Runnable { hideStatusBarGlobally() }
     private var homeUpdateUiRegistered = false
     private var legacyHomeUpdateDialog: android.app.AlertDialog? = null
     /**
@@ -222,6 +227,7 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        hideStatusBarGlobally()
         ReleaseIntegrity.startupFailure?.let {
             showStartupFailure(it)
             return
@@ -602,6 +608,8 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
     }
 
     override fun onDestroy() {
+        window.decorView.removeCallbacks(statusBarRehide)
+        findViewById<android.view.View>(android.R.id.content)?.removeCallbacks(statusBarRehide)
         legacyHomeUpdateDialog?.dismiss()
         legacyHomeUpdateDialog = null
         onSpiderFinish = null
@@ -613,10 +621,47 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
 
     override fun onResume() {
         super.onResume()
+        installStatusBarGuard()
+        hideStatusBarGlobally()
         if (ReleaseIntegrity.startupFailure == null) {
             pluginMarket.refreshInstalled()
             pluginMarket.refreshIfStale()
             pluginManager.refresh()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideStatusBarGlobally()
+    }
+
+    /** 全局藏通知栏：下滑边缘临时出现（transient），系统自动收回。 */
+    private fun hideStatusBarGlobally() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.statusBars())
+    }
+
+    /**
+     * 系统/插件（汇璟、GD音乐退出时 show、播放器退出恢复等）把通知栏显示
+     * 回来后，延时重藏。延时是为了边缘下滑时能临时看清时间电量，不立刻
+     * 抢藏；只在 insets 变化事件触发，不每帧强藏，不卡滑动。
+     * 监听挂在 content 上并原样返回 insets，不消费、不影响 Compose 布局；
+     * 不挂 decorView，避免覆盖 enableEdgeToEdge 自己的 insets 监听。
+     */
+    private fun installStatusBarGuard() {
+        if (statusBarGuardInstalled) return
+        val content = findViewById<android.view.View>(android.R.id.content) ?: return
+        statusBarGuardInstalled = true
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            if (insets.isVisible(WindowInsetsCompat.Type.statusBars())) {
+                view.removeCallbacks(statusBarRehide)
+                view.postDelayed(statusBarRehide, 2500)
+            } else {
+                view.removeCallbacks(statusBarRehide)
+            }
+            insets
         }
     }
 

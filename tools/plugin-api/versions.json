@@ -1,6 +1,6 @@
 {
   "hostApi": 1,
-  "hostVersion": "1.0.6",
+  "hostVersion": "1.0.7",
   "plugins": {
     "ui": {
       "api": 1,
