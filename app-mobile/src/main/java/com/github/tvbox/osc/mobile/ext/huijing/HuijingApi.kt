@@ -117,8 +117,18 @@ object HuijingApi {
         val name: String, val pic: String, val remark: String, val content: String,
     )
 
-    /** detail 取集数：kore 源失败/空集自动试另一个红果源 hongguo（猫包 v300 游客重置在 spider 内）。 */
+    // detail 缓存：实测单次 detail 约 1.7s/178KB，选集抽屉每次打开都重拉是卡顿主因之一。
+    private val detailCache = java.util.concurrent.ConcurrentHashMap<String, DramaDetail>()
+
+    /**
+     * detail 取集数：kore 源失败/空集自动试另一个红果源 hongguo（猫包 v300 游客重置在 spider 内）。
+     * 线路选择：detail 首线常是「全季连播1232集」聚合线（实测《伪人降临第八季》8 线：
+     * 全季连播1232/第八季295/第一季136…），旧代码取首线导致选集 1426 集全季聚合。
+     * 改取与剧名季号匹配的线路（如「第八季」），其次集数与 vod_remarks「全295集」吻合的
+     * 非聚合线，再其次首条非聚合线。
+     */
     suspend fun hongguoDetail(dramaId: String): DramaDetail {
+        detailCache[dramaId]?.let { return it }
         var lastError: Exception? = null
         for (key in listOf("hongguo_kore", "hongguo")) {
             try {
@@ -127,20 +137,39 @@ object HuijingApi {
                     JSONObject().put("id", dramaId),
                 )
                 val vod = detail.optJSONArray("list")?.optJSONObject(0) ?: detail
-                val flag = vod.optString("vod_play_from").split("$$$").firstOrNull() ?: ""
-                val line = vod.optString("vod_play_url").split("$$$").firstOrNull() ?: ""
-                val eps = line.split("#").mapNotNull { part ->
+                val name = vod.optString("vod_name")
+                val remarks = vod.optString("vod_remarks")
+                val flags = vod.optString("vod_play_from").split("$$$")
+                val lines = vod.optString("vod_play_url").split("$$$")
+                fun parseEps(line: String) = line.split("#").mapNotNull { part ->
                     val vid = part.substringAfterLast("$").trim()
                     if (vid.isEmpty()) null
                     else Episode(part.substringBeforeLast("$").trim().ifEmpty { "第${vid}集" }, vid)
                 }
-                HjLog.add("hongguo", "$key detail id=$dramaId 线路=$flag 集数=${eps.size}")
-                check(eps.isNotEmpty()) { "红果详情无集数" }
-                return DramaDetail(
-                    key, flag, eps,
-                    vod.optString("vod_name"), vod.optString("vod_pic"),
-                    vod.optString("vod_remarks"), vod.optString("vod_content"),
+                val remarkCount = Regex("(\\d+)\\s*集").find(remarks)?.groupValues?.get(1)?.toIntOrNull()
+                val candidates = lines.indices.map { i ->
+                    Triple(flags.getOrElse(i) { "" }, i, parseEps(lines[i]))
+                }.filter { it.third.isNotEmpty() }
+                val picked = candidates.firstOrNull { (flag, _, _) ->
+                    flag.isNotEmpty() && name.contains(flag)
+                } ?: candidates.firstOrNull { (flag, _, eps) ->
+                    !flag.contains("全季") && !flag.contains("连播") && remarkCount != null && eps.size == remarkCount
+                } ?: candidates.firstOrNull { (flag, _, _) ->
+                    !flag.contains("全季") && !flag.contains("连播")
+                } ?: candidates.firstOrNull()
+                check(picked != null) { "红果详情无集数" }
+                val (flag, _, eps) = picked
+                HjLog.add(
+                    "hongguo",
+                    "$key detail id=$dramaId 线路=$flag 集数=${eps.size} 全部线=" +
+                        candidates.joinToString("/") { "${it.first}:${it.third.size}" },
                 )
+                val out = DramaDetail(
+                    key, flag, eps, name, vod.optString("vod_pic"),
+                    remarks, vod.optString("vod_content"),
+                )
+                detailCache[dramaId] = out
+                return out
             } catch (e: Exception) {
                 lastError = e
                 HjLog.add("hongguo", "$key detail失败 ${e.javaClass.simpleName} ${e.message}")

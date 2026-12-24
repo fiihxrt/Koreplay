@@ -610,7 +610,7 @@ private fun DyRail(
                 tint = if (fav) Color(0xFFFACB2D) else Color.White,
                 modifier = Modifier.size(35.dp).clickable { fav = !fav },
             )
-            Text(formatCount(favCount), color = if (fav) Color(0xFFFACB2D) else Color.White, fontSize = 12.sp)
+            Text(if (favCount > 0) formatCount(favCount) else "收藏", color = if (fav) Color(0xFFFACB2D) else Color.White, fontSize = 12.sp)
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -713,7 +713,7 @@ private class HjLoadControl : DefaultLoadControl(
  */
 private class DyPlayer(
     context: Context,
-    private val url: String,
+    private var url: String,
     knownWidth: Int = 0,
     knownHeight: Int = 0,
     private val tag: String = "dy",
@@ -767,12 +767,30 @@ private class DyPlayer(
 
     /** 延迟预备：只当前页和下一页 prepare，预载态缓冲预算 2 秒/4MB 封顶不抢当前页。 */
     fun prepare() {
-        if (prepareStarted || released) return
+        if (prepareStarted || released || url.isEmpty()) return
         prepareStarted = true
         runCatching {
             exo.setMediaItem(MediaItem.fromUri(url))
             exo.prepare()
         }.onFailure { HjLog.add(tag, "预备失败 ${it.javaClass.simpleName} ${it.message}") }
+    }
+
+    /**
+     * 原地切流（切集）：同一 ExoPlayer + 同一 TextureView 换 MediaItem 重新 prepare。
+     * 旧写法流变就新建 DyPlayer，但 AndroidView 的 factory 只跑一次，画面仍挂旧
+     * TextureView、旧播放器已被 release，切集后画面冻结不动（真机实证）。
+     */
+    fun switchTo(newUrl: String) {
+        if (released || newUrl.isEmpty() || newUrl == url) return
+        url = newUrl
+        prepareStarted = true
+        videoW = 0; videoH = 0
+        runCatching {
+            exo.setMediaItem(MediaItem.fromUri(newUrl))
+            exo.prepare()
+            exo.playWhenReady = wantPlay
+        }.onFailure { HjLog.add(tag, "切流失败 ${it.javaClass.simpleName} ${it.message}") }
+        HjLog.add(tag, "切流 wantPlay=$wantPlay")
     }
 
     /**
@@ -968,17 +986,33 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         onDispose { if (HuijingStore.dyFullscreen) setDramaFullscreen(false) }
     }
     val epIndex = remember { mutableStateMapOf<String, Int>() }
+    val epLoading = remember { mutableStateMapOf<String, Boolean>() }
     val feedScope = rememberCoroutineScope()
+    // 取流不串行阻塞：实测 detail 约1.7s + play 约0.9s，旧写法当前+下一条串行约5s，
+    // 快速滑动时 collect 排队、当前页迟迟没流。改并行 launch + 在途去重，
+    // 下一条等停稳 1.2s 后才取（照抖音预载策略，不抢当前页）。
+    val fetching = remember { mutableSetOf<String>() }
+    fun fetchStream(d: HuijingApi.Drama) {
+        if (!streams[d.id].isNullOrEmpty() || streamErrors[d.id] != null || !fetching.add(d.id)) return
+        feedScope.launch {
+            runCatching { streams[d.id] = HuijingApi.hongguoFirstPlayUrl(d.id) }
+                .onFailure {
+                    streamErrors[d.id] = it.message ?: "取流失败"
+                    HjLog.add("hongguo", "红果取流失败 ${d.name} ${it.message}")
+                }
+            fetching.remove(d.id)
+        }
+    }
     LaunchedEffect(dramas) {
         snapshotFlow { pager.currentPage }.collect { cur ->
-            listOfNotNull(dramas.getOrNull(cur), dramas.getOrNull(cur + 1)).forEach { d ->
-                if (streams[d.id].isNullOrEmpty() && streamErrors[d.id] == null) {
-                    runCatching { streams[d.id] = HuijingApi.hongguoFirstPlayUrl(d.id) }
-                        .onFailure {
-                            streamErrors[d.id] = it.message ?: "取流失败"
-                            HjLog.add("hongguo", "聚推取流失败 ${d.name} ${it.message}")
-                        }
-                }
+            dramas.getOrNull(cur)?.let { fetchStream(it) }
+        }
+    }
+    LaunchedEffect(dramas) {
+        snapshotFlow { pager.settledPage }.collect { settled ->
+            launch {
+                kotlinx.coroutines.delay(1200)
+                if (pager.settledPage == settled) dramas.getOrNull(settled + 1)?.let { fetchStream(it) }
             }
         }
     }
@@ -1012,26 +1046,32 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         val isCurrent = pager.currentPage == page
         var firstFrame by remember(d.id) { mutableStateOf(false) }
         val context = LocalContext.current
-        // 与抖音共用播放器：原始比例居中裁剪填满，不拉伸；滑走暂停、滑回续播
-        val player = remember(d.id, stream) {
-            if (stream.isEmpty()) null else DyPlayer(context, stream, tag = "hongguo").also { players[d.id] = it }
+        // 播放器实例按剧稳定，切集原地 switchTo 换流；旧写法 remember(d.id, stream)
+        // 流变新建播放器，但 AndroidView factory 只跑一次，画面挂旧 TextureView 冻结。
+        val player = remember(d.id) {
+            DyPlayer(context, "", tag = "hongguo").also { players[d.id] = it }
         }
-        DisposableEffect(player) {
-            // 流到手即预备（当前/下一页由集中控制触发 prepare，这里兜底当前页）
-            if (player != null && page == pager.currentPage) player.prepare()
-            if (player != null && page == pager.settledPage) player.setPlaying(true)
-            onDispose { if (player != null) players.remove(d.id); player?.release() }
+        DisposableEffect(d.id) {
+            onDispose { players.remove(d.id); player.release() }
+        }
+        LaunchedEffect(stream) {
+            if (stream.isNotEmpty()) {
+                player.onFirstFrame = { firstFrame = true; epLoading[d.id] = false }
+                player.switchTo(stream)
+                if (page == pager.currentPage) player.prepare()
+                if (page == pager.settledPage) player.setPlaying(true)
+            }
         }
         Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
-            if (player != null) {
-                AndroidView(
-                    factory = {
-                        player.onFirstFrame = { firstFrame = true }
-                        player.view
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            AndroidView(
+                factory = { player.view },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (epLoading[d.id] == true && firstFrame) Box(
+                Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp)) }
             // 首帧前海报遮盖（Crop 不拉伸），不黑屏等
             if (!firstFrame) {
                 AsyncImage(d.pic, d.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -1079,11 +1119,13 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         EpisodeSheet(d, epIndex[d.id] ?: 0, onClose = { epSheetFor = null }) { detail, idx ->
             epSheetFor = null
             epIndex[d.id] = idx
+            epLoading[d.id] = true
             feedScope.launch {
                 runCatching {
                     streams[d.id] = HuijingApi.hongguoEpisodePlayUrl(detail, detail.episodes[idx])
                     streamErrors.remove(d.id)
                 }.onFailure {
+                    epLoading[d.id] = false
                     streamErrors[d.id] = it.message ?: "取流失败"
                     HjLog.add("hongguo", "选集取流失败 ${d.name} 第${idx + 1}集 ${it.message}")
                 }
@@ -1654,7 +1696,7 @@ private fun DyCommentSheet(video: HuijingApi.DyVideo, onClose: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "${formatCount(video.commentCount)} 条评论",
+                        if (video.commentCount > 0) "${formatCount(video.commentCount)} 条评论" else "评论",
                         color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
@@ -1807,7 +1849,7 @@ private fun EpisodeSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    itemsIndexed(detail!!.episodes) { idx, ep ->
+                    itemsIndexed(detail!!.episodes, key = { _, ep -> ep.vid }) { idx, ep ->
                         val cur = idx == currentIndex
                         Box(
                             Modifier.clip(RoundedCornerShape(10.dp))
@@ -1839,15 +1881,21 @@ private fun TheatrePlayer(drama: HuijingApi.Drama, onBack: () -> Unit) {
     var stream by remember(drama.id) { mutableStateOf("") }
     var error by remember(drama.id) { mutableStateOf<String?>(null) }
     var showSheet by remember(drama.id) { mutableStateOf(false) }
-    var firstFrame by remember(drama.id, stream) { mutableStateOf(false) }
+    var firstFrame by remember(drama.id) { mutableStateOf(false) }
+    var switching by remember(drama.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     fun playEp(idx: Int) {
         val d = detail ?: return
-        epIndex = idx; stream = ""; error = null
+        // 不清空 stream：旧写法 stream="" 销毁播放器，切集黑屏/冻结。保留旧画面转圈等新流。
+        epIndex = idx; error = null; switching = true
         scope.launch {
             runCatching { stream = HuijingApi.hongguoEpisodePlayUrl(d, d.episodes[idx]) }
-                .onFailure { error = "取流失败：${it.message ?: ""}"; HjLog.add("hongguo", "剧场取流失败 ${drama.name} 第${idx + 1}集 ${it.message}") }
+                .onFailure {
+                    switching = false
+                    error = "取流失败：${it.message ?: ""}"
+                    HjLog.add("hongguo", "剧场取流失败 ${drama.name} 第${idx + 1}集 ${it.message}")
+                }
         }
     }
     LaunchedEffect(drama.id) {
@@ -1856,18 +1904,24 @@ private fun TheatrePlayer(drama: HuijingApi.Drama, onBack: () -> Unit) {
             playEp(0)
         }.onFailure { error = "详情加载失败：${it.message ?: ""}\n确认猫包已加载、红果可用" }
     }
-    val player = remember(drama.id, stream) {
-        if (stream.isEmpty()) null else DyPlayer(context, stream, tag = "hongguo-theatre")
+    val player = remember(drama.id) { DyPlayer(context, "", tag = "hongguo-theatre") }
+    DisposableEffect(drama.id) {
+        onDispose { player.release() }
     }
-    DisposableEffect(player) {
-        player?.prepare(); player?.setPlaying(true)
-        onDispose { player?.release() }
+    LaunchedEffect(stream) {
+        if (stream.isNotEmpty()) {
+            player.onFirstFrame = { firstFrame = true; switching = false }
+            player.switchTo(stream)
+            player.setPlaying(true)
+        }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (player != null) AndroidView(
-            factory = { player.onFirstFrame = { firstFrame = true }; player.view },
-            modifier = Modifier.fillMaxSize(),
-        )
+        AndroidView(factory = { player.view }, modifier = Modifier.fillMaxSize())
+        if (switching && firstFrame) Box(
+            Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.35f)),
+            contentAlignment = Alignment.Center,
+        ) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp)) }
         if (!firstFrame) {
             AsyncImage(drama.pic, drama.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (error == null) Box(
