@@ -69,6 +69,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -659,6 +660,8 @@ private class DyPlayer(
     val view = TextureView(context).apply { isClickable = false; isFocusable = false }
     private val mp = MediaPlayer()
     private var prepared = false
+    private var prepareStarted = false
+    private var appliedSpeed = 1f
     private var released = false
     private var wantPlay = false
     private var speed = 1f
@@ -708,6 +711,12 @@ private class DyPlayer(
             }
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
         }
+    }
+
+    /** 延迟预备：只当前页和下一页 prepare，上一页/远页不抢带宽和解码器（刷着卡主因之一）。 */
+    fun prepare() {
+        if (prepareStarted || released) return
+        prepareStarted = true
         runCatching {
             mp.setDataSource(url)
             mp.prepareAsync()
@@ -739,20 +748,25 @@ private class DyPlayer(
     private fun applyState() {
         if (!prepared || released) return
         runCatching {
-            mp.playbackParams = mp.playbackParams.setSpeed(speed)
-            if (wantPlay) {
-                surface?.let { runCatching { mp.setSurface(it) } }
-                if (!mp.isPlaying) mp.start()
-            } else {
-                if (mp.isPlaying) mp.pause()
-                // 非当前页摘掉画面停渲染，预加载页不抢 GPU/解码
-                runCatching { mp.setSurface(null) }
+            if (speed != appliedSpeed) {
+                appliedSpeed = speed
+                mp.playbackParams = mp.playbackParams.setSpeed(speed)
             }
+            // 不摘 surface：滑动中摘/挂 surface + start 是切条冻结主因，暂停即可停解码，
+            // 保留最后一帧供滑动过渡预览，停稳直接 start 无重挂开销。
+            if (wantPlay) {
+                if (!mp.isPlaying) mp.start()
+            } else if (mp.isPlaying) mp.pause()
         }
     }
 
-    fun setPlaying(play: Boolean, speed: Float) {
+    fun setPlaying(play: Boolean) {
+        if (wantPlay == play) return
         wantPlay = play
+        applyState()
+    }
+
+    fun setSpeed(speed: Float) {
         this.speed = speed
         applyState()
     }
@@ -784,6 +798,21 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
             if (HuijingStore.dyFullscreen) setFullscreen(false, null)
         }
     }
+    // 播放控制集中走 snapshotFlow：页面组合不再读 currentPage/isScrollInProgress，
+    // 滑动中不触发三页重组（刷着卡主因）。停稳页才播、其余暂停；只预备当前+下一页。
+    val players = remember { mutableMapOf<String, DyPlayer>() }
+    LaunchedEffect(videos) {
+        snapshotFlow { pager.currentPage }.collect { cur ->
+            videos.getOrNull(cur)?.let { players[it.id]?.prepare() }
+            videos.getOrNull(cur + 1)?.let { players[it.id]?.prepare() }
+        }
+    }
+    LaunchedEffect(videos) {
+        snapshotFlow { pager.settledPage }.collect { settled ->
+            val curId = videos.getOrNull(settled)?.id
+            players.forEach { (id, pl) -> pl.setPlaying(id == curId) }
+        }
+    }
     // 当前条播放时：预取后面两条首段暖 CDN，快到底提前续拉 feed
     LaunchedEffect(pager.currentPage, videos.size) {
         val cur = pager.currentPage
@@ -799,6 +828,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         modifier = Modifier.fillMaxSize().clipToBounds(),
         beyondViewportPageCount = 1,
         pageSpacing = 0.dp,
+        key = { videos[it].id },
         // 一页一停：低阈值吸附+弹簧收尾，松手必整页停住不半截（照本包 ShortDramaPlayer 写法）
         flingBehavior = PagerDefaults.flingBehavior(
             state = pager,
@@ -810,12 +840,14 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         var speed by remember(v.id) { mutableStateOf(1f) }
         var firstFrame by remember(v.id) { mutableStateOf(false) }
         val context = LocalContext.current
-        val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height) }
-        DisposableEffect(v.id) { onDispose { player.release() } }
+        val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height).also { players[v.id] = it } }
+        DisposableEffect(v.id) {
+            // 注册时兜底：当前/下一页立即预备，停稳页直接播（集中控制可能先于本页组合触发）
+            if (page == pager.currentPage || page == pager.currentPage + 1) player.prepare()
+            if (page == pager.settledPage) player.setPlaying(true)
+            onDispose { players.remove(v.id); player.release() }
+        }
         val isCurrent = pager.currentPage == page
-        // 滑动中旧页暂停、停稳当前页才播，避免两条同时出声/叠播
-        val settled = isCurrent && !pager.isScrollInProgress
-        LaunchedEffect(settled, speed) { player.setPlaying(settled, speed) }
         Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
             AndroidView(
                 factory = {
@@ -838,6 +870,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
                     v.avatar, v.commentCount, v.likeCount, speed,
                     onSpeed = {
                         speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+                        player.setSpeed(speed)
                         HjLog.add("dy", "倍速 $speed")
                     },
                     onComment = { commentFor = v; HjLog.add("dycomment", "打开评论 aweme=${v.id}") },
@@ -868,11 +901,36 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
 private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     val nav = LocalExtensionNavigator.current
     val pager = rememberPagerState(pageCount = { dramas.size })
+    // 与抖音同：集中控制播放/预备，页面不读滑动状态；提前取下一条流，滑到只剩本机 prepare
+    val players = remember { mutableMapOf<String, DyPlayer>() }
+    val streams = remember { mutableStateMapOf<String, String>() }
+    val streamErrors = remember { mutableStateMapOf<String, String>() }
+    LaunchedEffect(dramas) {
+        snapshotFlow { pager.currentPage }.collect { cur ->
+            listOfNotNull(dramas.getOrNull(cur), dramas.getOrNull(cur + 1)).forEach { d ->
+                if (streams[d.id].isNullOrEmpty() && streamErrors[d.id] == null) {
+                    runCatching { streams[d.id] = HuijingApi.hongguoFirstPlayUrl(d.id) }
+                        .onFailure {
+                            streamErrors[d.id] = it.message ?: "取流失败"
+                            HjLog.add("hongguo", "聚推取流失败 ${d.name} ${it.message}")
+                        }
+                }
+                players[d.id]?.prepare()
+            }
+        }
+    }
+    LaunchedEffect(dramas) {
+        snapshotFlow { pager.settledPage }.collect { settled ->
+            val curId = dramas.getOrNull(settled)?.id
+            players.forEach { (id, pl) -> pl.setPlaying(id == curId) }
+        }
+    }
     VerticalPager(
         state = pager,
         modifier = Modifier.fillMaxSize().clipToBounds(),
         beyondViewportPageCount = 1,
         pageSpacing = 0.dp,
+        key = { dramas[it].id },
         flingBehavior = PagerDefaults.flingBehavior(
             state = pager,
             snapPositionalThreshold = 0.2f,
@@ -881,27 +939,21 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     ) { page ->
         val d = dramas[page]
         var liked by remember(d.id) { mutableStateOf(false) }
-        var stream by remember(d.id) { mutableStateOf("") }
-        var playError by remember(d.id) { mutableStateOf<String?>(null) }
+        val stream = streams[d.id] ?: ""
+        val playError = streamErrors[d.id]
         val isCurrent = pager.currentPage == page
-        LaunchedEffect(d.id, isCurrent) {
-            if (isCurrent && stream.isEmpty() && playError == null) {
-                runCatching { stream = HuijingApi.hongguoFirstPlayUrl(d.id) }
-                    .onFailure {
-                        playError = it.message
-                        HjLog.add("hongguo", "聚推取流失败 ${d.name} ${it.message}")
-                    }
-            }
-        }
         var firstFrame by remember(d.id) { mutableStateOf(false) }
         val context = LocalContext.current
         // 与抖音共用播放器：原始比例居中裁剪填满，不拉伸；滑走暂停、滑回续播
         val player = remember(d.id, stream) {
-            if (stream.isEmpty()) null else DyPlayer(context, stream, tag = "hongguo")
+            if (stream.isEmpty()) null else DyPlayer(context, stream, tag = "hongguo").also { players[d.id] = it }
         }
-        DisposableEffect(player) { onDispose { player?.release() } }
-        val settled = isCurrent && !pager.isScrollInProgress
-        LaunchedEffect(player, settled) { player?.setPlaying(settled, 1f) }
+        DisposableEffect(player) {
+            // 流到手即预备（当前/下一页由集中控制触发 prepare，这里兜底当前页）
+            if (player != null && (page == pager.currentPage || page == pager.currentPage + 1)) player.prepare()
+            if (player != null && page == pager.settledPage) player.setPlaying(true)
+            onDispose { if (player != null) players.remove(d.id); player?.release() }
+        }
         Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
             if (player != null) {
                 AndroidView(
