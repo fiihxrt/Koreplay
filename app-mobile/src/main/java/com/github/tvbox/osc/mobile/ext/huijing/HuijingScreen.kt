@@ -213,27 +213,45 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 改为进页、切模式/页签、回前台各藏一次（事件触发、非每帧强藏，不卡滑动）。
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(Unit) {
-        val controller = (context as? Activity)?.window?.insetsController
-        fun hideBars() {
+        // 照原生播放器窗口写法：穿透 ContextWrapper 找 Activity（旧写法 as? Activity
+        // 在插件包装层拿不到，藏栏/挖孔设置静默不执行），窗口挖孔铺满短边
+        // （SHORT_EDGES，原生 RfwDrawer/MainActivity 同款），横屏内容铺进挖孔侧
+        // 不留左边白边。只在汇璟页生效，退出恢复原模式，其它页安全区不动。
+        val activity = context.findHjActivity()
+        val window = activity?.window
+        val controller = window?.insetsController
+        val prevCutout = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P)
+            window?.attributes?.layoutInDisplayCutoutMode else null
+        fun applyWindow() {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && window != null) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
             controller?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             // 状态栏+导航栏一起藏（照原生 ShortDramaPlayer hide systemBars）：
             // 只藏状态栏时横屏底部留一条白色导航栏白横，画面贴不了底。
             controller?.hide(WindowInsets.Type.systemBars())
         }
-        hideBars()
-        HjLog.add("ui", "隐藏状态栏 controller=${controller != null}")
+        applyWindow()
+        HjLog.add("ui", "隐藏状态栏 controller=${controller != null} activity=${activity != null} cutout=$prevCutout")
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) hideBars()
+            if (event == Lifecycle.Event.ON_RESUME) applyWindow()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P &&
+                window != null && prevCutout != null) {
+                window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = prevCutout }
+            }
             controller?.show(WindowInsets.Type.systemBars())
             HjLog.add("ui", "恢复状态栏")
         }
     }
     LaunchedEffect(mode, tab) {
-        val controller = (context as? Activity)?.window?.insetsController
+        val controller = context.findHjActivity()?.window?.insetsController
         controller?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsets.Type.systemBars())
     }
@@ -867,6 +885,18 @@ private tailrec fun Context.findHjActivity(): Activity? = when (this) {
 // 退出交还系统（UNSPECIFIED，照原生 releaseOrientation）。
 private fun setHjFullscreen(activity: Activity?, on: Boolean, tag: String, landscape: Boolean) {
     HuijingStore.dyFullscreen = on
+    // 全屏照原生播放器窗口：挖孔铺满短边+藏系统栏，横屏左边不留白边
+    if (on && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+        activity?.window?.let { w ->
+            w.attributes = w.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            w.insetsController?.systemBarsBehavior =
+                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            w.insetsController?.hide(WindowInsets.Type.systemBars())
+        }
+    }
     activity?.requestedOrientation =
         if (on) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
