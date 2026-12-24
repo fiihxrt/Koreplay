@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-24 23:00",
+  "updatedAt": "2026-12-24 23:18",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.16",
           "abi": "universal",
           "versionCode": 1006016,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.16-f84a1751062e.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.16-ea30324ac1f4.apk",
           "size": 16611595,
-          "sha256": "f84a1751062e8ccdac4dfd5a873829ec0cac92ad501c85841579a69577c0ed82"
+          "sha256": "ea30324ac1f4f84f98897c0708b235b7d0081326eab7b6d4d2c23210f7e008a4"
         }
       ]
     },
@@ -29,16 +29,16 @@
         {
           "version": "1.0.8",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.8-5c01dc1470a3.koreplugin",
-          "size": 5415122,
-          "sha256": "5c01dc1470a310a70708f62cab4ef7068c2af5109cf3c2baf03cf48dbb4d3fc7"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.8-f947df12a739.koreplugin",
+          "size": 5415193,
+          "sha256": "f947df12a739b5a8e3873805becd210877cbba3e18bf1a69b730f210cc1a10c2"
         },
         {
           "version": "1.0.8",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.8-166df6641b3d.koreplugin",
-          "size": 5414803,
-          "sha256": "166df6641b3d0d77cb690e6bbabf07c155a456bc5364314c603ad3d4aff72135"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.8-c8957f837277.koreplugin",
+          "size": 5414879,
+          "sha256": "c8957f8372775aa240f51ea244edf28908a7406c4ea56ad0f9f0102fed3d9ce6"
         }
       ]
     },
