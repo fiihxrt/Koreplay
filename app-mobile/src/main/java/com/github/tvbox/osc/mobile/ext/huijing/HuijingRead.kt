@@ -114,6 +114,8 @@ fun HjComicPane() {
     var openComic by remember { mutableStateOf<HjComic?>(null) }
     var openDetail by remember { mutableStateOf<HjComicDetail?>(null) }
     var readerIndex by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(readerIndex) { HuijingStore.comicReaderOpen = readerIndex != null }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { HuijingStore.comicReaderOpen = false } }
 
     LaunchedEffect(source, submittedKw, reload) {
         loading = true; error = null

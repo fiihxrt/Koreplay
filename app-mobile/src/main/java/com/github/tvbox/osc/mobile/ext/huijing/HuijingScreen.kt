@@ -155,6 +155,7 @@ object HuijingStore {
     var dyCookie by mutableStateOf("")
     var dyFullscreen by mutableStateOf(false)
     var detailOpen by mutableStateOf(false) // 详情页打开时藏抖音/红果顶部汇璟标题防重叠
+    var comicReaderOpen by mutableStateOf(false) // 漫画阅读页藏汇璟底栏，图铺满
     // 倍速全局记住：滑到下一部/下一条保持所选倍速（旧写法 remember(id) 每部重置 1.0）
     var playSpeed by mutableStateOf(1f)
     fun updatePlaySpeed(v: Float) {
@@ -336,7 +337,7 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 横屏适配照 Apple Music @media landscape：刷剧横屏藏底栏让画面铺满，竖屏恢复底栏
     val rootConfig = LocalConfiguration.current
     val landscape = rootConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    Column(Modifier.fillMaxSize().background(Bg).padding(bottom = if (HuijingStore.dyFullscreen || landscape) 0.dp else bottomPadding)) {
+    Column(Modifier.fillMaxSize().background(Bg).padding(bottom = if (HuijingStore.dyFullscreen || HuijingStore.comicReaderOpen || landscape) 0.dp else bottomPadding)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 HjTab.DOUYIN -> DouyinPane(0)
@@ -349,7 +350,7 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 HjTab.MINE -> MinePane { mode = null }
             }
         }
-        if (tabs.isNotEmpty() && !HuijingStore.dyFullscreen && !(landscape && mode == HjMode.DRAMA)) Row(
+        if (tabs.isNotEmpty() && !HuijingStore.dyFullscreen && !HuijingStore.comicReaderOpen && !(landscape && mode == HjMode.DRAMA)) Row(
             Modifier.fillMaxWidth().background(Color(0xF50A0A0E)).padding(top = 7.dp, bottom = 6.dp),
         ) {
             tabs.forEach { t ->
