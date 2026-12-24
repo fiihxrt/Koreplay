@@ -313,7 +313,7 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         HjMode.READ -> listOf(HjTab.READ, HjTab.COMIC, HjTab.AUDIO, HjTab.MINE)
         else -> emptyList()
     }
-    Column(Modifier.fillMaxSize().background(Bg).padding(bottom = bottomPadding)) {
+    Column(Modifier.fillMaxSize().background(Bg).padding(bottom = if (HuijingStore.dyFullscreen) 0.dp else bottomPadding)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 HjTab.DOUYIN -> DouyinPane(0)
@@ -687,8 +687,11 @@ private class DyPlayer(
     private var released = false
     private var wantPlay = false
     private var speed = 1f
-    private var videoW = knownWidth
-    private var videoH = knownHeight
+    var videoW = knownWidth
+        private set
+    var videoH = knownHeight
+        private set
+    val isLandscape: Boolean get() = videoW > videoH && videoH > 0
     var onFirstFrame: (() -> Unit)? = null
 
     init {
@@ -697,7 +700,9 @@ private class DyPlayer(
         exo.setVideoTextureView(view)
         exo.addListener(object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                val w = videoSize.width; val h = videoSize.height
+                val rotated = videoSize.rotationDegrees == 90 || videoSize.rotationDegrees == 270
+                val w = if (rotated) videoSize.height else videoSize.width
+                val h = if (rotated) videoSize.width else videoSize.height
                 if (w > 0 && h > 0 && (w != videoW || h != videoH)) {
                     videoW = w; videoH = h
                     HjLog.add(tag, "视频尺寸 ${w}x$h")
@@ -813,19 +818,32 @@ private class DyPlayer(
     }
 }
 
+// 照原生 ShortDrama findDramaActivity：穿透 ContextWrapper 找 Activity。
+// 插件 LocalContext 可能是包装层，直接 as? Activity 拿不到时 requestedOrientation
+// 静默不执行，横屏全屏只藏 UI 不转屏，画面缩在竖屏中间（真机实证）。
+private tailrec fun Context.findHjActivity(): Activity? = when (this) {
+    is Activity -> this
+    is android.content.ContextWrapper -> baseContext.findHjActivity()
+    else -> null
+}
+
 @Composable
 private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     val pager = rememberPagerState(pageCount = { videos.size })
     var commentFor by remember { mutableStateOf<HuijingApi.DyVideo?>(null) }
-    val activity = LocalContext.current as? Activity
+    val players = remember { mutableMapOf<String, DyPlayer>() }
+    val activity = LocalContext.current.findHjActivity()
     fun setFullscreen(on: Boolean, v: HuijingApi.DyVideo?) {
         HuijingStore.dyFullscreen = on
+        // 横竖以播放器真实尺寸为准，接口 width/height 可能为 0 或与旋转后不一致，
+        // 只靠接口判会把横屏视频锁成竖屏（竖着点没事、横着不行根因）。
+        val landscape = v?.let { players[it.id]?.isLandscape } ?: (v != null && v.width > v.height)
         activity?.requestedOrientation = when {
             !on -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            v != null && v.width > v.height -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
-        HjLog.add("dy", "全屏=$on 横屏=${v != null && v.width > v.height}")
+        HjLog.add("dy", "全屏=$on 横屏=$landscape activity=${activity != null}")
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -840,7 +858,6 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     }
     // 播放控制集中走 snapshotFlow：页面组合不再读 currentPage/isScrollInProgress，
     // 滑动中不触发三页重组（刷着卡主因）。停稳页才播、其余暂停；只预备当前+下一页。
-    val players = remember { mutableMapOf<String, DyPlayer>() }
     LaunchedEffect(videos) {
         snapshotFlow { pager.currentPage }.collect { cur ->
             videos.getOrNull(cur)?.let { players[it.id]?.prepare() }
@@ -963,13 +980,18 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     val epTotals = remember { mutableStateMapOf<String, Int>() }
     val intros = remember { mutableStateMapOf<String, String>() }
     var relatedPlay by remember { mutableStateOf<HuijingApi.Drama?>(null) }
-    val activity = LocalContext.current as? Activity
-    fun setDramaFullscreen(on: Boolean) {
+    val activity = LocalContext.current.findHjActivity()
+    fun setDramaFullscreen(on: Boolean, drama: HuijingApi.Drama? = null) {
         HuijingStore.dyFullscreen = on
-        activity?.requestedOrientation =
-            if (on) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        HjLog.add("hongguo", "全屏=$on")
+        // 红果多为横屏剧：照原生 ShortDrama 全屏锁横屏满屏，旧写法写死竖屏，
+        // 横屏剧全屏仍缩在竖屏中间上下黑边。竖屏剧保持竖屏。
+        val landscape = drama?.let { players[it.id]?.isLandscape } ?: true
+        activity?.requestedOrientation = when {
+            !on -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        HjLog.add("hongguo", "全屏=$on 横屏=$landscape activity=${activity != null}")
     }
     DisposableEffect(Unit) {
         onDispose { if (HuijingStore.dyFullscreen) setDramaFullscreen(false) }
@@ -1133,7 +1155,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                         player.setSpeed(next)
                         HjLog.add("hongguo", "倍速 $next")
                     },
-                    onFullscreen = { setDramaFullscreen(true) },
+                    onFullscreen = { setDramaFullscreen(true, d) },
                 )
             }
             if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 26.dp)) {
