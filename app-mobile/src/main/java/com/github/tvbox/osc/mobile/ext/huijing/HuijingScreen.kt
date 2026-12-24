@@ -701,7 +701,7 @@ private class DyPlayer(
         exo.setVideoTextureView(view)
         exo.addListener(object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                val rotated = videoSize.rotationDegrees == 90 || videoSize.rotationDegrees == 270
+                val rotated = videoSize.unappliedRotationDegrees == 90 || videoSize.unappliedRotationDegrees == 270
                 val w = if (rotated) videoSize.height else videoSize.width
                 val h = if (rotated) videoSize.width else videoSize.height
                 if (w > 0 && h > 0 && (w != videoW || h != videoH)) {
