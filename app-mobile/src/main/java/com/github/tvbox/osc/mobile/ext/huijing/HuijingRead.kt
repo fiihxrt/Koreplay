@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -460,8 +469,11 @@ private fun HjChapSearchField(query: String, onQueryChange: (String) -> Unit) {
     }
 }
 
-// 阅读器：竖向滚动全图，点中间出上下栏，上一章/下一章，章名+页码；
-// 横屏图限宽 720dp 居中，竖屏满宽。
+// 阅读器照聚多星截图抄（Kimura 截图 workspace/user/files/1001494746_3_9a6b.jpg）：
+// 顶栏毛玻璃胶囊（目录圆钮+漫画名·章节+调色+收藏），底栏毛玻璃面板
+// （进度滑杆、上一章/页码/下一章、下载/漫画/滚动/设置四钮）。
+// 毛玻璃照聚多星 CSS backdrop-filter blur(14px) saturate(1.4)+边框 rgba(255,255,255,.16)，
+// Compose 无 backdrop blur，用半透明灰+白边近似同形态。点中间出上下栏，竖滚全图。
 @Composable
 private fun HjComicReaderPane(
     source: HjComicSource,
@@ -473,19 +485,37 @@ private fun HjComicReaderPane(
     onClose: () -> Unit,
 ) {
     val chapter = chapters[index]
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var images by remember { mutableStateOf<List<String>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
-    var barsVisible by remember { mutableStateOf(false) }
+    var barsVisible by remember { mutableStateOf(true) }
+    var showDirectory by remember { mutableStateOf(false) }
+    var showPalette by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var brightness by remember { mutableStateOf(0f) } // 0原图，>0压暗
+    var warm by remember { mutableStateOf(false) }
+    var autoScroll by remember { mutableStateOf(false) }
+    var scrollSpeed by remember { mutableStateOf(1) } // 1慢2中3快
+    var downloadState by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val page by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
     val landscape = HjReadLandscape
+    val favorite = HuijingStore.favorites.contains(comicName)
 
-    BackHandler { onClose() }
+    BackHandler {
+        when {
+            showDirectory -> showDirectory = false
+            showPalette -> showPalette = false
+            showSettings -> showSettings = false
+            else -> onClose()
+        }
+    }
 
     LaunchedEffect(source, comicId, chapter.id, reload) {
-        loading = true; error = null; images = emptyList()
+        loading = true; error = null; images = emptyList(); downloadState = null
         try {
             images = HjComicApi.chapterImages(source, comicId, chapter.id)
             HjLog.add("comic", "阅读「${chapter.title}」图片 ${images.size} 张")
@@ -500,6 +530,53 @@ private fun HjComicReaderPane(
         loading = false
     }
 
+    // 滚动：自动竖滚，速度三档，到底停
+    LaunchedEffect(autoScroll, scrollSpeed, images.size) {
+        if (!autoScroll) return@LaunchedEffect
+        while (autoScroll) {
+            val step = when (scrollSpeed) { 1 -> 2f; 2 -> 5f; else -> 10f }
+            val moved = listState.scrollByCompat(step)
+            if (!moved) { autoScroll = false; break }
+            kotlinx.coroutines.delay(16)
+        }
+    }
+
+    fun downloadChapter() {
+        if (images.isEmpty() || downloadState?.startsWith("下载中") == true) return
+        downloadState = "下载中 0/${images.size}"
+        scope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(
+                        context.getExternalFilesDir(null), "huijing-comic/$comicName/${chapter.title}"
+                    )
+                    dir.mkdirs()
+                    var ok = 0
+                    images.forEachIndexed { i, url ->
+                        runCatching {
+                            val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                            conn.connectTimeout = 15000; conn.readTimeout = 30000
+                            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14)")
+                            conn.inputStream.use { input ->
+                                java.io.File(dir, "%03d.jpg".format(i + 1)).outputStream().use {
+                                    input.copyTo(it)
+                                }
+                            }
+                            ok++
+                        }
+                        downloadState = "下载中 $ok/${images.size}"
+                    }
+                    ok to dir.absolutePath
+                }
+            }
+            downloadState = result.fold(
+                onSuccess = { (ok, path) -> "已下载 $ok/${images.size} 页到 $path" },
+                onFailure = { "下载失败：${it.message ?: ""}" },
+            )
+            HjLog.add("comic", downloadState ?: "")
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (loading || error != null) {
             HjReadLoadingError(loading, error) { reload++ }
@@ -508,8 +585,6 @@ private fun HjComicReaderPane(
                 state = listState,
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) {
                     detectTapGestures { offset ->
-                        // 点中间区域（横 25%–75%、纵 30%–70%）切换上下栏；
-                        // 拖动滚动由 LazyColumn 消费，tap 检测不挡滚动。
                         val cx = offset.x in size.width * 0.25f..size.width * 0.75f
                         val cy = offset.y in size.height * 0.30f..size.height * 0.70f
                         if (cx && cy) barsVisible = !barsVisible
@@ -528,80 +603,257 @@ private fun HjComicReaderPane(
                     }
                 }
             }
+            // 调色：压暗/暖色罩层
+            if (brightness > 0f) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = brightness)))
+            }
+            if (warm) {
+                Box(Modifier.fillMaxSize().background(Color(0xFFFF9A3C).copy(alpha = 0.12f)))
+            }
         }
 
-        // 上栏：返回 + 章名 + 页码（加载/出错时常显，保证能退）
+        val showBars = barsVisible || loading || error != null
+        // 顶栏毛玻璃胶囊：目录 + 漫画名·章节 + 调色 + 收藏
         AnimatedVisibility(
-            visible = barsVisible || loading || error != null,
+            visible = showBars,
             enter = fadeIn() + slideInVertically { -it },
             exit = fadeOut() + slideOutVertically { -it },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Row(
-                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f))
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xFF3A3A42).copy(alpha = 0.55f))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack, "返回章节目录", tint = Color.White,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onClose() }
-                        .padding(10.dp).size(22.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        chapter.title, color = Color.White, fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        comicName, color = HjReadDim, fontSize = 12.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                HjReaderCircleBtn(Icons.AutoMirrored.Rounded.FormatListBulleted, "目录") {
+                    showDirectory = true
                 }
-                if (images.isNotEmpty()) Text(
-                    "$page / ${images.size} 页", color = HjReadDim, fontSize = 12.5.sp,
-                    modifier = Modifier.padding(end = 12.dp),
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "$comicName · ${chapter.title}", color = Color.White, fontSize = 16.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                HjReaderCircleBtn(Icons.Rounded.Palette, "调色") { showPalette = !showPalette }
+                Spacer(Modifier.width(8.dp))
+                HjReaderCircleBtn(
+                    if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, "收藏",
+                    tint = if (favorite) Color(0xFFFFB02E) else Color.White,
+                ) { HuijingStore.toggleFavorite(comicName) }
             }
         }
 
-        // 下栏：上一章 / 章序 / 下一章
+        // 底栏毛玻璃面板：进度 + 上一章/页码/下一章 + 下载/漫画/滚动/设置
         AnimatedVisibility(
-            visible = barsVisible || loading || error != null,
+            visible = showBars,
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Row(
-                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF3A3A42).copy(alpha = 0.55f))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
-                val hasPrev = index > 0
-                val hasNext = index < chapters.lastIndex
-                Text(
-                    "上一章", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (hasPrev) Color.White else HjReadDim,
-                    modifier = Modifier.clip(RoundedCornerShape(50))
-                        .background(if (hasPrev) HjReadAccent else HjReadCard)
-                        .clickable(enabled = hasPrev) { onIndexChange(index - 1) }
-                        .padding(horizontal = 20.dp, vertical = 9.dp),
+                androidx.compose.material3.Slider(
+                    value = if (images.isEmpty()) 0f else (page - 1).toFloat(),
+                    onValueChange = { v ->
+                        if (images.isNotEmpty()) scope.launch {
+                            listState.scrollToItem(v.toInt().coerceIn(0, images.lastIndex))
+                        }
+                    },
+                    valueRange = 0f..maxOf(1, images.size - 1).toFloat(),
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White.copy(alpha = 0.85f),
+                        inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                    ),
                 )
-                Text(
-                    "${index + 1} / ${chapters.size} 章", color = HjReadDim, fontSize = 12.5.sp,
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    val hasPrev = index > 0
+                    val hasNext = index < chapters.lastIndex
+                    Text(
+                        "上一章", fontSize = 15.sp,
+                        color = if (hasPrev) Color.White else Color.White.copy(alpha = 0.4f),
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.35f))
+                            .clickable(enabled = hasPrev) { onIndexChange(index - 1) }
+                            .padding(horizontal = 22.dp, vertical = 10.dp),
+                    )
+                    Text(
+                        if (images.isEmpty()) "0/0" else "$page/${images.size}",
+                        color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp,
+                    )
+                    Text(
+                        "下一章", fontSize = 15.sp,
+                        color = if (hasNext) Color.White else Color.White.copy(alpha = 0.4f),
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.35f))
+                            .clickable(enabled = hasNext) { onIndexChange(index + 1) }
+                            .padding(horizontal = 22.dp, vertical = 10.dp),
+                    )
+                }
+                downloadState?.let {
+                    Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 8.dp))
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                    HjReaderTool(Icons.Rounded.Download, "下载") { downloadChapter() }
+                    HjReaderTool(Icons.Rounded.BarChart, "漫画") { onClose() }
+                    HjReaderTool(
+                        Icons.Rounded.Speed, if (autoScroll) "停止" else "滚动",
+                        tint = if (autoScroll) HjReadAccent else Color.White,
+                    ) { autoScroll = !autoScroll }
+                    HjReaderTool(Icons.Rounded.Settings, "设置") { showSettings = !showSettings }
+                }
+            }
+        }
+
+        // 目录抽屉
+        if (showDirectory) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+                .clickable { showDirectory = false }) {
+                Column(
+                    Modifier.align(Alignment.CenterStart).fillMaxWidth(0.78f).fillMaxSize()
+                        .background(HjReadBg).clickable(enabled = false) {}
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Text("$comicName · 目录", color = Color.White, fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        items(chapters.size, key = { it }) { i ->
+                            Text(
+                                chapters[i].title, fontSize = 15.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (i == index) HjReadAccent else Color.White,
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    showDirectory = false
+                                    if (i != index) onIndexChange(i)
+                                }.padding(vertical = 12.dp),
+                            )
+                            Box(Modifier.fillMaxWidth().height(0.7.dp).background(HjReadLine))
+                        }
+                    }
+                }
+            }
+        }
+
+        // 调色面板
+        if (showPalette) {
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF2A2A33).copy(alpha = 0.92f))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text("调色", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text("压暗", color = HjReadDim, fontSize = 13.sp)
+                androidx.compose.material3.Slider(
+                    value = brightness, onValueChange = { brightness = it },
+                    valueRange = 0f..0.7f, modifier = Modifier.width(200.dp),
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = Color.White, activeTrackColor = HjReadAccent,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                    ),
                 )
-                Text(
-                    "下一章", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (hasNext) Color.White else HjReadDim,
-                    modifier = Modifier.clip(RoundedCornerShape(50))
-                        .background(if (hasNext) HjReadAccent else HjReadCard)
-                        .clickable(enabled = hasNext) { onIndexChange(index + 1) }
-                        .padding(horizontal = 20.dp, vertical = 9.dp),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("暖色护眼", color = Color.White, fontSize = 14.sp,
+                        modifier = Modifier.weight(1f))
+                    Text(
+                        if (warm) "开" else "关", fontSize = 14.sp,
+                        color = if (warm) Color.White else HjReadDim,
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                            .background(if (warm) HjReadAccent else HjReadCard)
+                            .clickable { warm = !warm }
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+
+        // 设置面板
+        if (showSettings) {
+            Column(
+                Modifier.align(Alignment.BottomEnd).padding(bottom = 190.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF2A2A33).copy(alpha = 0.92f))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text("设置", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Text("滚动速度", color = HjReadDim, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1 to "慢", 2 to "中", 3 to "快").forEach { (v, label) ->
+                        Text(
+                            label, fontSize = 14.sp,
+                            color = if (scrollSpeed == v) Color.White else HjReadDim,
+                            modifier = Modifier.clip(RoundedCornerShape(50))
+                                .background(if (scrollSpeed == v) HjReadAccent else HjReadCard)
+                                .clickable { scrollSpeed = v }
+                                .padding(horizontal = 18.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("第 ${index + 1} / ${chapters.size} 章 · 共 ${images.size} 页",
+                    color = HjReadDim, fontSize = 13.sp)
             }
         }
     }
 }
+
+@Composable
+private fun HjReaderCircleBtn(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    desc: String,
+    tint: Color = Color.White,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color.Black.copy(alpha = 0.35f)).clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, desc, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun HjReaderTool(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color = Color.White,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable { onClick() }.padding(horizontal = 14.dp, vertical = 2.dp),
+    ) {
+        Icon(icon, label, tint = tint, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = tint.copy(alpha = 0.9f), fontSize = 12.sp)
+    }
+}
+
+private suspend fun androidx.compose.foundation.lazy.LazyListState.scrollByCompat(px: Float): Boolean =
+    scrollBy(px) != 0f
+
 
 // ---------------- 阅读 ----------------
 
