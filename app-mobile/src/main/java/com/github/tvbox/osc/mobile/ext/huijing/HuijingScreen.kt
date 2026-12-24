@@ -85,6 +85,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -314,7 +315,10 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         HjMode.READ -> listOf(HjTab.READ, HjTab.COMIC, HjTab.AUDIO, HjTab.MINE)
         else -> emptyList()
     }
-    Column(Modifier.fillMaxSize().background(Bg).padding(bottom = if (HuijingStore.dyFullscreen) 0.dp else bottomPadding)) {
+    // 横屏适配照 Apple Music @media landscape：刷剧横屏藏底栏让画面铺满，竖屏恢复底栏
+    val rootConfig = LocalConfiguration.current
+    val landscape = rootConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    Column(Modifier.fillMaxSize().background(Bg).padding(bottom = if (HuijingStore.dyFullscreen || landscape) 0.dp else bottomPadding)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 HjTab.DOUYIN -> DouyinPane(0)
@@ -327,7 +331,7 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 HjTab.MINE -> MinePane { mode = null }
             }
         }
-        if (tabs.isNotEmpty() && !HuijingStore.dyFullscreen) Row(
+        if (tabs.isNotEmpty() && !HuijingStore.dyFullscreen && !(landscape && mode == HjMode.DRAMA)) Row(
             Modifier.fillMaxWidth().background(Color(0xF50A0A0E)).padding(top = 7.dp, bottom = 6.dp),
         ) {
             tabs.forEach { t ->
@@ -475,7 +479,8 @@ private fun DouyinPane(initialMode: Int = 0) {
             }
             else -> DramaFeed(dramas)
         }
-        if (!HuijingStore.dyFullscreen && !HuijingStore.detailOpen) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp)) {
+        val paneLandscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (!HuijingStore.dyFullscreen && !HuijingStore.detailOpen && !(paneLandscape && mode != 0)) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = if (paneLandscape) 4.dp else 12.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -817,6 +822,14 @@ private class DyPlayer(
         return (exo.currentPosition.toFloat() / dur).coerceIn(0f, 1f)
     }
 
+    /** 照猫源 Apple Music：resize/orientationchange 后延时重算（120/350ms），
+     *  等新横竖尺寸落定再按实际宽高铺满，横竖都不缩小。 */
+    fun refreshCrop() {
+        applyCrop()
+        view.postDelayed({ applyCrop() }, 120)
+        view.postDelayed({ applyCrop() }, 350)
+    }
+
     fun setSpeed(speed: Float) {
         this.speed = speed
         applyState()
@@ -915,6 +928,11 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         var firstFrame by remember(v.id) { mutableStateOf(false) }
         val context = LocalContext.current
         val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height).also { players[v.id] = it; it.setSpeed(HuijingStore.playSpeed) } }
+        val dyConfig = LocalConfiguration.current
+        LaunchedEffect(dyConfig.orientation, dyConfig.screenWidthDp, dyConfig.screenHeightDp) {
+            HjLog.add("dy", "方向变化 orientation=${dyConfig.orientation} ${dyConfig.screenWidthDp}x${dyConfig.screenHeightDp}dp")
+            player.refreshCrop()
+        }
         DisposableEffect(v.id) {
             // 注册时兜底：当前/下一页立即预备，停稳页直接播（集中控制可能先于本页组合触发）
             if (page == pager.currentPage) player.prepare()
@@ -1016,6 +1034,12 @@ private fun DramaPlayPage(
     }
     DisposableEffect(pageKey) {
         onDispose { onPlayer(pageKey, null); player.release() }
+    }
+    // 横竖适配照 Apple Music：方向/尺寸变了延时重算画面铺满（@media 两套布局的 Compose 版）
+    val playConfig = LocalConfiguration.current
+    LaunchedEffect(playConfig.orientation, playConfig.screenWidthDp, playConfig.screenHeightDp) {
+        HjLog.add("hongguo", "方向变化 orientation=${playConfig.orientation} ${playConfig.screenWidthDp}x${playConfig.screenHeightDp}dp")
+        player.refreshCrop()
     }
     LaunchedEffect(stream) {
         if (stream.isNotEmpty()) {
@@ -1753,7 +1777,10 @@ private fun TheatrePane() {
         }
         if (loading || error != null) LoadingError(loading, error) { reload++ }
         else LazyVerticalGrid(
-            GridCells.Fixed(3),
+            // 横竖列数照 Apple Music 频道网格：竖屏3列，横屏按宽铺满多列
+            GridCells.Fixed(
+                if (LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 6 else 3
+            ),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
