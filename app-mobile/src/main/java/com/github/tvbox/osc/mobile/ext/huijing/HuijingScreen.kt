@@ -152,6 +152,7 @@ object HuijingStore {
     val cats = mutableStateListOf<String>()
     var dyCookie by mutableStateOf("")
     var dyFullscreen by mutableStateOf(false)
+    var detailOpen by mutableStateOf(false) // 详情页打开时藏抖音/红果顶部汇璟标题防重叠
     // 倍速全局记住：滑到下一部/下一条保持所选倍速（旧写法 remember(id) 每部重置 1.0）
     var playSpeed by mutableStateOf(1f)
     fun updatePlaySpeed(v: Float) {
@@ -474,7 +475,7 @@ private fun DouyinPane(initialMode: Int = 0) {
             }
             else -> DramaFeed(dramas)
         }
-        if (!HuijingStore.dyFullscreen) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp)) {
+        if (!HuijingStore.dyFullscreen && !HuijingStore.detailOpen) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 12.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1374,6 +1375,10 @@ private fun RelatedPage(drama: HuijingApi.Drama, onClose: () -> Unit, onPick: (H
         guess = HuijingApi.hongguoGuess(drama.id).filter { it.pic.isNotEmpty() }
     }
     val bg = Color(0xFF26224E); val card = Color(0xFF3A3670)
+    DisposableEffect(Unit) {
+        HuijingStore.detailOpen = true
+        onDispose { HuijingStore.detailOpen = false }
+    }
     Column(Modifier.fillMaxSize().background(bg)) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -1423,22 +1428,6 @@ private fun RelatedPage(drama: HuijingApi.Drama, onClose: () -> Unit, onPick: (H
                             Text(name, color = Color.White, fontSize = 12.sp, maxLines = 1,
                                 modifier = Modifier.padding(top = 4.dp))
                         } }
-                    }
-                }
-            }
-            item {
-                // 红果分卡：无评分字段显未开分，收藏人数=followed_cnt 真数
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card)
-                    .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(detail?.score?.takeIf { it.isNotEmpty() } ?: "未开分", color = Color.White,
-                        fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(18.dp))
-                    Column {
-                        Text("红果分", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                        Text(detail?.followedCnt?.takeIf { it > 0 }?.let { "${formatCount(it)}人收藏" }
-                            ?: detail?.stats?.firstOrNull { it.first == "追剧" }?.let { "${it.second}人收藏" }
-                            ?: if (detail == null) "收藏人数加载中" else "收藏人数暂无",
-                            color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
                     }
                 }
             }
