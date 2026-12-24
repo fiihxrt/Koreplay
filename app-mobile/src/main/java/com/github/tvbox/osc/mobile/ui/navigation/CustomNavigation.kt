@@ -326,10 +326,11 @@ fun SharedNavigationBar(
         // 滑动导航（分体导航与滑动导航布局）：主胶囊默认只露五个，其余不收进「更多」菜单，
         // 全部入口排成一行向左滑动查看（短剧/汇璟/音乐/设置等都在后面）；
         // 分体导航右边独立的搜索圆钮保持不变，滑动导航是整条胶囊滑动。
-        val splitScroll = (showSplit || config.layout == NavLayout.ISLANDS) && eligible.size > 5
+        val slidingVisible = if (config.slidingVisibleItems > 0) config.slidingVisibleItems else 5
+        val splitScroll = (showSplit || config.layout == NavLayout.ISLANDS) && eligible.size > slidingVisible
         val entries = if (splitScroll) eligible else if (plan.hasMore) direct + more else direct
         // 靠左、靠右时栏宽收到内容宽度
-        val naturalCount = if (splitScroll) 5 else entries.size
+        val naturalCount = if (splitScroll) slidingVisible else entries.size
         val naturalWidth = 44.dp * naturalCount + config.itemGapDp.dp * (naturalCount - 1).coerceAtLeast(0) + 8.dp
         val rowWidth = if (config.layout != NavLayout.DOCKED && config.alignment != NavAlignment.CENTER && config.widthPercent >= 100) {
             minOf(width, naturalWidth)
@@ -364,13 +365,13 @@ fun SharedNavigationBar(
                     // 第六个起在右侧外面，手指左滑整行滚动露出；选中指示由按钮自己画，随行一起滚。
                     val scrollState = rememberScrollState()
                     val density = LocalDensity.current
-                    val itemWidth = ((mainWidth - 8.dp - config.itemGapDp.dp * 4) / 5).coerceAtLeast(40.dp)
+                    val itemWidth = ((mainWidth - 8.dp - config.itemGapDp.dp * (slidingVisible - 1)) / slidingVisible).coerceAtLeast(36.dp)
                     LaunchedEffect(selectedKey, entries.size) {
                         val idx = entries.indexOfFirst { it.key == selectedKey }
-                        if (idx >= 5) {
-                            val target = with(density) { ((itemWidth + config.itemGapDp.dp) * (idx - 4)).roundToPx() }
+                        if (idx >= slidingVisible) {
+                            val target = with(density) { ((itemWidth + config.itemGapDp.dp) * (idx - slidingVisible + 1)).roundToPx() }
                             if (animate) scrollState.animateScrollTo(target) else scrollState.scrollTo(target)
-                        } else if (idx in 0..4 && scrollState.value > 0) {
+                        } else if (idx in 0 until slidingVisible && scrollState.value > 0) {
                             // 选中回到前五个时滚回开头，恢复默认五项
                             if (animate) scrollState.animateScrollTo(0) else scrollState.scrollTo(0)
                         }

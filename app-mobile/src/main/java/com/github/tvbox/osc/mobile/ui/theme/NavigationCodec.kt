@@ -67,6 +67,7 @@ object NavigationCodec {
             addProperty("haptics", c.haptics)
             addProperty("animateIcons", c.animateIcons)
             addProperty("swipeToSwitch", c.swipeToSwitch)
+            addProperty("slidingVisibleItems", c.slidingVisibleItems)
             addProperty("hideOnScroll", c.hideOnScroll)
             addProperty("reselectScrollTop", c.reselectScrollTop)
             addProperty("quickAction", c.quickAction.name)
@@ -128,6 +129,7 @@ object NavigationCodec {
             haptics = o.bool("haptics", d.haptics),
             animateIcons = o.bool("animateIcons", d.animateIcons),
             swipeToSwitch = o.bool("swipeToSwitch", d.swipeToSwitch),
+            slidingVisibleItems = o.int("slidingVisibleItems", d.slidingVisibleItems),
             hideOnScroll = o.bool("hideOnScroll", d.hideOnScroll),
             reselectScrollTop = o.bool("reselectScrollTop", d.reselectScrollTop),
             quickAction = o.enumValue("quickAction", d.quickAction),

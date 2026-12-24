@@ -86,6 +86,8 @@ data class NavigationConfig(
     val haptics: Boolean = true,
     val animateIcons: Boolean = true,
     val swipeToSwitch: Boolean = false,
+    /** 滑动导航一屏默认露几个，0=按布局默认（分体/滑动五个、紧凑悬浮六个由预设写入） */
+    val slidingVisibleItems: Int = 0,
     val hideOnScroll: Boolean = false,
     val reselectScrollTop: Boolean = false,
     val quickAction: NavQuickAction = NavQuickAction.SEARCH,
@@ -178,6 +180,7 @@ fun normalizeNavigation(config: NavigationConfig): NavigationConfig {
         labelGapDp = config.labelGapDp.coerceIn(0, 12),
         itemGapDp = config.itemGapDp.coerceIn(0, 24),
         maxVisibleItems = if (config.maxVisibleItems <= 0) 0 else config.maxVisibleItems.coerceIn(3, 7),
+        slidingVisibleItems = if (config.slidingVisibleItems <= 0) 0 else config.slidingVisibleItems.coerceIn(3, 8),
         lightColors = config.lightColors.normalized(),
         darkColors = config.darkColors.normalized(),
         glass = config.glass.normalized(),
@@ -234,8 +237,7 @@ enum class NavigationPreset(val label: String, val description: String) {
     CLASSIC("经典磨砂", "柔和磨砂与熟悉的图文排列"),
     LIQUID("液态玻璃", "通透胶囊与流动选中镜片"),
     FLAT("简洁通栏", "干净底色，清晰直接"),
-    COMPACT("紧凑悬浮", "轻巧图标，给内容更多空间"),
-    EXPAND("标签展开", "选中时展开当前页面名称"),
+    COMPACT("紧凑悬浮", "默认六个，左滑查看其他"),
     ISLANDS("滑动导航", "默认五个，左滑查看其他"),
     SPLIT("分体导航", "主导航与独立快捷操作"),
 }
@@ -250,13 +252,11 @@ fun NavigationConfig.withPreset(preset: NavigationPreset): NavigationConfig {
         NavigationPreset.LIQUID -> base
         NavigationPreset.FLAT -> base.copy(layout = NavLayout.DOCKED, material = NavMaterial.SOLID,
             heightDp = 64, bottomGapDp = 0, sideMarginDp = 0, indicator = NavIndicator.PILL, glass = NavGlass(shadow = 0f))
-        NavigationPreset.COMPACT -> base.copy(labels = NavLabels.NEVER, heightDp = 52, widthPercent = 82,
-            material = NavMaterial.FROSTED, indicator = NavIndicator.CIRCLE)
-        NavigationPreset.EXPAND -> base.copy(labels = NavLabels.SELECTED, horizontalLabels = true,
-            expandSelected = true, indicator = NavIndicator.PILL)
+        NavigationPreset.COMPACT -> base.copy(layout = NavLayout.ISLANDS, labels = NavLabels.NEVER, heightDp = 52, widthPercent = 82,
+            material = NavMaterial.FROSTED, indicator = NavIndicator.CIRCLE, slidingVisibleItems = 6)
         NavigationPreset.ISLANDS -> base.copy(layout = NavLayout.ISLANDS, labels = NavLabels.NEVER,
-            heightDp = 56, itemGapDp = 2, indicator = NavIndicator.PILL, material = NavMaterial.LIQUID)
+            heightDp = 56, itemGapDp = 2, indicator = NavIndicator.PILL, material = NavMaterial.LIQUID, slidingVisibleItems = 5)
         NavigationPreset.SPLIT -> base.copy(layout = NavLayout.SPLIT, labels = NavLabels.NEVER,
-            heightDp = 56, indicator = NavIndicator.PILL)
+            heightDp = 56, indicator = NavIndicator.PILL, slidingVisibleItems = 5)
     }
 }
