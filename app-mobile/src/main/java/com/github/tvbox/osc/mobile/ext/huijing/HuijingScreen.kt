@@ -1067,8 +1067,14 @@ private fun DramaPlayPage(
             player.onFirstFrame = { firstFrame = true }
             player.switchTo(stream)
             if (isCurrent) player.prepare()
-            if (isSettled()) player.setPlaying(true)
+            if (isCurrent && isSettled()) player.setPlaying(true)
         }
+    }
+    // 整剧页/相关播放盖上来时推荐流 isCurrent 变 false，必须停掉底层播放器，
+    // 否则两个声音一起响（Kimura 真机）；关掉盖层恢复当前页播放
+    LaunchedEffect(isCurrent) {
+        if (!isCurrent) player.setPlaying(false)
+        else if (stream.isNotEmpty() && isSettled()) player.setPlaying(true)
     }
     LaunchedEffect(isCurrent, stream) {
         while (isCurrent && stream.isNotEmpty()) {
@@ -1248,7 +1254,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         ),
     ) { page ->
         val d = dramas[page]
-        val isCurrent = pager.currentPage == page
+        val isCurrent = pager.currentPage == page && episodeFeedFor == null && relatedPlay == null
         val curEp = epIndex[d.id] ?: 0
         LaunchedEffect(isCurrent, curEp) {
             if (isCurrent) runCatching {
