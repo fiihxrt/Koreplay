@@ -89,6 +89,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -180,19 +183,35 @@ private enum class HjTab(val label: String, val icon: ImageVector) {
 fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { HuijingStore.init(context); HjLog.add("ui", "进入汇璟") }
-    // 沉浸全屏：进汇璟藏状态栏（只藏一次，照 GD音乐/MusicK 写法），退出恢复；不反复强藏免卡滑动
+    var mode by remember { mutableStateOf<HjMode?>(null) }
+    var tab by remember { mutableStateOf(HjTab.DOUYIN) }
+    // 沉浸全屏：进汇璟藏状态栏，退出恢复。旧写法只在首次组合藏一次，系统/壳子
+    // 把栏显示回来（切页签、回前台、边缘滑动）后永不重藏，通知栏就一直挂着。
+    // 改为进页、切模式/页签、回前台各藏一次（事件触发、非每帧强藏，不卡滑动）。
+    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(Unit) {
         val controller = (context as? Activity)?.window?.insetsController
-        controller?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsets.Type.statusBars())
+        fun hideBars() {
+            controller?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsets.Type.statusBars())
+        }
+        hideBars()
         HjLog.add("ui", "隐藏状态栏 controller=${controller != null}")
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) hideBars()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             controller?.show(WindowInsets.Type.statusBars())
             HjLog.add("ui", "恢复状态栏")
         }
     }
-    var mode by remember { mutableStateOf<HjMode?>(null) }
-    var tab by remember { mutableStateOf(HjTab.DOUYIN) }
+    LaunchedEffect(mode, tab) {
+        val controller = (context as? Activity)?.window?.insetsController
+        controller?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsets.Type.statusBars())
+    }
     if (mode == null) {
         // 欢迎页照原版 CSS：径向红光+三色光晕、标题34字距8渐变、模式卡22圆角玻璃、图标52渐变
         Box(Modifier.fillMaxSize().background(Bg)) {
