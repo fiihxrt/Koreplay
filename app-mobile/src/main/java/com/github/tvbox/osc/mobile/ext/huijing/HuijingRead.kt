@@ -524,7 +524,7 @@ private suspend fun hjLoadComicBitmap(
     val cacheFile = java.io.File(
         java.io.File(context.cacheDir, "huijing-comic-img").apply { mkdirs() }, key
     )
-    val bytes: ByteArray = if (cacheFile.exists() && cacheFile.length() > 0) {
+    val bytes: ByteArray = if (withReferer && cacheFile.exists() && cacheFile.length() > 0) {
         cacheFile.readBytes()
     } else {
         val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
@@ -539,12 +539,23 @@ private suspend fun hjLoadComicBitmap(
             return@withContext null
         }
         val data = conn.inputStream.use { it.readBytes() }
+        // 只缓存能解码的图，防盗链 HTML/截断响应毒化缓存后重试永远读坏缓存
+        val probe = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size, probe)
+        if (probe.outWidth <= 0 || probe.outHeight <= 0) {
+            HjLog.add("comic", "图片非图片响应 len=${data.size} ${url.substringBefore('?')}")
+            return@withContext null
+        }
         runCatching { cacheFile.writeBytes(data) }
         data
     }
     if (bytes.isEmpty()) return@withContext null
     val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        runCatching { cacheFile.delete() }
+        return@withContext null
+    }
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) sample *= 2
     val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
@@ -560,6 +571,7 @@ private fun HjComicImage(
     contentScale: ContentScale = ContentScale.FillWidth,
     showState: Boolean = false,
     maxDim: Int = 1080,
+    fitAspect: Boolean = false,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var attempt by remember(url) { mutableStateOf(0) }
@@ -580,7 +592,11 @@ private fun HjComicImage(
             failed = true
         }
     }
-    Box(modifier.background(HjReadCard), contentAlignment = Alignment.Center) {
+    val bmp0 = bitmap
+    val sized = if (fitAspect && bmp0 != null && bmp0.height > 0) {
+        modifier.aspectRatio(bmp0.width.toFloat() / bmp0.height.toFloat())
+    } else modifier
+    Box(sized.background(HjReadCard), contentAlignment = Alignment.Center) {
         val bmp = bitmap
         if (bmp != null) {
             androidx.compose.foundation.Image(
@@ -802,6 +818,7 @@ private fun HjComicReaderPane(
                                 .fillMaxWidth().heightIn(min = 320.dp),
                             contentScale = ContentScale.FillWidth,
                             showState = true,
+                            fitAspect = true,
                         )
                     }
                 }
@@ -905,12 +922,12 @@ private fun HjComicReaderPane(
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
-                    .height(49.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(18.dp))
                     .background(Color(0xFF2A2A33).copy(alpha = 0.72f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 7.dp),
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HjReaderCircleBtn(Icons.AutoMirrored.Rounded.FormatListBulleted, "目录") {
@@ -919,7 +936,7 @@ private fun HjComicReaderPane(
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "$comicName · ${chapter.title}", color = Color.White, fontSize = 15.sp,
+                    "$comicName · ${chapter.title}", color = Color.White, fontSize = 16.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                         .basicMarquee(
@@ -957,11 +974,11 @@ private fun HjComicReaderPane(
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFF2A2A33).copy(alpha = 0.72f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
                 HjReaderThinSlider(
                     value = currentPage.toFloat(),
@@ -978,8 +995,8 @@ private fun HjComicReaderPane(
                     Text(
                         "上一章", fontSize = 14.sp,
                         color = if (hasPrev) Color.White else Color.White.copy(alpha = 0.35f),
-                        modifier = Modifier.width(72.dp).height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                        modifier = Modifier.width(76.dp).height(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(Color.Black.copy(alpha = 0.35f))
                             .clickable(enabled = hasPrev) { onIndexChange(index - 1) }
                             .padding(vertical = 8.dp),
@@ -992,8 +1009,8 @@ private fun HjComicReaderPane(
                     Text(
                         "下一章", fontSize = 14.sp,
                         color = if (hasNext) Color.White else Color.White.copy(alpha = 0.35f),
-                        modifier = Modifier.width(72.dp).height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                        modifier = Modifier.width(76.dp).height(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(Color.Black.copy(alpha = 0.35f))
                             .clickable(enabled = hasNext) { onIndexChange(index + 1) }
                             .padding(vertical = 8.dp),
@@ -1192,8 +1209,8 @@ private fun HjReaderSheet(
 @Composable
 private fun HjReaderThinSlider(value: Float, max: Float, onChange: (Float) -> Unit) {
     val fraction = if (max <= 0f) 0f else (value / max).coerceIn(0f, 1f)
-    Box(
-        Modifier.fillMaxWidth().height(24.dp)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxWidth().height(28.dp)
             .pointerInput(max) {
                 detectTapGestures { offset ->
                     if (max > 0f) onChange((offset.x / size.width).coerceIn(0f, 1f) * max)
@@ -1215,20 +1232,12 @@ private fun HjReaderThinSlider(value: Float, max: Float, onChange: (Float) -> Un
             Modifier.fillMaxWidth(fraction).height(3.dp).clip(RoundedCornerShape(50))
                 .background(Color.White)
         )
+        val thumbX = (maxWidth - 14.dp) * fraction
         Box(
-            Modifier.fillMaxWidth().padding(horizontal = 0.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(
-                Modifier.fillMaxWidth(fraction),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Box(
-                    Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(Color.White)
-                )
-            }
-        }
+            Modifier.padding(start = thumbX).size(14.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Color.White)
+        )
     }
 }
 
@@ -1432,11 +1441,11 @@ private fun HjReaderCircleBtn(
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(35.dp).clip(androidx.compose.foundation.shape.CircleShape)
+        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
             .background(Color.Black.copy(alpha = 0.35f)).clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, desc, tint = tint, modifier = Modifier.size(19.dp))
+        Icon(icon, desc, tint = tint, modifier = Modifier.size(21.dp))
     }
 }
 
@@ -1451,9 +1460,9 @@ private fun HjReaderTool(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.clickable { onClick() }.padding(horizontal = 14.dp, vertical = 2.dp),
     ) {
-        Icon(icon, label, tint = tint, modifier = Modifier.size(24.dp))
+        Icon(icon, label, tint = tint, modifier = Modifier.size(26.dp))
         Spacer(Modifier.height(3.dp))
-        Text(label, color = tint.copy(alpha = 0.9f), fontSize = 11.sp)
+        Text(label, color = tint.copy(alpha = 0.9f), fontSize = 12.sp)
     }
 }
 
