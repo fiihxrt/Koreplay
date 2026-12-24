@@ -862,7 +862,7 @@ fun HjMusicPane() {
                 error != null -> HjLoadingError(false, error) { reloadKey++ }
                 else -> LazyColumn(
                     contentPadding = PaddingValues(
-                        horizontal = 12.dp, bottom = if (landscape) 8.dp else 16.dp
+                        start = 12.dp, end = 12.dp, bottom = if (landscape) 8.dp else 16.dp
                     ),
                 ) {
                     if (searching) {
