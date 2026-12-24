@@ -480,8 +480,6 @@ private fun DouyinPane(initialMode: Int = 0) {
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("‹", color = Color.White, fontSize = 26.sp)
-                Spacer(Modifier.width(8.dp))
                 Text("汇璟", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
             }
@@ -729,6 +727,15 @@ private class DyPlayer(
             }
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
         }
+        // 重力感应旋转铺满：旋转后视图尺寸变了必须按新宽高重算变换矩阵。
+        // 旧写法只在 surface 尺寸回调里算，那时 view.width/height 还是旋转前旧值，
+        // 矩阵按竖屏算、横屏画面缩成一条（点全屏好了、横拿铺满没好根因）。
+        view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
+            if (r - l != orr - ol || b - t != ob - ot) {
+                HjLog.add(tag, "视图尺寸 ${r - l}x${b - t} 视频 ${videoW}x$videoH")
+                applyCrop()
+            }
+        }
     }
 
     /** 延迟预备：只当前页和下一页 prepare，预载态缓冲预算 2 秒/4MB 封顶不抢当前页。 */
@@ -766,7 +773,11 @@ private class DyPlayer(
      */
     private fun applyCrop() {
         val w = view.width; val h = view.height
-        if (w <= 0 || h <= 0 || videoW <= 0 || videoH <= 0) return
+        if (w <= 0 || h <= 0 || videoW <= 0 || videoH <= 0) {
+            // 尺寸还没落定（旋转中）等下一帧布局再算，不拿旧尺寸定矩阵
+            if (videoW > 0 && videoH > 0) view.post { applyCrop() }
+            return
+        }
         // ratio>1 视频相对视图更宽
         val ratio = (videoW.toFloat() / videoH) / (w.toFloat() / h)
         val sameOrientation = (videoW < videoH && w < h) || (videoW > videoH && w > h)
@@ -828,6 +839,17 @@ private tailrec fun Context.findHjActivity(): Activity? = when (this) {
     else -> null
 }
 
+// 全屏共用写法（抖音/红果/整剧页同一个）：点全屏不强制旋转，感应方向，
+// 竖拿竖屏全屏、横拿重力感应自动横屏铺满（Kimura 定，照原生 FULL_SENSOR）；
+// 退出交还系统（UNSPECIFIED，照原生 releaseOrientation）。
+private fun setHjFullscreen(activity: Activity?, on: Boolean, tag: String, landscape: Boolean) {
+    HuijingStore.dyFullscreen = on
+    activity?.requestedOrientation =
+        if (on) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    HjLog.add(tag, "全屏=$on 横屏=$landscape activity=${activity != null}")
+}
+
 @Composable
 private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     val pager = rememberPagerState(pageCount = { videos.size })
@@ -835,16 +857,9 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     val players = remember { mutableMapOf<String, DyPlayer>() }
     val activity = LocalContext.current.findHjActivity()
     fun setFullscreen(on: Boolean, v: HuijingApi.DyVideo?) {
-        HuijingStore.dyFullscreen = on
-        // 横竖以播放器真实尺寸为准，接口 width/height 可能为 0 或与旋转后不一致，
-        // 只靠接口判会把横屏视频锁成竖屏（竖着点没事、横着不行根因）。
+        // 横竖以播放器真实尺寸为准，接口 width/height 可能为 0 或与旋转后不一致
         val landscape = v?.let { players[it.id]?.isLandscape } ?: (v != null && v.width > v.height)
-        // 全屏不强制旋转：感应方向，竖拿竖屏全屏、横拿自动横屏铺满（Kimura 定，
-        // 照原生 ShortDramaDetails FULL_SENSOR 写法）；退出交还系统。
-        activity?.requestedOrientation =
-            if (on) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        HjLog.add("dy", "全屏=$on 横屏=$landscape activity=${activity != null}")
+        setHjFullscreen(activity, on, "dy", landscape)
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -965,6 +980,136 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     }
 }
 
+// ---------------- 共用播放页（红果流/整剧页/剧场/相关作品同一个，Kimura 定都共用一个播放） ----------------
+// 照原生 ShortDramaPlayer 模型：推荐流一页一部，整剧页一页一集，页形态相同只换数据。
+@Composable
+private fun DramaPlayPage(
+    drama: HuijingApi.Drama,
+    pageKey: String,
+    epIndex: Int,
+    total: Int,
+    intro: String,
+    stream: String,
+    playError: String?,
+    epLoading: Boolean,
+    isCurrent: Boolean,
+    isSettled: () -> Boolean,
+    commentCount: Long,
+    likeCount: Long,
+    favCount: Long,
+    onPlayer: (String, DyPlayer?) -> Unit,
+    onAvatar: () -> Unit,
+    onComment: () -> Unit,
+    onFullscreen: (Boolean) -> Unit,
+    onAllEpisodes: () -> Unit,
+    onErrorTap: () -> Unit,
+) {
+    var liked by remember(pageKey) { mutableStateOf(false) }
+    val speed = HuijingStore.playSpeed
+    var progress by remember(pageKey) { mutableStateOf(0f) }
+    var firstFrame by remember(pageKey) { mutableStateOf(false) }
+    val context = LocalContext.current
+    // 播放器实例按页稳定，切集原地 switchTo 换流；旧写法流变新建播放器，
+    // 但 AndroidView factory 只跑一次，画面挂旧 TextureView 冻结。
+    val player = remember(pageKey) {
+        DyPlayer(context, "", tag = "hongguo").also { onPlayer(pageKey, it); it.setSpeed(HuijingStore.playSpeed) }
+    }
+    DisposableEffect(pageKey) {
+        onDispose { onPlayer(pageKey, null); player.release() }
+    }
+    LaunchedEffect(stream) {
+        if (stream.isNotEmpty()) {
+            player.onFirstFrame = { firstFrame = true }
+            player.switchTo(stream)
+            if (isCurrent) player.prepare()
+            if (isSettled()) player.setPlaying(true)
+        }
+    }
+    LaunchedEffect(isCurrent, stream) {
+        while (isCurrent && stream.isNotEmpty()) {
+            progress = player.progressFraction()
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
+        // 横屏剧在竖屏完整显示不裁切；上下黑边改海报模糊填充不拉伸。
+        if (drama.pic.isNotEmpty()) {
+            AsyncImage(drama.pic, null, Modifier.fillMaxSize().blur(28.dp), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+        }
+        AndroidView(factory = { player.view }, modifier = Modifier.fillMaxSize())
+        if (epLoading && firstFrame) Box(
+            Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.35f)),
+            contentAlignment = Alignment.Center,
+        ) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp)) }
+        // 首帧前海报遮盖（Crop 不拉伸），不黑屏等
+        if (!firstFrame) {
+            AsyncImage(drama.pic, drama.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (isCurrent && playError == null) Box(
+                Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp)) }
+        }
+        if (playError != null) Text(
+            "取流失败：$playError\n点这里选集重试，日志在我的→诊断日志",
+            color = Color.White, fontSize = 13.sp,
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 36.dp)
+                .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.55f))
+                .clickable { onErrorTap() }.padding(14.dp),
+        )
+        if (HuijingStore.dyFullscreen && isCurrent) {
+            Box(Modifier.fillMaxSize().clickable { onFullscreen(false) })
+        }
+        if (!HuijingStore.dyFullscreen && isCurrent) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+            ActionRail(
+                avatar = drama.pic, liked = liked, speed = speed,
+                onLike = { liked = !liked },
+                commentCount = commentCount, likeCount = likeCount, favCount = favCount,
+                onAvatar = onAvatar,
+                onComment = onComment,
+                onSpeed = {
+                    val next = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+                    HuijingStore.updatePlaySpeed(next)
+                    player.setSpeed(next)
+                    HjLog.add("hongguo", "倍速 $next")
+                },
+                onFullscreen = { onFullscreen(true) },
+            )
+        }
+        if (!HuijingStore.dyFullscreen && isCurrent) Column(
+            Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 26.dp),
+        ) {
+            // 底部照原生红果：剧名、第X集·共N集、简介两行、看全集条
+            Text(drama.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(5.dp))
+            Text(
+                if (total > 0) "第${epIndex + 1}集 · 共${total}集" else drama.remark,
+                color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1)
+            if (intro.isNotEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                Text(intro, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(9.dp))
+            Text(
+                if (total > 0) "看全集 · 全${total}集 ›" else "选集 ›",
+                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.16f)).clickable { onAllEpisodes() }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+        // 进度条与抖音对齐：底3dp 白28底轨 + #fe2c55，真实播放进度
+        if (isCurrent) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+            .background(Color.White.copy(alpha = 0.28f))) {
+            Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Color(0xFFFE2C55)))
+        }
+    }
+}
+
 @Composable
 private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     val pager = rememberPagerState(pageCount = { dramas.size })
@@ -981,26 +1126,23 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     val epTotals = remember { mutableStateMapOf<String, Int>() }
     val intros = remember { mutableStateMapOf<String, String>() }
     var relatedPlay by remember { mutableStateOf<HuijingApi.Drama?>(null) }
+    var episodeFeedFor by remember { mutableStateOf<HuijingApi.Drama?>(null) }
     val activity = LocalContext.current.findHjActivity()
     fun setDramaFullscreen(on: Boolean, drama: HuijingApi.Drama? = null) {
-        HuijingStore.dyFullscreen = on
-        // 全屏感应方向不强制旋转：横拿自动横屏铺满，旧写法写死竖屏横拿也不转。
         val landscape = drama?.let { players[it.id]?.isLandscape } ?: true
-        activity?.requestedOrientation =
-            if (on) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        HjLog.add("hongguo", "全屏=$on 横屏=$landscape activity=${activity != null}")
+        setHjFullscreen(activity, on, "hongguo", landscape)
     }
     DisposableEffect(Unit) {
         onDispose { if (HuijingStore.dyFullscreen) setDramaFullscreen(false) }
     }
     // 红果层级返回：相关播放页/详情页/评论/选集抽屉/全屏逐级关，不跳壳子
     BackHandler(
-        enabled = relatedPlay != null || allSeasonsFor != null || commentFor != null ||
+        enabled = relatedPlay != null || episodeFeedFor != null || allSeasonsFor != null || commentFor != null ||
             epSheetFor != null || HuijingStore.dyFullscreen,
     ) {
         when {
             relatedPlay != null -> relatedPlay = null
+            episodeFeedFor != null -> episodeFeedFor = null
             allSeasonsFor != null -> allSeasonsFor = null
             commentFor != null -> commentFor = null
             epSheetFor != null -> epSheetFor = null
@@ -1058,36 +1200,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         ),
     ) { page ->
         val d = dramas[page]
-        var liked by remember(d.id) { mutableStateOf(false) }
-        val speed = HuijingStore.playSpeed
-        var progress by remember(d.id) { mutableStateOf(0f) }
-        val stream = streams[d.id] ?: ""
-        val playError = streamErrors[d.id]
         val isCurrent = pager.currentPage == page
-        var firstFrame by remember(d.id) { mutableStateOf(false) }
-        val context = LocalContext.current
-        // 播放器实例按剧稳定，切集原地 switchTo 换流；旧写法 remember(d.id, stream)
-        // 流变新建播放器，但 AndroidView factory 只跑一次，画面挂旧 TextureView 冻结。
-        val player = remember(d.id) {
-            DyPlayer(context, "", tag = "hongguo").also { players[d.id] = it; it.setSpeed(HuijingStore.playSpeed) }
-        }
-        DisposableEffect(d.id) {
-            onDispose { players.remove(d.id); player.release() }
-        }
-        LaunchedEffect(stream) {
-            if (stream.isNotEmpty()) {
-                player.onFirstFrame = { firstFrame = true; epLoading[d.id] = false }
-                player.switchTo(stream)
-                if (page == pager.currentPage) player.prepare()
-                if (page == pager.settledPage) player.setPlaying(true)
-            }
-        }
-        LaunchedEffect(isCurrent, stream) {
-            while (isCurrent && stream.isNotEmpty()) {
-                progress = player.progressFraction()
-                kotlinx.coroutines.delay(500)
-            }
-        }
         val curEp = epIndex[d.id] ?: 0
         LaunchedEffect(isCurrent, curEp) {
             if (isCurrent) runCatching {
@@ -1101,93 +1214,26 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                     ?: HuijingApi.hongguoComments(d.id, vid).total
             }.onFailure { HjLog.add("hongguo", "评论数失败 ${d.name} ${it.message}") }
         }
-        Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
-            // 横屏剧在竖屏完整显示不裁切；上下黑边改海报模糊填充，与抖音满屏形态对齐不拉伸。
-            if (d.pic.isNotEmpty()) {
-                AsyncImage(d.pic, null, Modifier.fillMaxSize().blur(28.dp), contentScale = ContentScale.Crop)
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
-            }
-            AndroidView(
-                factory = { player.view },
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (epLoading[d.id] == true && firstFrame) Box(
-                Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.35f)),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp)) }
-            // 首帧前海报遮盖（Crop 不拉伸），不黑屏等
-            if (!firstFrame) {
-                AsyncImage(d.pic, d.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                if (isCurrent && playError == null) Box(
-                    Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.35f)),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp)) }
-            }
-            if (playError != null) Text(
-                "取流失败：$playError\n点这里选集重试，日志在我的→诊断日志",
-                color = Color.White, fontSize = 13.sp,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 36.dp)
-                    .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.55f))
-                    .clickable {
-                        HuijingStore.addHistory(d.name)
-                        epSheetFor = d
-                    }.padding(14.dp),
-            )
-            if (HuijingStore.dyFullscreen && isCurrent) {
-                Box(Modifier.fillMaxSize().clickable { setDramaFullscreen(false) })
-            }
-            if (!HuijingStore.dyFullscreen && isCurrent) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                ActionRail(
-                    avatar = d.pic, liked = liked, speed = speed,
-                    onLike = { liked = !liked },
-                    commentCount = commentTotals[d.id] ?: 0,
-                    likeCount = likeTotals[d.id] ?: 0,
-                    favCount = favTotals[d.id] ?: 0,
-                    onAvatar = { HuijingStore.addHistory(d.name); allSeasonsFor = d },
-                    onComment = { commentFor = d },
-                    onSpeed = {
-                        val next = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
-                        HuijingStore.updatePlaySpeed(next)
-                        player.setSpeed(next)
-                        HjLog.add("hongguo", "倍速 $next")
-                    },
-                    onFullscreen = { setDramaFullscreen(true, d) },
-                )
-            }
-            if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 26.dp)) {
-                // 底部照原生红果：剧名、第X集·共N集、简介两行、看全集条点击选集
-                Text(d.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(5.dp))
-                val total = epTotals[d.id] ?: 0
-                Text(
-                    if (total > 0) "第${(epIndex[d.id] ?: 0) + 1}集 · 共${total}集" else d.remark,
-                    color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1)
-                val intro = intros[d.id] ?: ""
-                if (intro.isNotEmpty()) {
-                    Spacer(Modifier.height(5.dp))
-                    Text(intro, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(9.dp))
-                Text(
-                    if (total > 0) "看全集 · 全${total}集 ›" else "选集 ›",
-                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.16f)).clickable {
-                            HuijingStore.addHistory(d.name)
-                            epSheetFor = d
-                        }.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
-            // 进度条与抖音对齐：底3dp 白28底轨 + #fe2c55，红果为真实播放进度
-            if (isCurrent) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
-                .background(Color.White.copy(alpha = 0.28f))) {
-                Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Color(0xFFFE2C55)))
-            }
-        }
+        DramaPlayPage(
+            drama = d, pageKey = d.id, epIndex = curEp,
+            total = epTotals[d.id] ?: 0, intro = intros[d.id] ?: "",
+            stream = streams[d.id] ?: "", playError = streamErrors[d.id],
+            epLoading = epLoading[d.id] == true, isCurrent = isCurrent,
+            isSettled = { pager.settledPage == page },
+            commentCount = commentTotals[d.id] ?: 0,
+            likeCount = likeTotals[d.id] ?: 0, favCount = favTotals[d.id] ?: 0,
+            onPlayer = { k, pl -> if (pl == null) players.remove(k) else players[k] = pl },
+            onAvatar = { HuijingStore.addHistory(d.name); allSeasonsFor = d },
+            onComment = { commentFor = d },
+            onFullscreen = { on -> setDramaFullscreen(on, d) },
+            // 看全集照原生：进整剧页，上下滑切当前季集数（旧写法只开选集抽屉）
+            onAllEpisodes = {
+                HuijingStore.addHistory(d.name)
+                episodeFeedFor = d
+                HjLog.add("hongguo", "看全集进整剧页 ${d.name} 第${curEp + 1}集")
+            },
+            onErrorTap = { HuijingStore.addHistory(d.name); episodeFeedFor = d },
+        )
     }
     epSheetFor?.let { d ->
         EpisodeSheet(d, epIndex[d.id] ?: 0, onClose = { epSheetFor = null }) { detail, idx ->
@@ -1220,6 +1266,154 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     relatedPlay?.let { picked ->
         TheatrePlayer(picked) { relatedPlay = null }
     }
+    episodeFeedFor?.let { d ->
+        DramaEpisodeFeed(d, epIndex[d.id] ?: 0) { pickedEp ->
+            epIndex[d.id] = pickedEp
+            episodeFeedFor = null
+            // 回流时当前集同步：清旧流按新集重取
+            streams.remove(d.id); streamErrors.remove(d.id); epLoading[d.id] = true
+            feedScope.launch {
+                runCatching {
+                    val detail = HuijingApi.hongguoDetail(d.id)
+                    streams[d.id] = HuijingApi.hongguoEpisodePlayUrl(detail, detail.episodes[pickedEp])
+                }.onFailure { streamErrors[d.id] = it.message ?: "取流失败" }
+                epLoading[d.id] = false
+            }
+        }
+    }
+    }
+}
+
+// ---------------- 整剧页（照原生：看全集进整剧，上下滑切当前季集数） ----------------
+@Composable
+private fun DramaEpisodeFeed(drama: HuijingApi.Drama, initialEp: Int, onClose: (Int) -> Unit) {
+    var detail by remember(drama.id) { mutableStateOf<HuijingApi.DramaDetail?>(null) }
+    var loading by remember(drama.id) { mutableStateOf(true) }
+    var error by remember(drama.id) { mutableStateOf<String?>(null) }
+    var reload by remember(drama.id) { mutableStateOf(0) }
+    LaunchedEffect(drama.id, reload) {
+        loading = true; error = null
+        runCatching { detail = HuijingApi.hongguoDetail(drama.id) }
+            .onFailure {
+                error = "整剧加载失败：${it.message ?: ""}\n确认猫包已加载、红果可用，日志在我的→诊断日志"
+                HjLog.add("hongguo", "整剧页失败 ${drama.name} ${it.message}")
+            }
+        loading = false
+    }
+    val det = detail
+    if (loading || error != null || det == null || det.episodes.isEmpty()) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            LoadingError(loading, error ?: if (!loading) "暂无集数" else null) { reload++ }
+        }
+        return
+    }
+    val pager = rememberPagerState(
+        initialPage = initialEp.coerceIn(0, det.episodes.lastIndex),
+        pageCount = { det.episodes.size },
+    )
+    val players = remember { mutableMapOf<String, DyPlayer>() }
+    val streams = remember { mutableStateMapOf<Int, String>() }
+    val streamErrors = remember { mutableStateMapOf<Int, String>() }
+    val commentTotals = remember { mutableStateMapOf<Int, Long>() }
+    var epSheet by remember { mutableStateOf(false) }
+    var commentEp by remember { mutableStateOf<Int?>(null) }
+    var allSeasons by remember { mutableStateOf(false) }
+    var relatedPlay by remember { mutableStateOf<HuijingApi.Drama?>(null) }
+    val scope = rememberCoroutineScope()
+    val activity = LocalContext.current.findHjActivity()
+    fun setEpFullscreen(on: Boolean) {
+        val cur = players["ep-${pager.currentPage}"]
+        setHjFullscreen(activity, on, "hongguo", cur?.isLandscape ?: true)
+    }
+    DisposableEffect(Unit) {
+        onDispose { if (HuijingStore.dyFullscreen) setEpFullscreen(false) }
+    }
+    // 整剧页层级返回：相关播放/详情/评论/选集/全屏逐级关，最后回推荐流当前集
+    BackHandler {
+        when {
+            relatedPlay != null -> relatedPlay = null
+            allSeasons -> allSeasons = false
+            commentEp != null -> commentEp = null
+            epSheet -> epSheet = false
+            HuijingStore.dyFullscreen -> setEpFullscreen(false)
+            else -> onClose(pager.currentPage)
+        }
+    }
+    val fetching = remember { mutableSetOf<Int>() }
+    fun fetchEp(idx: Int) {
+        if (idx !in det.episodes.indices) return
+        if (!streams[idx].isNullOrEmpty() || streamErrors[idx] != null || !fetching.add(idx)) return
+        scope.launch {
+            runCatching { streams[idx] = HuijingApi.hongguoEpisodePlayUrl(det, det.episodes[idx]) }
+                .onFailure {
+                    streamErrors[idx] = it.message ?: "取流失败"
+                    HjLog.add("hongguo", "整剧页取流失败 第${idx + 1}集 ${it.message}")
+                }
+            fetching.remove(idx)
+        }
+    }
+    LaunchedEffect(det) {
+        snapshotFlow { pager.currentPage }.collect { cur -> fetchEp(cur) }
+    }
+    LaunchedEffect(det) {
+        snapshotFlow { pager.settledPage }.collect { settled ->
+            // 停稳切集：只播当前集，预备下一集（预载预算封顶不抢当前，照原生 warm decoder）
+            players.forEach { (k, pl) -> pl.setPlaying(k == "ep-$settled") }
+            fetchEp(settled + 1)
+            players["ep-${settled + 1}"]?.prepare()
+            players["ep-${settled - 1}"]?.prepare()
+            HjLog.add("hongguo", "整剧页切到第${settled + 1}集/共${det.episodes.size}集")
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        VerticalPager(
+            state = pager,
+            modifier = Modifier.fillMaxSize().clipToBounds(),
+            beyondViewportPageCount = 1,
+            pageSpacing = 0.dp,
+            key = { det.episodes[it].vid },
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pager,
+                snapPositionalThreshold = 0.2f,
+                snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = 1.03f, stiffness = 375f),
+            ),
+        ) { page ->
+            val isCurrent = pager.currentPage == page
+            val vid = det.episodes[page].vid
+            LaunchedEffect(isCurrent, page) {
+                if (isCurrent && commentTotals[page] == null) {
+                    commentTotals[page] = det.commentByVid[vid]?.takeIf { it > 0 }
+                        ?: runCatching { HuijingApi.hongguoComments(drama.id, vid).total }.getOrDefault(0)
+                }
+            }
+            DramaPlayPage(
+                drama = drama, pageKey = "ep-$page", epIndex = page,
+                total = det.episodes.size, intro = det.content,
+                stream = streams[page] ?: "", playError = streamErrors[page],
+                epLoading = false, isCurrent = isCurrent,
+                isSettled = { pager.settledPage == page },
+                commentCount = commentTotals[page] ?: 0,
+                likeCount = det.likeByVid[vid] ?: 0, favCount = det.followedCnt,
+                onPlayer = { k, pl -> if (pl == null) players.remove(k) else players[k] = pl },
+                onAvatar = { allSeasons = true },
+                onComment = { commentEp = page },
+                onFullscreen = { on -> setEpFullscreen(on) },
+                // 整剧页里看全集条开选集网格（原生选集），点集跳到该集
+                onAllEpisodes = { epSheet = true },
+                onErrorTap = { epSheet = true },
+            )
+        }
+        if (epSheet) EpisodeSheet(drama, pager.currentPage, onClose = { epSheet = false }) { _, idx ->
+            epSheet = false
+            scope.launch { pager.scrollToPage(idx) }
+        }
+        commentEp?.let { ep -> HgCommentSheet(drama, ep) { commentEp = null } }
+        if (allSeasons) RelatedPage(drama, onClose = { allSeasons = false }) { picked ->
+            allSeasons = false
+            HuijingStore.addHistory(picked.name)
+            relatedPlay = picked
+        }
+        relatedPlay?.let { picked -> TheatrePlayer(picked) { relatedPlay = null } }
     }
 }
 
@@ -1494,7 +1688,8 @@ private fun TheatrePane() {
                 "rank" to "排行榜", "new" to "新剧", "human" to "真人剧",
                 "comic" to "漫剧", "ai" to "AI剧",
             )
-            cats = (fixed + c).distinctBy { it.first }
+            // 只留固定五项（home 还回 rank_hot 等榜单项，混进来分类行变九项）
+            cats = fixed
             list = l
         }.onFailure {
             HjLog.add("hongguo", "剧场失败 ${it.javaClass.simpleName} ${it.message}")
@@ -2206,13 +2401,8 @@ private fun EpisodeSheet(
 // ---------------- 剧场点海报播放：与抖音/红果共用同一播放界面（DramaFeed），不再分开写 ----------------
 @Composable
 private fun TheatrePlayer(drama: HuijingApi.Drama, onBack: () -> Unit) {
+    // 播放页上面返回去掉（Kimura 定）：返回靠侧滑/系统返回逐级退回剧场。
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         DramaFeed(listOf(drama))
-        if (!HuijingStore.dyFullscreen) Text(
-            "‹ 返回", color = Color.White, fontSize = 15.sp,
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 18.dp)
-                .clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.35f))
-                .clickable { onBack() }.padding(horizontal = 11.dp, vertical = 5.dp),
-        )
     }
 }

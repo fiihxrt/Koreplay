@@ -91,7 +91,9 @@ object HuijingApi {
     suspend fun hongguoCategory(tid: String, page: Int): List<Drama> {
         val r = postJson(
             "http://127.0.0.1:36987/spider/hongguo_kore/3/category",
-            JSONObject().put("tid", tid).put("pg", page).put("page", page),
+            // 猫包 hkCategory 把 inReq 传给原 category 读 body.id，只传 tid 时
+            // id 为空恒回退排行榜，五分类同一批（本地启动猫包实测）；id+tid 都传才真换。
+            JSONObject().put("id", tid).put("tid", tid).put("pg", page).put("page", page),
         )
         val out = parseDramas(r.optJSONArray("list"))
         HjLog.add("hongguo", "category tid=$tid 海报${out.size}")
