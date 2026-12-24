@@ -223,7 +223,21 @@ jobs:
         run: |
           git config user.name "gdriplay-ci"
           git config user.email "gdriplay-ci@users.noreply.github.com"
-          git add plugins-dist
+          git add -f plugins-dist
+          # Pre-publish self-test: every file the catalog points at must be
+          # in the git index (a .gitignore rule once dropped the hashed
+          # host APK, publishing a catalog whose host URL 404s).
+          python3 - <<'PY'
+          import json, subprocess
+          tracked = set(subprocess.check_output(
+              ['git', 'ls-files', 'plugins-dist'], text=True).splitlines())
+          catalog = json.load(open('plugins-dist/catalog.json'))
+          missing = [v['url'].rsplit('/', 1)[-1]
+                     for e in catalog['entries'] for v in e['versions']
+                     if 'plugins-dist/' + v['url'].rsplit('/', 1)[-1] not in tracked]
+          assert not missing, missing
+          print('catalog git-index self-test ok')
+          PY
           if git diff --cached --quiet; then
             echo "plugins unchanged"
           else

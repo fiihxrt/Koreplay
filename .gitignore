@@ -4,6 +4,8 @@ Thumbs.db
 .DS_Store
 # Built application files
 *.apk
+# Market host APKs (stable + content-hashed) are published from the repo
+!plugins-dist/*.apk
 #*.aar
 *.ap_
 *.aab
