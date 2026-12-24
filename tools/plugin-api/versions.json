@@ -80,8 +80,8 @@
     },
     "huijing": {
       "versions": {
-        "arm64-v8a": "1.0.14",
-        "armeabi-v7a": "1.0.14"
+        "arm64-v8a": "1.0.15",
+        "armeabi-v7a": "1.0.15"
       }
     }
   }

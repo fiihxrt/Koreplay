@@ -108,6 +108,36 @@ object HuijingApi {
         return out
     }
 
+    /** 相关作品：按核心剧名搜索同系列各季（实测搜索返回各季条目），按季号排序。 */
+    suspend fun hongguoRelated(drama: Drama): List<Drama> {
+        val core = drama.name.replace(Regex("第[0-9一二三四五六七八九十百]+季.*$"), "").trim()
+        if (core.isEmpty()) return emptyList()
+        val hits = runCatching { hongguoSearch(core) }.getOrDefault(emptyList())
+            .filter { it.name.startsWith(core) }
+        val cn = mapOf('一' to 1,'二' to 2,'三' to 3,'四' to 4,'五' to 5,'六' to 6,'七' to 7,'八' to 8,'九' to 9)
+        fun seasonNum(name: String): Int {
+            val m = Regex("第([0-9]+)季").find(name)
+            if (m != null) return m.groupValues[1].toIntOrNull() ?: 99
+            val c = Regex("第([一二三四五六七八九十]+)季").find(name)?.groupValues?.get(1) ?: return 1
+            if (c == "十") return 10
+            if (c.startsWith("十")) return 10 + (cn[c.last()] ?: 0)
+            if (c.endsWith("十")) return (cn[c.first()] ?: 1) * 10
+            if (c.contains("十")) return (cn[c.first()] ?: 1) * 10 + (cn[c.last()] ?: 0)
+            return cn[c.first()] ?: 99
+        }
+        val out = hits.distinctBy { it.id }.sortedBy { seasonNum(it.name) }
+        HjLog.add("hongguo", "相关作品 core=$core n=${out.size} ${out.joinToString("/") { it.name }}")
+        return out
+    }
+
+    /** 猜你喜欢：homeVod 热榜海报，排除当前剧。 */
+    suspend fun hongguoGuess(excludeId: String): List<Drama> {
+        val list = runCatching { hongguoHome().second }.getOrDefault(emptyList())
+            .filter { it.id != excludeId }
+        HjLog.add("hongguo", "猜你喜欢 n=${list.size}")
+        return list
+    }
+
     /** 红果一集：集名 + vid（detail vod_play_url 解析）。 */
     data class Episode(val name: String, val vid: String)
 
@@ -119,7 +149,15 @@ object HuijingApi {
         val name: String, val pic: String, val remark: String, val content: String,
         // 全部季（头像点击看）：各季线路分组，排除全季连播聚合线；选集抽屉仍用当前季 episodes
         val seasons: List<Season> = emptyList(),
+        // 逐集真点赞/评论数（猫包 v305 vod_detail.ep_stats，App详情 video_list digged_count/comment_count）
+        val likeByVid: Map<String, Long> = emptyMap(),
+        val commentByVid: Map<String, Long> = emptyMap(),
+        val followedCnt: Long = 0, // 追剧/收藏人数 followed_cnt
+        val score: String = "", // 红果分，无字段为空显未开分
+        val reviews: List<HgReview> = emptyList(),
     )
+    data class HgReview(val author: String, val avatar: String, val content: String,
+        val score: Double, val likes: Long)
 
     // detail 缓存：实测单次 detail 约 1.7s/178KB，选集抽屉每次打开都重拉是卡顿主因之一。
     private val detailCache = java.util.concurrent.ConcurrentHashMap<String, DramaDetail>()
@@ -171,9 +209,29 @@ object HuijingApi {
                 val seasons = candidates
                     .filter { (f, _, _) -> !f.contains("全季") && !f.contains("连播") }
                     .map { (f, _, e) -> Season(f.ifEmpty { "正片" }, e) }
+                val vd = vod.optJSONObject("vod_detail") ?: JSONObject()
+                val epStats = vd.optJSONObject("ep_stats")
+                val likeByVid = mutableMapOf<String, Long>()
+                val commentByVid = mutableMapOf<String, Long>()
+                if (epStats != null) {
+                    val keys = epStats.keys()
+                    while (keys.hasNext()) {
+                        val vid = keys.next(); val o = epStats.optJSONObject(vid) ?: continue
+                        likeByVid[vid] = o.optLong("like"); commentByVid[vid] = o.optLong("comment")
+                    }
+                }
+                val revArr = vd.optJSONArray("reviews")
+                val reviews = if (revArr == null) emptyList() else List(revArr.length()) { i ->
+                    val o = revArr.optJSONObject(i) ?: JSONObject()
+                    HgReview(o.optString("author"), o.optString("avatar"), o.optString("content"),
+                        o.optDouble("score", 0.0), o.optLong("likes"))
+                }.filter { it.content.isNotEmpty() }
+                HjLog.add("hongguo", "detail真数 epStats=${likeByVid.size} followed=${vd.optLong("followed_cnt")} score=${vd.optString("score")} reviews=${reviews.size}")
                 val out = DramaDetail(
                     key, flag, eps, name, vod.optString("vod_pic"),
                     remarks, vod.optString("vod_content"), seasons,
+                    likeByVid, commentByVid, vd.optLong("followed_cnt"),
+                    vd.optString("score"), reviews,
                 )
                 detailCache[dramaId] = out
                 return out

@@ -638,13 +638,15 @@ private fun ActionRail(
     speed: Float,
     onLike: () -> Unit,
     commentCount: Long = 0,
+    likeCount: Long = 0,
+    favCount: Long = 0,
     onAvatar: () -> Unit = {},
     onComment: () -> Unit = {},
     onSpeed: () -> Unit,
     onFullscreen: () -> Unit,
 ) {
     // 形态向抖音对齐补头像/倍速；间距以红果原页为准不改：right:8 垂直居中 gap:11、图标35字12、全屏32字12。
-    // 红果接口无点赞/评论/收藏真数，保留文字不造假数，位置形态与抖音一致。
+    // 点赞=当前集 digged_count、评论=comment_count、收藏=追剧 followed_cnt（猫包v305透传），无真数显文字不造假。
     var fav by remember { mutableStateOf(false) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -661,7 +663,7 @@ private fun ActionRail(
                 if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "点赞",
                 tint = if (liked) Accent else Color.White, modifier = Modifier.size(35.dp).clickable { onLike() },
             )
-            Text("点赞", color = Color.White, fontSize = 12.sp)
+            Text(if (likeCount > 0) formatCount(likeCount) else "点赞", color = Color.White, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.clickable { onComment() }) {
@@ -674,7 +676,7 @@ private fun ActionRail(
                 tint = if (fav) Color(0xFFFACB2D) else Color.White,
                 modifier = Modifier.size(35.dp).clickable { fav = !fav },
             )
-            Text("收藏", color = if (fav) Color(0xFFFACB2D) else Color.White, fontSize = 12.sp)
+            Text(if (favCount > 0) formatCount(favCount) else "收藏", color = if (fav) Color(0xFFFACB2D) else Color.White, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onSpeed() }) {
             Text("${speed}x", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
@@ -1005,6 +1007,9 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     var allSeasonsFor by remember { mutableStateOf<HuijingApi.Drama?>(null) }
     var commentFor by remember { mutableStateOf<HuijingApi.Drama?>(null) }
     val commentTotals = remember { mutableStateMapOf<String, Long>() }
+    val likeTotals = remember { mutableStateMapOf<String, Long>() }
+    val favTotals = remember { mutableStateMapOf<String, Long>() }
+    var relatedPlay by remember { mutableStateOf<HuijingApi.Drama?>(null) }
     val activity = LocalContext.current as? Activity
     fun setDramaFullscreen(on: Boolean) {
         HuijingStore.dyFullscreen = on
@@ -1106,7 +1111,10 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
             if (isCurrent) runCatching {
                 val detail = HuijingApi.hongguoDetail(d.id)
                 val vid = detail.episodes.getOrNull(curEp)?.vid ?: return@runCatching
-                commentTotals[d.id] = HuijingApi.hongguoComments(d.id, vid).total
+                likeTotals[d.id] = detail.likeByVid[vid] ?: 0
+                favTotals[d.id] = detail.followedCnt
+                commentTotals[d.id] = detail.commentByVid[vid]?.takeIf { it > 0 }
+                    ?: HuijingApi.hongguoComments(d.id, vid).total
             }.onFailure { HjLog.add("hongguo", "评论数失败 ${d.name} ${it.message}") }
         }
         Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
@@ -1151,6 +1159,8 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                     avatar = d.pic, liked = liked, speed = speed,
                     onLike = { liked = !liked },
                     commentCount = commentTotals[d.id] ?: 0,
+                    likeCount = likeTotals[d.id] ?: 0,
+                    favCount = favTotals[d.id] ?: 0,
                     onAvatar = { HuijingStore.addHistory(d.name); allSeasonsFor = d },
                     onComment = { commentFor = d },
                     onSpeed = {
@@ -1205,21 +1215,15 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         HgCommentSheet(d, epIndex[d.id] ?: 0) { commentFor = null }
     }
     allSeasonsFor?.let { d ->
-        AllSeasonsSheet(d, epIndex[d.id] ?: 0, onClose = { allSeasonsFor = null }) { detail, idx ->
+        RelatedPage(d, onClose = { allSeasonsFor = null }) { picked ->
             allSeasonsFor = null
-            epIndex[d.id] = idx
-            epLoading[d.id] = true
-            feedScope.launch {
-                runCatching {
-                    streams[d.id] = HuijingApi.hongguoEpisodePlayUrl(detail, detail.episodes[idx])
-                    streamErrors.remove(d.id)
-                }.onFailure {
-                    epLoading[d.id] = false
-                    streamErrors[d.id] = it.message ?: "取流失败"
-                    HjLog.add("hongguo", "全部季取流失败 ${d.name} ${detail.flag} 第${idx + 1}集 ${it.message}")
-                }
-            }
+            HuijingStore.addHistory(picked.name)
+            relatedPlay = picked
+            HjLog.add("hongguo", "相关作品点播 ${picked.name} id=${picked.id}")
         }
+    }
+    relatedPlay?.let { picked ->
+        TheatrePlayer(picked) { relatedPlay = null }
     }
     }
 }
@@ -1358,6 +1362,130 @@ private fun AllSeasonsSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------- 头像点击：相关作品页（照 Kimura 参照图，取代海报抽屉） ----------------
+@Composable
+private fun RelatedPage(drama: HuijingApi.Drama, onClose: () -> Unit, onPick: (HuijingApi.Drama) -> Unit) {
+    var detail by remember(drama.id) { mutableStateOf<HuijingApi.DramaDetail?>(null) }
+    var related by remember(drama.id) { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
+    var guess by remember(drama.id) { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
+    var fav by remember(drama.id) { mutableStateOf(false) }
+    LaunchedEffect(drama.id) {
+        runCatching { detail = HuijingApi.hongguoDetail(drama.id) }
+            .onFailure { HjLog.add("hongguo", "相关页detail失败 ${drama.name} ${it.message}") }
+        related = HuijingApi.hongguoRelated(drama)
+        guess = HuijingApi.hongguoGuess(drama.id)
+    }
+    val bg = Color(0xFF26224E); val card = Color(0xFF3A3670)
+    Column(Modifier.fillMaxSize().background(bg)) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", color = Color.White, fontSize = 26.sp,
+                modifier = Modifier.clickable { onClose() }.padding(horizontal = 8.dp))
+            Text(drama.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item {
+                // 红果分卡：无评分字段显未开分，收藏人数=followed_cnt 真数
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card)
+                    .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(detail?.score?.takeIf { it.isNotEmpty() } ?: "未开分", color = Color.White,
+                        fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(18.dp))
+                    Column {
+                        Text("红果分", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                        Text(detail?.followedCnt?.takeIf { it > 0 }?.let { "${formatCount(it)}人收藏" } ?: "收藏人数加载中",
+                            color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("看5分钟参与评分", color = Color.White, fontSize = 13.sp)
+                        Row { repeat(5) { Icon(Icons.Rounded.Star, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(24.dp)) } }
+                    }
+                }
+            }
+            val reviews = detail?.reviews ?: emptyList()
+            if (reviews.isNotEmpty()) item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(reviews) { r ->
+                        Column(Modifier.width(300.dp).clip(RoundedCornerShape(14.dp)).background(card).padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (r.avatar.isNotEmpty()) AsyncImage(r.avatar, null,
+                                    Modifier.size(26.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                                Spacer(Modifier.width(8.dp))
+                                Text(r.author, color = Color.White, fontSize = 14.sp, maxLines = 1)
+                                Spacer(Modifier.width(8.dp))
+                                if (r.score > 0) Row { repeat(5) { i ->
+                                    Icon(Icons.Rounded.Star, null,
+                                        tint = if (i < (r.score / 2).toInt()) Color(0xFFFACB2D) else Color.White.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(15.dp)) } }
+                                Spacer(Modifier.weight(1f))
+                                Icon(Icons.Rounded.FavoriteBorder, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                Text(" ${r.likes}", color = Color.White, fontSize = 13.sp)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(r.content, color = Color.White, fontSize = 14.sp, maxLines = 3,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            item { Text("相关作品", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            item {
+                if (related.isEmpty()) Text("相关作品加载中…", color = Dim, fontSize = 13.sp)
+                else LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(related) { r ->
+                        Column(Modifier.width(104.dp).clickable { onPick(r) }) {
+                            Box(Modifier.width(104.dp).aspectRatio(0.72f).clip(RoundedCornerShape(10.dp)).background(card)) {
+                                AsyncImage(r.pic, r.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                val badge = Regex("第[0-9一二三四五六七八九十]+季").find(r.name)?.value
+                                if (badge != null) Text(badge, color = Color.White, fontSize = 11.sp,
+                                    modifier = Modifier.align(Alignment.TopEnd)
+                                        .background(Color.Black.copy(alpha = 0.45f))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp))
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(r.name, color = Color.White, fontSize = 13.sp, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            item { Text("猜你喜欢", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            items(guess.chunked(2)) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { g ->
+                        Column(Modifier.weight(1f).clickable { onPick(g) }) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(0.78f).clip(RoundedCornerShape(12.dp)).background(card)) {
+                                AsyncImage(g.pic, g.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(g.name, color = Color.White, fontSize = 13.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                .background(Color.White).clickable { fav = !fav }.padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center) {
+                Text(if (fav) "★ 已收藏" else "☆ 收藏", color = Color(0xFF26224E), fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold)
+            }
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                .background(card).clickable { HjLog.add("hongguo", "写剧评只读不互动") }.padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center) {
+                Text("✎ 写剧评", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp)
             }
         }
     }
