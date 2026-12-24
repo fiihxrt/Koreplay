@@ -244,6 +244,11 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     }
     if (mode == null) {
         // 欢迎页照原版 CSS：径向红光+三色光晕、标题34字距8渐变、模式卡22圆角玻璃、图标52渐变
+        // 横屏适配（规矩：插件都要适配横屏、竖屏不动）：欢迎页此前没横屏分支，
+        // 内容固定约509dp、横屏高约390dp装不下卡片被切。横屏缩小图标/标题/间距、
+        // 三卡横排，总高进390dp内；竖屏原样。
+        val welcomeLandscape = LocalConfiguration.current.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
         Box(Modifier.fillMaxSize().background(Bg)) {
             Box(Modifier.size(250.dp).align(Alignment.TopStart).clip(CircleShape)
                 .background(Color(0xFFFF2B54).copy(alpha = 0.28f)))
@@ -257,24 +262,26 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box(
-                    Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(Accent),
+                    Modifier.size(if (welcomeLandscape) 44.dp else 72.dp).clip(RoundedCornerShape(if (welcomeLandscape) 13.dp else 18.dp)).background(Accent),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(42.dp)) }
-                Spacer(Modifier.height(14.dp))
+                ) { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(if (welcomeLandscape) 26.dp else 42.dp)) }
+                Spacer(Modifier.height(if (welcomeLandscape) 6.dp else 14.dp))
                 Text(
-                    "汇 璟", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold,
+                    "汇 璟", fontSize = if (welcomeLandscape) 24.sp else 34.sp, fontWeight = FontWeight.ExtraBold,
                     style = androidx.compose.ui.text.TextStyle(
                         brush = Brush.linearGradient(
                             listOf(Color.White, Color(0xFFFFC2D1), Color(0xFFFF5C7C)),
                         ),
                     ),
                 )
-                Spacer(Modifier.height(8.dp))
-                Text("刷 剧 · 阅 听 · 音 乐", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp)
-                Spacer(Modifier.height(34.dp))
+                Spacer(Modifier.height(if (welcomeLandscape) 3.dp else 8.dp))
+                Text("刷 剧 · 阅 听 · 音 乐", color = Color.White.copy(alpha = 0.62f), fontSize = if (welcomeLandscape) 11.sp else 13.sp)
+                Spacer(Modifier.height(if (welcomeLandscape) 14.dp else 34.dp))
+                // 横屏三卡横排、竖屏三卡竖排（同一批卡、同一点击）
+                val cardRow: @Composable () -> Unit = {
                 HjMode.entries.forEach { m ->
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(22.dp))
+                        (if (welcomeLandscape) Modifier.width(((LocalConfiguration.current.screenWidthDp - 44 - 30) / 3).dp) else Modifier.fillMaxWidth()).padding(vertical = 6.dp, horizontal = if (welcomeLandscape) 5.dp else 0.dp).clip(RoundedCornerShape(22.dp))
                             .background(Color.White.copy(alpha = 0.07f)).clickable {
                                 mode = m
                                 tab = when (m) {
@@ -282,7 +289,7 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                                     HjMode.READ -> HjTab.READ
                                     HjMode.MUSIC -> HjTab.MUSIC
                                 }
-                            }.padding(horizontal = 18.dp, vertical = 16.dp),
+                            }.padding(horizontal = if (welcomeLandscape) 12.dp else 18.dp, vertical = if (welcomeLandscape) 12.dp else 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -292,7 +299,7 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                             HjMode.MUSIC -> listOf(Color(0xFFAB47BC), Color(0xFFFF4081))
                         }
                         Box(
-                            Modifier.size(52.dp).clip(RoundedCornerShape(17.dp))
+                            Modifier.size(if (welcomeLandscape) 40.dp else 52.dp).clip(RoundedCornerShape(if (welcomeLandscape) 13.dp else 17.dp))
                                 .background(Brush.linearGradient(grad)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -302,17 +309,20 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                                     HjMode.READ -> Icons.Outlined.Book
                                     HjMode.MUSIC -> Icons.Outlined.LibraryMusic
                                 },
-                                m.label, tint = Color.White, modifier = Modifier.size(27.dp),
+                                m.label, tint = Color.White, modifier = Modifier.size(if (welcomeLandscape) 21.dp else 27.dp),
                             )
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(m.label, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                            Text(m.sub, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                            Text(m.label, color = Color.White, fontSize = if (welcomeLandscape) 16.sp else 19.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(m.sub, color = Color.White.copy(alpha = 0.6f), fontSize = if (welcomeLandscape) 10.sp else 12.sp)
                         }
-                        Text("›", color = Color.White.copy(alpha = 0.55f), fontSize = 20.sp)
+                        if (!welcomeLandscape) Text("›", color = Color.White.copy(alpha = 0.55f), fontSize = 20.sp)
                     }
                 }
-                Spacer(Modifier.height(22.dp))
+                }
+                if (welcomeLandscape) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { cardRow() }
+                else Column(Modifier.fillMaxWidth()) { cardRow() }
+                Spacer(Modifier.height(if (welcomeLandscape) 10.dp else 22.dp))
                 Text("选择一个模式进入 · 声音随点按解锁", color = Color.White.copy(alpha = 0.42f), fontSize = 11.sp)
             }
         }
@@ -686,8 +696,8 @@ private fun formatCount(n: Long): String = when {
  * （照 manjees/compose-reels 的 ExoPlayer pooling + 本包 ShortDrama 预载预算）。
  * 猫源红果是壳子原生播放器单条点播、无邻页竞争所以丝滑；竖滑 feed 必须给邻页
  * 预载设预算，否则预加载反过来拖卡当前页。首帧前由封面图遮盖不黑屏。
- * 画面按视频原始比例居中裁剪填满（center-crop，抖音/聚多星形态），不拉伸变形：
- * TextureView 默认把画面拉伸填满视图，故用变换矩阵按真实宽高放大短边、裁掉长边溢出。
+ * 画面原始比例完整显示不裁切，不拉伸变形：
+ * TextureView 默认把画面拉伸填满视图，故用变换矩阵按真实宽高 fit 缩小、空边留黑。
  * （不用 SurfaceView 放大布局裁边：旧 Android 上 SurfaceView 不被父级裁剪，会溢出到相邻页。）
  */
 private class DyPlayer(
@@ -787,9 +797,10 @@ private class DyPlayer(
     }
 
     /**
-     * 按原始比例居中显示，人物不变形：
-     * 视频与视图同向（竖屏视频/竖屏视图、横屏/横屏）居中裁剪填满，短边贴合、长边溢出裁掉；
-     * 异向（横屏视频在竖屏里）完整显示、上下黑边，不裁掉大半画面（抖音原版形态）。
+     * 原始比例完整显示不裁切（Kimura 2026-12-24 定）：同向异向一律 fit，
+     * 画面完整放进视图、空边黑边/模糊填充，烧录字幕在画面最底也不被裁。
+     * 旧写法同向居中裁剪填满：横屏 16:9 视频在 20:9 屏放大 1.25 倍上下
+     * 各裁约 10%，字幕只露上半截。
      */
     private fun applyCrop() {
         val w = view.width; val h = view.height
@@ -798,17 +809,10 @@ private class DyPlayer(
             if (videoW > 0 && videoH > 0) view.post { applyCrop() }
             return
         }
-        // ratio>1 视频相对视图更宽
+        // ratio>1 视频相对视图更宽：完整显示只缩小不放大溢出
         val ratio = (videoW.toFloat() / videoH) / (w.toFloat() / h)
-        val sameOrientation = (videoW < videoH && w < h) || (videoW > videoH && w > h)
-        val sx: Float; val sy: Float
-        if (sameOrientation) {
-            sx = if (ratio > 1f) ratio else 1f
-            sy = if (ratio > 1f) 1f else 1f / ratio
-        } else {
-            sx = if (ratio > 1f) 1f else ratio
-            sy = if (ratio > 1f) 1f / ratio else 1f
-        }
+        val sx = if (ratio > 1f) 1f else ratio
+        val sy = if (ratio > 1f) 1f / ratio else 1f
         view.setTransform(Matrix().apply { setScale(sx, sy, w / 2f, h / 2f) })
     }
 
