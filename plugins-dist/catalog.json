@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-24 18:21",
+  "updatedAt": "2026-12-24 20:00",
   "entries": [
     {
       "id": "host",
@@ -16,7 +16,7 @@
           "versionCode": 1006013,
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal.apk",
           "size": 16611595,
-          "sha256": "bd0bd2363941dcac701d6b91efe3edf91758708569855a4770b6bafd172a9cef"
+          "sha256": "35b287d6bbc11240358334fc9954f5b8083acf591ab8ba87f58cb872e0449f18"
         }
       ]
     },
@@ -30,15 +30,15 @@
           "version": "1.0.5",
           "abi": "arm64-v8a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a.koreplugin",
-          "size": 5380173,
-          "sha256": "6ee3555a8826a337af80f4f1354f78d49449e3f71b048b3e8763df606d179853"
+          "size": 5380169,
+          "sha256": "d3909d2c2c7f02b0dc8a58b6d2fd27b062f021718192fa1e216e5d6649b73c93"
         },
         {
           "version": "1.0.5",
           "abi": "armeabi-v7a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a.koreplugin",
-          "size": 5379855,
-          "sha256": "e7812167be02ad57ead02ff64821e1ec6240ebd67ebc6cf3d6c1526844613691"
+          "size": 5379859,
+          "sha256": "470091dc0249cc3460ba8e45ec98f9cdb276089c09fcce892fe45968817f3974"
         }
       ]
     },
@@ -249,19 +249,19 @@
       "description": "抖推/剧场红果/阅漫/听书/音乐/我的",
       "versions": [
         {
-          "version": "1.0.30",
+          "version": "1.0.31",
           "abi": "arm64-v8a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/huijing-arm64-v8a.koreplugin",
-          "size": 221409,
-          "sha256": "9313e7d7cd5d05e894edf0a828cead11d4ffdbbd0fce96812bd252dbcb800607",
+          "size": 316921,
+          "sha256": "5bfce5770a2773c376a06f7edce35c62d65ec9396edf03a85549e4b94931bcb3",
           "minHostVersion": "1.0.13"
         },
         {
-          "version": "1.0.30",
+          "version": "1.0.31",
           "abi": "armeabi-v7a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/huijing-armeabi-v7a.koreplugin",
-          "size": 221412,
-          "sha256": "d613b513e883dd6866cbfb09c93f801f3d5b0987e436f3c91fcc46131e7a498b",
+          "size": 316921,
+          "sha256": "cf79ecd9f3fac2df9e07be8ef2b655a686d0444a3fcd6ce3a679d6f8f9d2e5ea",
           "minHostVersion": "1.0.13"
         }
       ]
