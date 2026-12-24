@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONObject
 import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -39,22 +40,39 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import java.net.URLDecoder
+import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
-import kotlin.concurrent.thread
 
 /**
- * GD音乐 = 猫源 web Apple Music 的 HTML 源转插件源，不重写。
- * index.html/app.js/style.css 是 v304 定版包 127.0.0.1:1344/Music/ 的原件
- * （见 AmWebAssets），插件内起本地小服务按原路径供页，WebView 打开，
- * UI/数据/播放全是 web 版那一套。网盘歌单与汽水/网易转发优先转给猫包
- * 本地服务（127.0.0.1:1344），猫包没开时网易/汽水转发本地直连兜底，
- * 网盘歌单需猫包开着（光鸭登录态在猫包里）。
+ * GD音乐插件代码全部重写（1.0.10）。
+ *
+ * 形态不变、且是 Kimura 定死的：猫源 web Apple Music 的 HTML 源转插件源，
+ * index.html/app.js/style.css 用 v304 定版包原件逐字节打包（AmWebAssets），
+ * UI/六平台/榜单/资料库/统计/搜索/设置/播放页/队列海报墙全是 web 版那一套，
+ * 全对齐 web，不再原生重写一套近似 UI（1.0.8 原生版播放页点不开就是教训）。
+ *
+ * 本次重写的是插件壳层代码，修播放页打不开：
+ * 1. WebView 设置对齐壳子原生 WebHome（NodeWebviewScreen）：不用宽视口缩放
+ *    （useWideViewPort/loadWithOverviewMode=false，旧写法 true/true 会把
+ *    device-width 页面再缩放一遍，迷你播放器点击区错位点不中）、关缩放
+ *    （页面 user-scalable=no，双击缩放会吞 click）、textZoom=100。
+ * 2. 播放页打开兜底：页面加载后注入捕获阶段点击监听，点迷你播放器
+ *    （除播放/下一首钮）后若 web 自己的 openNowPlaying 没把 #np 打开，
+ *    直接给 #np 加 open 并 pushState #player，关闭/返回仍走 web 原逻辑
+ *    （下滑关闭、popstate 关闭都只认 .open）。
+ * 3. 返回逐级退：有 WebView 历史（播放页/详情/子页）先 goBack，
+ *    没有历史才交壳子退出（照 GD音乐返回规矩）。
+ * 4. 本地服务重写：线程池并发、流式转发（网盘歌单 stream 不再整文件
+ *    读进内存）、未知路由原样转猫包本地服务 1344（web 用到的接口全通），
+ *    猫包没开时网易/汽水转发本地直连兜底、网盘歌单明确报不可用不假装。
+ * 5. 插件升版清 WebView 缓存，避免旧版 app.js/index 缓存残留。
  */
 @Composable
 fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val port = remember { AmWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var canGoBack by remember { mutableStateOf(false) }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -66,29 +84,40 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             if (result.resultCode == Activity.RESULT_OK && uri != null) arrayOf(uri) else null,
         )
     }
-    BackHandler(enabled = onBack != null) {
+    // 返回逐级退：播放页/详情/子页都在 WebView 历史里，先退它们；
+    // 退到插件主页（无历史）才交壳子。设置页入口进来时 onBack 关整页。
+    BackHandler(enabled = canGoBack || onBack != null) {
         val view = webView
-        if (view != null && view.canGoBack()) view.goBack() else onBack?.invoke()
+        if (view != null && view.canGoBack()) {
+            view.goBack()
+            canGoBack = view.canGoBack()
+        } else {
+            onBack?.invoke()
+        }
     }
     Box(Modifier.fillMaxSize().padding(bottom = bottomPadding)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                createAmWebView(ctx) { cb ->
-                    fileCallback?.onReceiveValue(null)
-                    fileCallback = cb
-                    runCatching {
-                        filePicker.launch(
-                            Intent(Intent.ACTION_GET_CONTENT).apply {
-                                type = "*/*"
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                            },
-                        )
-                    }.onFailure {
+                createAmWebView(
+                    context = ctx,
+                    onHistoryChanged = { canGoBack = it },
+                    onFileChooser = { cb ->
                         fileCallback?.onReceiveValue(null)
-                        fileCallback = null
-                    }
-                }.also { view ->
+                        fileCallback = cb
+                        runCatching {
+                            filePicker.launch(
+                                Intent(Intent.ACTION_GET_CONTENT).apply {
+                                    type = "*/*"
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                },
+                            )
+                        }.onFailure {
+                            fileCallback?.onReceiveValue(null)
+                            fileCallback = null
+                        }
+                    },
+                ).also { view ->
                     webView = view
                     view.loadUrl("http://127.0.0.1:$port/Music/")
                 }
@@ -100,20 +129,48 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
 @SuppressLint("SetJavaScriptEnabled")
 private fun createAmWebView(
     context: Context,
+    onHistoryChanged: (Boolean) -> Unit,
     onFileChooser: (ValueCallback<Array<Uri>>) -> Unit,
 ): WebView = WebView(context).apply {
-    settings.javaScriptEnabled = true
-    settings.domStorageEnabled = true
-    settings.databaseEnabled = true
-    settings.mediaPlaybackRequiresUserGesture = false
-    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-    settings.loadWithOverviewMode = true
-    settings.useWideViewPort = true
-    settings.cacheMode = WebSettings.LOAD_DEFAULT
+    settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        databaseEnabled = true
+        mediaPlaybackRequiresUserGesture = false
+        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        // 对齐壳子原生 WebHome：默认视口，不做宽视口缩放。
+        // 页面 meta 是 width=device-width, initial-scale=1，
+        // 宽视口+overview 会再缩一遍，底栏/迷你播放器点击区错位。
+        useWideViewPort = false
+        loadWithOverviewMode = false
+        // 页面 user-scalable=no：关缩放防双击缩放吞掉迷你播放器 click。
+        setSupportZoom(false)
+        builtInZoomControls = false
+        displayZoomControls = false
+        textZoom = 100
+        cacheMode = WebSettings.LOAD_DEFAULT
+        allowContentAccess = true
+        setDefaultTextEncodingName("utf-8")
+    }
+    // 插件升版清缓存：旧版 index/app.js 缓存残留会让新版看起来没更新。
+    val prefs = context.getSharedPreferences("gdmusic_web_settings", Context.MODE_PRIVATE)
+    if (prefs.getString("cache_version", "") != PLUGIN_CACHE_VERSION) {
+        clearCache(true)
+        prefs.edit().putString("cache_version", PLUGIN_CACHE_VERSION).apply()
+    }
     val cm = CookieManager.getInstance()
     cm.setAcceptCookie(true)
     cm.setAcceptThirdPartyCookies(this, true)
-    webViewClient = WebViewClient()
+    webViewClient = object : WebViewClient() {
+        override fun onPageFinished(view: WebView, url: String?) {
+            onHistoryChanged(view.canGoBack())
+            view.evaluateJavascript(PLAYER_OPEN_FALLBACK_JS, null)
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            onHistoryChanged(view.canGoBack())
+        }
+    }
     webChromeClient = object : WebChromeClient() {
         override fun onShowFileChooser(
             view: WebView?,
@@ -126,9 +183,43 @@ private fun createAmWebView(
     }
 }
 
+private const val PLUGIN_CACHE_VERSION = "1.0.10"
+
+/**
+ * 播放页打开兜底。web 原逻辑是点 #mini -> openNowPlaying() 给 #np 加 .open；
+ * 若点击被缩放/手势层吞掉导致没打开，这里在捕获阶段记下点击，
+ * 90ms 后 #np 还没 open 就直接打开（.open 是播放页显隐的唯一开关，
+ * 下滑关闭/popstate 返回/关闭钮都只认它，不破坏 web 原状态机）。
+ */
+private const val PLAYER_OPEN_FALLBACK_JS = """
+(function () {
+  if (window.__gdMusicPlayerFallback) return;
+  window.__gdMusicPlayerFallback = true;
+  document.addEventListener('click', function (e) {
+    var mini = document.getElementById('mini');
+    var np = document.getElementById('np');
+    if (!mini || !np || !mini.classList.contains('show')) return;
+    if (!mini.contains(e.target)) return;
+    if (e.target.closest && (e.target.closest('#miniPlay') || e.target.closest('#miniNext'))) return;
+    setTimeout(function () {
+      if (np.classList.contains('open')) return;
+      np.classList.remove('closing', 'lyrics-full');
+      np.style.transform = '';
+      np.style.opacity = '';
+      np.style.transition = '';
+      np.classList.add('open');
+      try { history.pushState({ aqNp: 1, overlay: 'player' }, '', '#player'); } catch (err) {}
+    }, 90);
+  }, true);
+})();
+"""
+
 private object AmWebServer {
     @Volatile private var port = 0
     @Volatile private var appContext: Context? = null
+    private val pool = Executors.newCachedThreadPool { r ->
+        Thread(r, "gdmusic-web-worker").apply { isDaemon = true }
+    }
 
     private val indexBytes: ByteArray by lazy { decode(AmWebAssets.INDEX_GZ_B64) }
     private val appJsBytes: ByteArray by lazy { decode(AmWebAssets.APP_JS_GZ_B64) }
@@ -148,12 +239,12 @@ private object AmWebServer {
             try {
                 val server = ServerSocket(candidate, 50, InetAddress.getByName("127.0.0.1"))
                 port = candidate
-                thread(isDaemon = true, name = "gdmusic-web") {
+                Thread({
                     while (true) {
                         val socket = runCatching { server.accept() }.getOrNull() ?: break
-                        thread(isDaemon = true) { runCatching { handle(socket) } }
+                        pool.execute { runCatching { handle(socket) } }
                     }
-                }
+                }, "gdmusic-web").apply { isDaemon = true }.start()
                 return port
             } catch (e: Exception) {
                 lastError = e
@@ -164,7 +255,7 @@ private object AmWebServer {
 
     private fun handle(socket: Socket) {
         socket.use { s ->
-            s.soTimeout = 30_000
+            s.soTimeout = 60_000
             val input = BufferedInputStream(s.getInputStream())
             val head = readHead(input) ?: return
             val lines = head.split("\r\n")
@@ -180,7 +271,7 @@ private object AmWebServer {
             }
             val length = headers["content-length"]?.toIntOrNull() ?: 0
             val body = if (length > 0) readExact(input, length) else ByteArray(0)
-            route(s.getOutputStream(), method, rawPath, headers, body)
+            route(BufferedOutputStream(s.getOutputStream()), method, rawPath, headers, body)
         }
     }
 
@@ -220,7 +311,8 @@ private object AmWebServer {
     ) {
         val path = rawPath.substringBefore('?')
         when {
-            path == "/" -> respond(out, 302, "text/plain", ByteArray(0), mapOf("Location" to "/Music/"))
+            path == "/" ->
+                respond(out, 302, "text/plain", ByteArray(0), mapOf("Location" to "/Music/"))
             path == "/Music/" || path == "/Music/index.html" ->
                 respond(out, 200, "text/html; charset=utf-8", indexWithSettings())
             path.endsWith("/assets/app.js") ->
@@ -229,8 +321,13 @@ private object AmWebServer {
                 respond(out, 200, "text/css; charset=utf-8", styleCssBytes)
             path == "/Music/settings" -> settings(out, method, body)
             path.startsWith("/website/guangyapan/") -> forwardOrDirect(out, rawPath)
+            // 网盘歌单/歌词缓存/封面预取都在猫包本地服务上，原样转发。
             path.startsWith("/spider/panpl/") -> forwardCat(out, method, rawPath, headers, body)
-            else -> respond(out, 404, "text/plain", "not found".toByteArray())
+            // 其余 web 用到的路由原样转猫包 1344，全对齐 web；
+            // 猫包没开才 404，不假装有数据。
+            else -> if (!forwardCat(out, method, rawPath, headers, body, quiet = true)) {
+                respond(out, 404, "text/plain", "not found".toByteArray())
+            }
         }
     }
 
@@ -246,7 +343,8 @@ private object AmWebServer {
         return injected.toByteArray(Charsets.UTF_8)
     }
 
-    private fun prefs() = appContext!!.getSharedPreferences("gdmusic_web_settings", Context.MODE_PRIVATE)
+    private fun prefs() =
+        appContext!!.getSharedPreferences("gdmusic_web_settings", Context.MODE_PRIVATE)
 
     private fun settingsValues(): JSONObject {
         val values = JSONObject()
@@ -287,21 +385,25 @@ private object AmWebServer {
             val conn = URL(target).openConnection() as HttpURLConnection
             conn.connectTimeout = 8_000
             conn.readTimeout = 15_000
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            conn.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
+            )
             runCatching {
                 val u = URL(target)
                 conn.setRequestProperty("Referer", "${u.protocol}://${u.host}/")
             }
-            val code = conn.responseCode
-            val data = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.readBytes() ?: ByteArray(0)
-            respond(out, code, conn.contentType ?: "application/octet-stream", data)
+            streamResponse(out, conn)
         }.onFailure {
             respond(out, 502, "text/plain", "forward failed".toByteArray())
         }
     }
 
-    /** 转给猫包本地服务 127.0.0.1:1344（网盘歌单/转发接口都在那）。 */
+    /**
+     * 转给猫包本地服务 127.0.0.1:1344（网盘歌单/转发接口都在那，
+     * 1344 是转发小服务、其余路径原样转主服务）。
+     * 流式透传：网盘 stream 大文件不整读进内存，Range 原样带过去。
+     */
     private fun forwardCat(
         out: OutputStream,
         method: String,
@@ -313,7 +415,7 @@ private object AmWebServer {
         return try {
             val conn = URL("http://127.0.0.1:1344$rawPath").openConnection() as HttpURLConnection
             conn.connectTimeout = 3_000
-            conn.readTimeout = 30_000
+            conn.readTimeout = 60_000
             conn.instanceFollowRedirects = false
             conn.requestMethod = method
             headers["range"]?.let { conn.setRequestProperty("Range", it) }
@@ -322,22 +424,30 @@ private object AmWebServer {
                 conn.doOutput = true
                 conn.outputStream.use { it.write(body) }
             }
-            val code = conn.responseCode
-            val extra = mutableMapOf<String, String>()
-            conn.getHeaderField("Location")?.let { extra["Location"] = it }
-            conn.getHeaderField("Content-Range")?.let { extra["Content-Range"] = it }
-            conn.getHeaderField("Accept-Ranges")?.let { extra["Accept-Ranges"] = it }
-            val stream = if (code in 200..399) conn.inputStream else conn.errorStream
-            val data = stream?.readBytes() ?: ByteArray(0)
-            respond(out, code, conn.contentType ?: "application/octet-stream", data, extra)
+            streamResponse(out, conn)
             true
         } catch (e: Exception) {
             if (!quiet) {
-                val json = JSONObject().put("ok", false).put("error", "猫包本地服务未开，网盘歌单不可用")
+                val json = JSONObject()
+                    .put("ok", false)
+                    .put("error", "猫包本地服务未开，网盘歌单不可用")
                 respond(out, 503, "application/json; charset=utf-8", json.toString().toByteArray())
             }
             false
         }
+    }
+
+    private fun streamResponse(out: OutputStream, conn: HttpURLConnection) {
+        val code = conn.responseCode
+        val extra = mutableMapOf<String, String>()
+        conn.getHeaderField("Location")?.let { extra["Location"] = it }
+        conn.getHeaderField("Content-Range")?.let { extra["Content-Range"] = it }
+        conn.getHeaderField("Accept-Ranges")?.let { extra["Accept-Ranges"] = it }
+        val stream = if (code in 200..399) conn.inputStream else conn.errorStream
+        val length = conn.contentLengthLong
+        writeHead(out, code, conn.contentType ?: "application/octet-stream", length, extra)
+        stream?.use { it.copyTo(out, 32 * 1024) }
+        out.flush()
     }
 
     private fun respond(
@@ -347,6 +457,18 @@ private object AmWebServer {
         body: ByteArray,
         extra: Map<String, String> = emptyMap(),
     ) {
+        writeHead(out, code, contentType, body.size.toLong(), extra)
+        out.write(body)
+        out.flush()
+    }
+
+    private fun writeHead(
+        out: OutputStream,
+        code: Int,
+        contentType: String,
+        length: Long,
+        extra: Map<String, String>,
+    ) {
         val reason = when (code) {
             200 -> "OK"; 206 -> "Partial Content"; 302 -> "Found"
             400 -> "Bad Request"; 404 -> "Not Found"; 502 -> "Bad Gateway"
@@ -355,14 +477,12 @@ private object AmWebServer {
         val head = StringBuilder()
             .append("HTTP/1.1 $code $reason\r\n")
             .append("Content-Type: $contentType\r\n")
-            .append("Content-Length: ${body.size}\r\n")
-            .append("Access-Control-Allow-Origin: *\r\n")
+        if (length >= 0) head.append("Content-Length: $length\r\n")
+        head.append("Access-Control-Allow-Origin: *\r\n")
             .append("Cache-Control: no-cache\r\n")
             .append("Connection: close\r\n")
         for ((k, v) in extra) head.append("$k: $v\r\n")
         head.append("\r\n")
         out.write(head.toString().toByteArray(Charsets.UTF_8))
-        out.write(body)
-        out.flush()
     }
 }
