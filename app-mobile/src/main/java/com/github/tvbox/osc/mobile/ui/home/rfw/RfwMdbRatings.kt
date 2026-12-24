@@ -9,14 +9,14 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.github.tvbox.osc.mobile.tmdb.DoubanTmdbBridge
 import com.github.tvbox.osc.mobile.tmdb.MdbListRatings
 import com.github.tvbox.osc.mobile.tmdb.TmdbStore
-import com.github.tvbox.osc.mobile.ui.tmdb.MdbRatingsRow
+import androidx.compose.foundation.layout.Box
+import com.github.tvbox.osc.mobile.ui.tmdb.Style2HeroRatings
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
@@ -47,8 +47,9 @@ internal fun PeekMdbRatings(
                 if (merged.length() > 0) ratings = merged
             }
         }
-        if (ratings.length() == 0) Spacer(modifier.size(0.dp)) else MdbRatingsRow(
-            ratings, color, modifier, BiasAlignment(alignment.x, alignment.y), showDenominators = false,
-        )
+        // 评分显示抄二级详情（Style2HeroRatings 共用同一组件）：豆瓣/TMDB 图标+粗体分+下方 votes
+        Box(modifier) {
+            Style2HeroRatings(ratings, tmdbRating, landscape = alignment.x < 0f, compact = false)
+        }
     }
 }
