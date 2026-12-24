@@ -149,7 +149,7 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (landscape) 6.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tab.label, color = fg, fontSize = if (landscape) 22.sp else 30.sp, fontWeight = FontWeight.Bold)
+                Text(tab.label, color = fg, fontSize = if (landscape) 22.sp else 26.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 PlatformSwitch(platform, dark) {
                     platform = it; MusicStore.putString("platform", it.code)
@@ -234,9 +234,9 @@ private fun BottomDock(tab: Tab, dark: Boolean, fg: Color, sub: Color, onTab: (T
         Tab.SETTINGS to Icons.Rounded.Settings,
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
-            .shadow(10.dp, RoundedCornerShape(50))
-            .clip(RoundedCornerShape(50))
+        Modifier.fillMaxWidth().padding(start = 13.dp, end = 13.dp, top = 4.dp, bottom = 4.dp).height(56.dp)
+            .shadow(10.dp, RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(
                 Brush.horizontalGradient(
                     if (dark) listOf(Color(0xFF23262F), Color(0xFF1B1E26))
@@ -250,8 +250,8 @@ private fun BottomDock(tab: Tab, dark: Boolean, fg: Color, sub: Color, onTab: (T
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clickable { onTab(t) }.padding(horizontal = 10.dp, vertical = 2.dp)) {
                 Icon(icons[t]!!, t.label, tint = if (t == tab) Accent else sub,
-                    modifier = Modifier.size(25.dp))
-                Text(t.label, fontSize = 11.sp, color = if (t == tab) Accent else sub)
+                    modifier = Modifier.size(24.dp))
+                Text(t.label, fontSize = 10.sp, color = if (t == tab) Accent else sub)
             }
         }
     }
@@ -261,20 +261,20 @@ private fun BottomDock(tab: Tab, dark: Boolean, fg: Color, sub: Color, onTab: (T
 private fun MiniPlayer(fg: Color, sub: Color, card: Color, onOpen: () -> Unit) {
     val song = MusicPlayer.current ?: return
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 2.dp).height(58.dp)
             .shadow(8.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
             .background(Brush.horizontalGradient(listOf(card, Color(0xFFFFE3E6))))
             .clickable { onOpen() }.padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(song.cover, song.title,
-            Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF2A2D36)),
+            Modifier.size(44.dp).clip(CircleShape).background(Color(0xFF2A2D36)),
             contentScale = ContentScale.Crop)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            Text(song.title, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.artist, color = Accent, fontSize = 13.sp, maxLines = 1,
+            Text(song.artist, color = Accent, fontSize = 12.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
         if (MusicPlayer.loading) CircularProgressIndicator(Modifier.size(24.dp), color = Accent)
@@ -297,7 +297,7 @@ private fun SongRow(song: Song, fg: Color, sub: Color, index: Int? = null, onCli
                 fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
         }
         AsyncImage(song.cover, song.title,
-            Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2D36)),
+            Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF2A2D36)),
             contentScale = ContentScale.Crop)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

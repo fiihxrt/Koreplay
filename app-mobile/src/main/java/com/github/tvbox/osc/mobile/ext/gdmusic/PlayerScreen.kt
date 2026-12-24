@@ -137,8 +137,8 @@ fun PlayerScreen(style: PlayerStyle, dark: Boolean, onClose: () -> Unit, onQueue
                     PlayerStyle.CLASSIC -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         AsyncImage(
                             song.cover, song.title,
-                            (if (landscape) Modifier.size(coverDp) else Modifier.fillMaxWidth(0.82f).aspectRatio(1f))
-                                .shadow(24.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
+                            (if (landscape) Modifier.size(coverDp) else Modifier.fillMaxWidth(0.72f).aspectRatio(1f))
+                                .shadow(24.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
                                 .background(Color(0xFF2A2D36)),
                             contentScale = ContentScale.Crop,
                         )
@@ -146,13 +146,13 @@ fun PlayerScreen(style: PlayerStyle, dark: Boolean, onClose: () -> Unit, onQueue
                     PlayerStyle.IMMERSIVE -> Spacer(Modifier.height(if (landscape) 24.dp else 120.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                Text(song.title, color = onBg, fontSize = if (landscape) 20.sp else 25.sp, fontWeight = FontWeight.Bold,
+                Text(song.title, color = onBg, fontSize = if (landscape) 20.sp else 22.sp, fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(song.artist, color = onBgSub, fontSize = 15.sp, maxLines = 1)
+                    Text(song.artist, color = onBgSub, fontSize = 16.sp, maxLines = 1)
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.clip(RoundedCornerShape(6.dp))
                         .background(Color.Gray.copy(alpha = 0.22f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
@@ -222,10 +222,10 @@ fun PlayerScreen(style: PlayerStyle, dark: Boolean, onClose: () -> Unit, onQueue
                     Text(MusicPlayer.mode.label, color = onBgSub, fontSize = 12.sp)
                 }
                 IconButton(onClick = { MusicPlayer.prev() }) {
-                    Icon(Icons.Rounded.SkipPrevious, "上一首", tint = onBg, modifier = Modifier.size(40.dp))
+                    Icon(Icons.Rounded.SkipPrevious, "上一首", tint = onBg, modifier = Modifier.size(36.dp))
                 }
                 Box(
-                    Modifier.size(76.dp).clip(CircleShape)
+                    Modifier.size(64.dp).clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color(0xFFE06A72), Color(0xFFC93A44))))
                         .clickable { MusicPlayer.toggle() },
                     contentAlignment = Alignment.Center,
@@ -233,11 +233,11 @@ fun PlayerScreen(style: PlayerStyle, dark: Boolean, onClose: () -> Unit, onQueue
                     Icon(
                         if (MusicPlayer.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         if (MusicPlayer.playing) "暂停" else "播放",
-                        tint = Color.White, modifier = Modifier.size(42.dp),
+                        tint = Color.White, modifier = Modifier.size(44.dp),
                     )
                 }
                 IconButton(onClick = { MusicPlayer.next() }) {
-                    Icon(Icons.Rounded.SkipNext, "下一首", tint = onBg, modifier = Modifier.size(40.dp))
+                    Icon(Icons.Rounded.SkipNext, "下一首", tint = onBg, modifier = Modifier.size(36.dp))
                 }
                 // 队列：三横图标（照 Apple Music），右上角小徽标显示首数，点开队列
                 Box(Modifier.width(52.dp).clickable { onQueue() }.padding(6.dp),
