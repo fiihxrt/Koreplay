@@ -11,7 +11,6 @@ import android.view.WindowInsetsController
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
-import android.view.Surface
 import android.view.TextureView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,6 +89,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.upstream.DefaultAllocator
 import coil3.compose.AsyncImage
 import com.github.tvbox.osc.mobile.extension.LocalExtensionNavigator
 import kotlinx.coroutines.launch
@@ -644,8 +653,37 @@ private fun formatCount(n: Long): String = when {
 }
 
 /**
- * 单条播放器（抖音/聚推共用）：MediaPlayer + TextureView，实例按视频 id 复用不重建。
- * 相邻页提前 prepareAsync 预缓冲，滑到当前页直接 start；首帧前由封面图遮盖不黑屏。
+ * 预载缓冲预算：照本包 ShortDramaLoadControl（本体短剧竖滑同款参数）。
+ * 预载态只缓冲 2 秒/4MB 就停，不跟当前页抢带宽；转当前页原地放开到 5-15 秒/16MB，
+ * 不重建播放器、不丢已缓冲数据。旧 MediaPlayer prepareAsync 无预算，下一条会整条
+ * 渐进下载跟当前页抢带宽/解码，是刷着卡主因之一。
+ */
+private class HjLoadControl : DefaultLoadControl(
+    DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
+    5_000, 5_000, 15_000, 15_000, 800, 800, 1_800, 1_800,
+    16 * 1024 * 1024, false, false, 0, false,
+) {
+    @Volatile var preloadMode = true
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
+        if (!preloadMode) return super.shouldContinueLoading(parameters)
+        return Util.getPlayoutDurationForMediaDuration(
+            parameters.bufferedDurationUs, parameters.playbackSpeed,
+        ) < 2_000_000L &&
+            getAllocator(parameters.playerId).totalBytesAllocated < 4 * 1024 * 1024
+    }
+    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+        if (preloadMode && getAllocator(parameters.playerId).totalBytesAllocated >= 4 * 1024 * 1024) {
+            return parameters.bufferedDurationUs > 0
+        }
+        return super.shouldStartPlayback(parameters)
+    }
+}
+
+/**
+ * 单条播放器（抖音/聚推共用）：Media3 ExoPlayer + TextureView，三页播放器池
+ * （照 manjees/compose-reels 的 ExoPlayer pooling + 本包 ShortDrama 预载预算）。
+ * 猫源红果是壳子原生播放器单条点播、无邻页竞争所以丝滑；竖滑 feed 必须给邻页
+ * 预载设预算，否则预加载反过来拖卡当前页。首帧前由封面图遮盖不黑屏。
  * 画面按视频原始比例居中裁剪填满（center-crop，抖音/聚多星形态），不拉伸变形：
  * TextureView 默认把画面拉伸填满视图，故用变换矩阵按真实宽高放大短边、裁掉长边溢出。
  * （不用 SurfaceView 放大布局裁边：旧 Android 上 SurfaceView 不被父级裁剪，会溢出到相邻页。）
@@ -658,68 +696,59 @@ private class DyPlayer(
     private val tag: String = "dy",
 ) {
     val view = TextureView(context).apply { isClickable = false; isFocusable = false }
-    private val mp = MediaPlayer()
-    private var prepared = false
+    private val loadControl = HjLoadControl()
+    private val exo: ExoPlayer = ExoPlayer.Builder(context)
+        .setLoadControl(loadControl)
+        .build()
     private var prepareStarted = false
-    private var appliedSpeed = 1f
     private var released = false
     private var wantPlay = false
     private var speed = 1f
     private var videoW = knownWidth
     private var videoH = knownHeight
-    private var surface: Surface? = null
     var onFirstFrame: (() -> Unit)? = null
 
     init {
-        mp.setOnPreparedListener {
-            prepared = true
-            it.isLooping = true
-            if (it.videoWidth > 0 && it.videoHeight > 0) {
-                videoW = it.videoWidth; videoH = it.videoHeight
+        exo.repeatMode = Player.REPEAT_MODE_ONE
+        exo.playWhenReady = false
+        exo.setVideoTextureView(view)
+        exo.addListener(object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                val w = videoSize.width; val h = videoSize.height
+                if (w > 0 && h > 0 && (w != videoW || h != videoH)) {
+                    videoW = w; videoH = h
+                    HjLog.add(tag, "视频尺寸 ${w}x$h")
+                    applyCrop()
+                }
             }
-            applyCrop()
-            applyState()
-        }
-        mp.setOnVideoSizeChangedListener { _, w, h ->
-            if (w > 0 && h > 0 && (w != videoW || h != videoH)) {
-                videoW = w; videoH = h
-                HjLog.add(tag, "视频尺寸 ${w}x$h")
-                applyCrop()
+            override fun onRenderedFirstFrame() { onFirstFrame?.invoke() }
+            override fun onPlayerError(error: PlaybackException) {
+                HjLog.add(tag, "播放错误 ${error.errorCodeName} ${error.message}")
             }
-        }
-        mp.setOnInfoListener { _, what, _ ->
-            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onFirstFrame?.invoke()
-            false
-        }
-        mp.setOnErrorListener { _, what, extra ->
-            HjLog.add(tag, "播放错误 what=$what extra=$extra")
-            true
-        }
+        })
         view.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                surface = Surface(st)
-                if (!released) runCatching { mp.setSurface(surface) }
+                if (!released) runCatching { exo.setVideoTextureView(view) }
                 applyCrop()
             }
             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
                 applyCrop()
             }
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                if (!released) runCatching { mp.setSurface(null) }
-                surface?.release(); surface = null
+                if (!released) runCatching { exo.clearVideoTextureView(view) }
                 return true
             }
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
         }
     }
 
-    /** 延迟预备：只当前页和下一页 prepare，上一页/远页不抢带宽和解码器（刷着卡主因之一）。 */
+    /** 延迟预备：只当前页和下一页 prepare，预载态缓冲预算 2 秒/4MB 封顶不抢当前页。 */
     fun prepare() {
         if (prepareStarted || released) return
         prepareStarted = true
         runCatching {
-            mp.setDataSource(url)
-            mp.prepareAsync()
+            exo.setMediaItem(MediaItem.fromUri(url))
+            exo.prepare()
         }.onFailure { HjLog.add(tag, "预备失败 ${it.javaClass.simpleName} ${it.message}") }
     }
 
@@ -746,23 +775,20 @@ private class DyPlayer(
     }
 
     private fun applyState() {
-        if (!prepared || released) return
+        if (released) return
         runCatching {
-            if (speed != appliedSpeed) {
-                appliedSpeed = speed
-                mp.playbackParams = mp.playbackParams.setSpeed(speed)
-            }
-            // 不摘 surface：滑动中摘/挂 surface + start 是切条冻结主因，暂停即可停解码，
-            // 保留最后一帧供滑动过渡预览，停稳直接 start 无重挂开销。
-            if (wantPlay) {
-                if (!mp.isPlaying) mp.start()
-            } else if (mp.isPlaying) mp.pause()
+            // 转当前页放开预载预算（原地提升，不丢已缓冲）；滑走回预载预算停下载。
+            loadControl.preloadMode = !wantPlay
+            exo.setPlaybackSpeed(speed)
+            // 不摘 surface：保留最后一帧供滑动过渡预览，停稳直接播无重挂开销。
+            exo.playWhenReady = wantPlay
         }
     }
 
     fun setPlaying(play: Boolean) {
         if (wantPlay == play) return
         wantPlay = play
+        if (play) prepare()
         applyState()
     }
 
@@ -774,8 +800,8 @@ private class DyPlayer(
     fun release() {
         if (released) return
         released = true
-        runCatching { mp.stop() }
-        runCatching { mp.release() }
+        runCatching { exo.stop() }
+        runCatching { exo.release() }
     }
 }
 
@@ -817,12 +843,10 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
             }
         }
     }
-    // 当前条播放时：预取后面两条首段暖 CDN，快到底提前续拉 feed
+    // 快到底提前续拉 feed。不再预取下下条首段：那份数据播放器用不上、纯抢当前页
+    // 带宽，下一条预载已由 ExoPlayer 预载预算（2 秒/4MB）封顶接管。
     LaunchedEffect(pager.currentPage, videos.size) {
         val cur = pager.currentPage
-        // 当前页先播稳 2.5 秒再预取下下条首段，不抢当前页带宽/CPU 致滑动卡顿
-        kotlinx.coroutines.delay(2500)
-        if (pager.currentPage == cur) videos.getOrNull(cur + 2)?.let { HuijingApi.prefetchHead(it.playUrl) }
         if (videos.isNotEmpty() && cur >= videos.size - 4) onNeedMore()
     }
     Box(Modifier.fillMaxSize()) {
