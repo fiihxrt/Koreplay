@@ -6,6 +6,14 @@ on:
 permissions:
   contents: write
 
+# Only one release build/publish at a time: parallel runs rebuild the same
+# version with different bytes (signing timestamps) and race the
+# plugins-dist push, so the market catalog and APK served by the CDN can
+# come from different builds (same size, sha256 mismatch on device).
+concurrency:
+  group: build-gdriplay-release
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -83,20 +91,22 @@ jobs:
           done
       - name: Collect APK and plugins into repo layout
         run: |
-          rm -rf dist-release plugins-dist
-          mkdir -p dist-release plugins-dist
+          # Keep the previous plugins-dist generation: catalog URLs are
+          # content-hashed (immutable), and the previous catalog may still
+          # be served from CDN cache, so its files must stay downloadable.
+          rm -rf dist-release
+          mkdir -p dist-release/plugins-new plugins-dist
           find app-mobile/build/outputs/apk -name '*.apk' -exec cp -v {} dist-release/ \;
           if [ -d app-mobile/build/outputs/mobile-plugins ]; then
             find app-mobile/build/outputs/mobile-plugins -name '*.koreplugin' \
-              -exec cp -v {} plugins-dist/ \;
+              -exec cp -v {} dist-release/plugins-new/ \;
           fi
-          cp -v dist-release/*.apk plugins-dist/GDriplay-release-universal.apk
-          ls -lh dist-release plugins-dist || true
+          ls -lh dist-release dist-release/plugins-new || true
           python3 - <<'PY'
           # Market catalog schemaVersion 1 (see MarketRepository.parseMarketCatalog):
           # {schemaVersion:1, name, description, updatedAt, entries:[{id, kind, name,
           #  description, versions:[{version, abi, url, size, sha256}]}]}
-          import datetime, hashlib, json, os, zipfile
+          import datetime, hashlib, json, os, shutil, zipfile
           names = {'ui': '界面', 'media3': 'Media3 播放', 'ijk': 'IJK 播放',
                    'node': 'Node 运行时', 'python': 'Python 运行时', 'java': 'Java 运行时',
                    'quickjs': 'QuickJS 运行时', 'zhuiju': '追剧',
@@ -109,24 +119,42 @@ jobs:
                    'nodeprojects': '导入本地 Node 项目、装 npm 依赖、启停看日志',
                    'gdmusic': '原生音乐：QQ/网易/酷我/酷狗/咪咕/汽水六平台，解析走猫包Apple Music音源，唱片播放页歌词队列收藏',
                    'huijing': '抖推/剧场红果/阅漫/听书/音乐/我的'}
+          # Files referenced by the previous catalog stay in plugins-dist so a
+          # CDN-cached old catalog still downloads files matching its hashes.
+          keep = {'catalog.json', 'GDriplay-release-universal.apk'}
+          try:
+              old = json.load(open('plugins-dist/catalog.json'))
+              for e in old.get('entries', []):
+                  for v in e.get('versions', []):
+                      keep.add(v['url'].rsplit('/', 1)[-1])
+          except Exception:
+              pass
           entries = {}
-          for name in sorted(os.listdir('plugins-dist')):
+          for name in sorted(os.listdir('dist-release/plugins-new')):
               if not name.endswith('.koreplugin'):
                   continue
-              path = os.path.join('plugins-dist', name)
+              path = os.path.join('dist-release/plugins-new', name)
               data = open(path, 'rb').read()
               with zipfile.ZipFile(path) as z:
                   manifest = json.loads(z.read('plugin.json').decode('utf-8'))
               pid = manifest['pluginId']
+              digest = hashlib.sha256(data).hexdigest()
+              # Immutable content-hashed filename: a rebuild of the same
+              # version gets a new URL instead of silently replacing bytes
+              # under a URL a cached catalog already pinned by sha256.
+              dest = '%s-%s-%s-%s.koreplugin' % (
+                  pid, manifest['abis'][0], manifest['pluginVersion'], digest[:12])
+              shutil.copyfile(path, os.path.join('plugins-dist', dest))
+              keep.add(dest)
               entry = entries.setdefault(pid, {
                   'id': pid, 'kind': 'plugin', 'name': names.get(pid, pid),
                   'description': descs.get(pid, ''), 'versions': []})
               ver = {
                   'version': manifest['pluginVersion'],
                   'abi': manifest['abis'][0],
-                  'url': 'https://raw.githubusercontent.com/${{ github.repository }}/main/plugins-dist/' + name,
+                  'url': 'https://raw.githubusercontent.com/${{ github.repository }}/main/plugins-dist/' + dest,
                   'size': len(data),
-                  'sha256': hashlib.sha256(data).hexdigest(),
+                  'sha256': digest,
               }
               # 汇璟/GD音乐与本体同批升版，minHost 绑当前本体，先升本体再装插件
               if pid in ('huijing', 'gdmusic'):
@@ -136,12 +164,21 @@ jobs:
                     [v for k, v in entries.items() if k not in names]
           # Host entry so the market 本体 tab can update GDriplay itself.
           host_version = json.load(open('tools/plugin-api/versions.json'))['hostVersion']
-          apk = open('plugins-dist/GDriplay-release-universal.apk', 'rb').read()
+          apk_path = [os.path.join('dist-release', n) for n in os.listdir('dist-release')
+                      if n.endswith('.apk')][0]
+          apk = open(apk_path, 'rb').read()
+          apk_digest = hashlib.sha256(apk).hexdigest()
+          apk_dest = 'GDriplay-release-universal-%s-%s.apk' % (host_version, apk_digest[:12])
+          shutil.copyfile(apk_path, os.path.join('plugins-dist', apk_dest))
+          # Stable name kept for the direct download link; the catalog pins
+          # the immutable hashed name above.
+          shutil.copyfile(apk_path, 'plugins-dist/GDriplay-release-universal.apk')
+          keep.add(apk_dest)
           # Catalog versionCode must be the APK's real Android versionCode
           # (protection.json mirrors it): the market compares it against the
           # installed package code and the downloaded archive, so deriving it
           # from hostVersion (1.0.1 -> 10001) falsely blocks cover-install.
-          with zipfile.ZipFile('plugins-dist/GDriplay-release-universal.apk') as z:
+          with zipfile.ZipFile(apk_path) as z:
               protection = json.loads(z.read('assets/koreplay/protection.json').decode('utf-8'))
           host_code = int(protection['versionCode'])
           assert host_code > 0, protection
@@ -149,13 +186,26 @@ jobs:
               'description': 'GDriplay 正式版本体，下载后调起系统安装器覆盖安装',
               'versions': [{'version': host_version, 'abi': 'universal',
                   'versionCode': host_code,
-                  'url': 'https://raw.githubusercontent.com/${{ github.repository }}/main/plugins-dist/GDriplay-release-universal.apk',
-                  'size': len(apk), 'sha256': hashlib.sha256(apk).hexdigest()}]})
+                  'url': 'https://raw.githubusercontent.com/${{ github.repository }}/main/plugins-dist/' + apk_dest,
+                  'size': len(apk), 'sha256': apk_digest}]})
           catalog = {'schemaVersion': 1, 'name': 'GDriplay 插件市场',
                      'description': 'GDriplay 本体插件',
                      'updatedAt': datetime.datetime.now(
                          datetime.timezone(datetime.timedelta(hours=8))).strftime('%Y-%m-%d %H:%M'),
                      'entries': ordered}
+          # Prune generations older than the previous catalog.
+          for name in os.listdir('plugins-dist'):
+              if name not in keep:
+                  os.remove(os.path.join('plugins-dist', name))
+          # Pre-publish self-test (Kimura rule): every catalog entry must
+          # match the exact file that will be pushed, size and sha256.
+          for e in ordered:
+              for v in e['versions']:
+                  p = os.path.join('plugins-dist', v['url'].rsplit('/', 1)[-1])
+                  data = open(p, 'rb').read()
+                  assert len(data) == v['size'], (p, len(data), v['size'])
+                  assert hashlib.sha256(data).hexdigest() == v['sha256'], p
+          print('catalog self-test ok:', sum(len(e['versions']) for e in ordered), 'entries')
           open('plugins-dist/catalog.json', 'w').write(
               json.dumps(catalog, ensure_ascii=False, indent=2) + '\n')
           print(json.dumps(catalog, ensure_ascii=False, indent=2))
