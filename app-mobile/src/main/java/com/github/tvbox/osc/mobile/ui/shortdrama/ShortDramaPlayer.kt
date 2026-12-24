@@ -71,6 +71,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.github.tvbox.osc.mobile.data.shortdrama.*
+import com.github.tvbox.osc.mobile.extension.shortdrama.DramaCoverAction
+import com.github.tvbox.osc.mobile.extension.shortdrama.DramaEpisodeGrid
+import com.github.tvbox.osc.mobile.extension.shortdrama.DramaPanelAction
+import com.github.tvbox.osc.mobile.extension.shortdrama.DramaPanelList
+import com.github.tvbox.osc.mobile.extension.shortdrama.DramaSideAction
 import com.github.tvbox.osc.mobile.ui.detail.VodLinkSpan
 import com.github.tvbox.osc.mobile.ui.detail.VodLinkText
 import com.github.tvbox.osc.mobile.ui.image.rememberPicModel
@@ -770,7 +775,7 @@ fun ShortDramaPlayer(
                     }
                 }
                 HorizontalDivider(color = video.divider, thickness = .5.dp)
-                if (infoTab == 0 || feedMode) DramaEpisodeGrid(episodes, if (feedMode) -1 else currentIndex, ::selectEpisode)
+                if (infoTab == 0 || feedMode) DramaEpisodeGrid(episodes.map { it.name }, if (feedMode) -1 else currentIndex, ::selectEpisode)
                 else Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
                     Spacer(Modifier.height(8.dp))
                     // 标签和正文共用完整样式，避免分别继承弹层样式与默认样式后首行视觉错位。
@@ -1122,89 +1127,10 @@ private fun DramaFeedLandscape(
     }
 }
 
-@Composable
-private fun DramaPanelAction(icon: ImageVector, label: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
-    Row(modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(.08f))
-        .border(.5.dp, Color.White.copy(.1f), RoundedCornerShape(12.dp)).clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        Icon(icon, null, Modifier.size(19.dp), tint = tint)
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
 
-/** Episode grid with range shortcuts for long series; the current episode shows a playing badge. */
-@Composable
-private fun DramaEpisodeGrid(episodes: List<DramaEpisode>, current: Int, onSelect: (Int) -> Unit) {
-    val video = DramaVideoPalette
-    val grid = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
-    val rangeSize = 30
-    val ranges = (episodes.size + rangeSize - 1) / rangeSize
-    LaunchedEffect(Unit) { if (current > 0) grid.scrollToItem(current) }
-    val visibleRange by remember { derivedStateOf { grid.firstVisibleItemIndex / rangeSize } }
-    Column {
-        if (ranges > 1) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ranges) { range ->
-                val selected = range == visibleRange
-                val label = "${range * rangeSize + 1}-${minOf((range + 1) * rangeSize, episodes.size)}"
-                Text(label, Modifier.clip(CircleShape).background(if (selected) Color.White.copy(.16f) else Color.Transparent)
-                    .clickable { scope.launch { grid.animateScrollToItem(range * rangeSize) } }.padding(horizontal = 12.dp, vertical = 5.dp),
-                    color = if (selected) Color.White else video.secondary, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-        LazyVerticalGrid(state = grid, columns = GridCells.Adaptive(52.dp), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (ranges > 1) 2.dp else 14.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(episodes) { index, episode ->
-                val selected = index == current
-                Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(if (selected) video.accentSoft else video.fill)
-                    .border(1.dp, if (selected) video.accent else Color.Transparent, RoundedCornerShape(10.dp))
-                    .clickable { onSelect(index) }, contentAlignment = Alignment.Center) {
-                    Text("${index + 1}", color = if (selected) video.accent else Color.White, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp)
-                    if (selected) Icon(Icons.Rounded.GraphicEq, episode.name, Modifier.align(Alignment.BottomEnd).padding(4.dp).size(11.dp), tint = video.accent)
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun DramaPanelList(title: String, rows: List<Pair<String, Boolean>>, onSelect: (Int) -> Unit) {
-    val video = DramaVideoPalette
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
-        rows.forEachIndexed { index, (name, selected) ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) video.accentSoft else video.card)
-                .clickable { onSelect(index) }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f), color = if (selected) video.accent else Color.White, fontSize = 15.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (selected) Icon(Icons.Rounded.Check, "当前", Modifier.size(18.dp), tint = video.accent)
-            }
-        }
-    }
-}
 
-@Composable
-private fun DramaSideAction(icon: ImageVector, label: String, color: Color = Color.White, onClick: () -> Unit) {
-    Column(Modifier.widthIn(min = 48.dp, max = 64.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        DramaShadowIcon(icon, label, 31.dp, color)
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = Color.White.copy(.92f), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = DramaVideoText)
-    }
-}
 
-@Composable
-private fun DramaCoverAction(cover: String, label: String, onClick: () -> Unit) {
-    Column(Modifier.width(56.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.width(40.dp).height(54.dp).clip(RoundedCornerShape(7.dp)).border(1.5.dp, Color.White.copy(.9f), RoundedCornerShape(7.dp))
-            .background(Color.White.copy(.1f))) {
-            if (cover.isNotBlank()) AsyncImage(model = rememberPicModel(cover), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = Color.White.copy(.92f), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 1, style = DramaVideoText)
-    }
-}
 
 @Composable
 private fun DramaSettingTitle(title: String, subtitle: String) {

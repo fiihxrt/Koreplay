@@ -107,6 +107,7 @@ import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import coil3.compose.AsyncImage
 import com.github.tvbox.osc.mobile.extension.LocalExtensionNavigator
+import com.github.tvbox.osc.mobile.extension.shortdrama.DramaEpisodeGrid
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -660,32 +661,6 @@ private fun formatCount(n: Long): String = when {
     else -> "0"
 }
 
-/**
- * 预载缓冲预算：照本包 ShortDramaLoadControl（本体短剧竖滑同款参数）。
- * 预载态只缓冲 2 秒/4MB 就停，不跟当前页抢带宽；转当前页原地放开到 5-15 秒/16MB，
- * 不重建播放器、不丢已缓冲数据。旧 MediaPlayer prepareAsync 无预算，下一条会整条
- * 渐进下载跟当前页抢带宽/解码，是刷着卡主因之一。
- */
-private class HjLoadControl : DefaultLoadControl(
-    DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
-    5_000, 5_000, 15_000, 15_000, 800, 800, 1_800, 1_800,
-    16 * 1024 * 1024, false, false, 0, false,
-) {
-    @Volatile var preloadMode = true
-    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
-        if (!preloadMode) return super.shouldContinueLoading(parameters)
-        return Util.getPlayoutDurationForMediaDuration(
-            parameters.bufferedDurationUs, parameters.playbackSpeed,
-        ) < 2_000_000L &&
-            getAllocator(parameters.playerId).totalBytesAllocated < 4 * 1024 * 1024
-    }
-    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
-        if (preloadMode && getAllocator(parameters.playerId).totalBytesAllocated >= 4 * 1024 * 1024) {
-            return parameters.bufferedDurationUs > 0
-        }
-        return super.shouldStartPlayback(parameters)
-    }
-}
 
 /**
  * 单条播放器（抖音/聚推共用）：Media3 ExoPlayer + TextureView，三页播放器池
@@ -704,7 +679,7 @@ private class DyPlayer(
     private val tag: String = "dy",
 ) {
     val view = TextureView(context).apply { isClickable = false; isFocusable = false }
-    private val loadControl = HjLoadControl()
+    private val loadControl = xyz.doikki.videoplayer.exo.ShortDramaLoadControl()
     private val exo: ExoPlayer = ExoPlayer.Builder(context)
         .setLoadControl(loadControl)
         .build()
@@ -804,7 +779,7 @@ private class DyPlayer(
         if (released) return
         runCatching {
             // 转当前页放开预载预算（原地提升，不丢已缓冲）；滑走回预载预算停下载。
-            loadControl.preloadMode = !wantPlay
+            loadControl.setPreloadMode(!wantPlay)
             exo.setPlaybackSpeed(speed)
             // 不摘 surface：保留最后一帧供滑动过渡预览，停稳直接播无重挂开销。
             exo.playWhenReady = wantPlay
@@ -875,11 +850,9 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         snapshotFlow { pager.settledPage }.collect { settled ->
             val curId = videos.getOrNull(settled)?.id
             players.forEach { (id, pl) -> pl.setPlaying(id == curId) }
-            // 照聚多星 dyPreloadNext：当前播稳 1.2s 后才预备下一条，不抢当前带宽/解码
-            launch {
-                kotlinx.coroutines.delay(1200)
-                if (pager.settledPage == settled) videos.getOrNull(settled + 1)?.let { players[it.id]?.prepare() }
-            }
+            // 照原生 ShortDrama warm decoder：停稳立即预备下一条（预载预算2秒/4MB封顶不抢当前），滑到即播
+            videos.getOrNull(settled + 1)?.let { players[it.id]?.prepare() }
+            videos.getOrNull(settled - 1)?.let { players[it.id]?.prepare() }
         }
     }
     // 快到底提前续拉 feed。不再预取下下条首段：那份数据播放器用不上、纯抢当前页
@@ -1039,10 +1012,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     }
     LaunchedEffect(dramas) {
         snapshotFlow { pager.settledPage }.collect { settled ->
-            launch {
-                kotlinx.coroutines.delay(1200)
-                if (pager.settledPage == settled) dramas.getOrNull(settled + 1)?.let { fetchStream(it) }
-            }
+            dramas.getOrNull(settled + 1)?.let { fetchStream(it) }
         }
     }
     LaunchedEffect(dramas) {
@@ -1050,8 +1020,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
             val curId = dramas.getOrNull(settled)?.id
             players.forEach { (id, pl) -> pl.setPlaying(id == curId) }
             launch {
-                kotlinx.coroutines.delay(1200)
-                if (pager.settledPage == settled) dramas.getOrNull(settled + 1)?.let { players[it.id]?.prepare() }
+                dramas.getOrNull(settled + 1)?.let { players[it.id]?.prepare() }
             }
         }
     }
@@ -2205,31 +2174,7 @@ private fun EpisodeSheet(
                     "暂无集数", color = Dim, fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
                 )
-                else -> LazyVerticalGrid(
-                    GridCells.Fixed(5),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    itemsIndexed(detail!!.episodes, key = { _, ep -> ep.vid }) { idx, ep ->
-                        val cur = idx == currentIndex
-                        Box(
-                            Modifier.clip(RoundedCornerShape(10.dp))
-                                .background(if (cur) Accent else Card)
-                                .clickable { onPick(detail!!, idx) }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                ep.name.removePrefix("第").removeSuffix("集").ifEmpty { "${idx + 1}" },
-                                color = if (cur) Color.White else Dim,
-                                fontSize = 14.sp,
-                                fontWeight = if (cur) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                else -> DramaEpisodeGrid(detail!!.episodes.map { it.name }, currentIndex) { idx -> onPick(detail!!, idx) }
             }
         }
     }

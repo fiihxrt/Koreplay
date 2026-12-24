@@ -130,7 +130,7 @@ jobs:
               }
               # 汇璟用了新本体符号（pager/grid/icons/openVod），旧本体装会报接口不可用，先升本体
               if pid == 'huijing':
-                  ver['minHostVersion'] = '1.0.8'
+                  ver['minHostVersion'] = '1.0.9'
               entry['versions'].append(ver)
           ordered = [entries[k] for k in names if k in entries] + \
                     [v for k, v in entries.items() if k not in names]
