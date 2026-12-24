@@ -77,6 +77,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -631,12 +632,27 @@ private fun DyRail(
 }
 
 @Composable
-private fun ActionRail(liked: Boolean, onLike: () -> Unit, onFullscreen: () -> Unit) {
+private fun ActionRail(
+    avatar: String,
+    liked: Boolean,
+    speed: Float,
+    onLike: () -> Unit,
+    onSpeed: () -> Unit,
+    onFullscreen: () -> Unit,
+) {
+    // 与抖音 DyRail 对齐：right:8 垂直居中 gap:11；头像50白边、图标35字12、倍速15/10、全屏30字10。
+    // 红果接口无点赞/评论/收藏真数，保留文字不造假数，位置形态与抖音一致。
     var fav by remember { mutableStateOf(false) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
+        Box(
+            Modifier.size(50.dp).clip(CircleShape).background(Color(0xFF333333)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (avatar.isNotEmpty()) AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(
                 if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "点赞",
@@ -644,10 +660,7 @@ private fun ActionRail(liked: Boolean, onLike: () -> Unit, onFullscreen: () -> U
             )
             Text("点赞", color = Color.White, fontSize = 12.sp)
         }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
             Text("评论", color = Color.White, fontSize = 12.sp)
         }
@@ -657,18 +670,22 @@ private fun ActionRail(liked: Boolean, onLike: () -> Unit, onFullscreen: () -> U
                 tint = if (fav) Color(0xFFFACB2D) else Color.White,
                 modifier = Modifier.size(35.dp).clickable { fav = !fav },
             )
-            Text("收藏", color = Color.White, fontSize = 12.sp)
+            Text("收藏", color = if (fav) Color(0xFFFACB2D) else Color.White, fontSize = 12.sp)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Icon(
-                Icons.Rounded.Fullscreen, "全屏", tint = Color.White,
-                modifier = Modifier.size(32.dp).clickable { onFullscreen() },
-            )
-            Text("全屏", color = Color.White, fontSize = 12.sp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onSpeed() }) {
+            Text("${speed}x", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text("倍速", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.clickable { onFullscreen() },
+        ) {
+            Icon(Icons.Rounded.Fullscreen, "全屏", tint = Color.White, modifier = Modifier.size(30.dp))
+            Text("全屏", color = Color.White, fontSize = 10.sp)
         }
     }
 }
-
 private fun formatCount(n: Long): String = when {
     n >= 10000 -> String.format("%.1f万", n / 10000.0)
     n > 0 -> n.toString()
@@ -831,6 +848,13 @@ private class DyPlayer(
         wantPlay = play
         if (play) prepare()
         applyState()
+    }
+
+    fun progressFraction(): Float {
+        if (released) return 0f
+        val dur = exo.duration
+        if (dur <= 0) return 0f
+        return (exo.currentPosition.toFloat() / dur).coerceIn(0f, 1f)
     }
 
     fun setSpeed(speed: Float) {
@@ -1041,6 +1065,8 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     ) { page ->
         val d = dramas[page]
         var liked by remember(d.id) { mutableStateOf(false) }
+        var speed by remember(d.id) { mutableStateOf(1f) }
+        var progress by remember(d.id) { mutableStateOf(0f) }
         val stream = streams[d.id] ?: ""
         val playError = streamErrors[d.id]
         val isCurrent = pager.currentPage == page
@@ -1062,7 +1088,18 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                 if (page == pager.settledPage) player.setPlaying(true)
             }
         }
+        LaunchedEffect(isCurrent, stream) {
+            while (isCurrent && stream.isNotEmpty()) {
+                progress = player.progressFraction()
+                kotlinx.coroutines.delay(500)
+            }
+        }
         Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
+            // 横屏剧在竖屏完整显示不裁切；上下黑边改海报模糊填充，与抖音满屏形态对齐不拉伸。
+            if (d.pic.isNotEmpty()) {
+                AsyncImage(d.pic, null, Modifier.fillMaxSize().blur(28.dp), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+            }
             AndroidView(
                 factory = { player.view },
                 modifier = Modifier.fillMaxSize(),
@@ -1095,13 +1132,22 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                 Box(Modifier.fillMaxSize().clickable { setDramaFullscreen(false) })
             }
             if (!HuijingStore.dyFullscreen && isCurrent) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                ActionRail(liked, onLike = { liked = !liked }, onFullscreen = { setDramaFullscreen(true) })
+                ActionRail(
+                    avatar = d.pic, liked = liked, speed = speed,
+                    onLike = { liked = !liked },
+                    onSpeed = {
+                        speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+                        player.setSpeed(speed)
+                        HjLog.add("hongguo", "倍速 $speed")
+                    },
+                    onFullscreen = { setDramaFullscreen(true) },
+                )
             }
             if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
                 Text(d.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 if (d.remark.isNotEmpty()) {
                     Spacer(Modifier.height(5.dp))
-                    Text(d.remark, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+                    Text(d.remark, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(9.dp))
                 Text(
@@ -1112,6 +1158,11 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                             epSheetFor = d
                         }.padding(horizontal = 11.dp, vertical = 4.dp),
                 )
+            }
+            // 进度条与抖音对齐：底3dp 白28底轨 + #fe2c55，红果为真实播放进度
+            if (isCurrent) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+                .background(Color.White.copy(alpha = 0.28f))) {
+                Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Color(0xFFFE2C55)))
             }
         }
     }
