@@ -76,7 +76,7 @@ data class RfwTmdbFlags(
          * 才算「支持 TMDB」：只有这类主题才去查素材、才把沉浸主视觉换成 TMDB 横图，
          * 没写这些字段的主题保持原样，也不白跑网络。第三方主题照着写就能获得同款能力。
          */
-        private val USAGE = Regex("""\.(tmdb|tmdbId|tmdbPoster|tmdbYear|titleLogo|backdrop)\b""")
+        private val USAGE = Regex("""(\.(tmdb|tmdbId|tmdbPoster|tmdbYear|titleLogo|backdrop|overview|ratingValue)\b|PeekMdbRatings)""")
 
         fun usedBy(source: String): Boolean = USAGE.containsMatchIn(source)
     }

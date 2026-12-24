@@ -56,7 +56,7 @@ object RfwSchema {
             "url" to "S", "fit" to "S", "alignment" to "S", "placeholderColor" to "C", "useOldImageOnUrlChange" to "B",
             "fadeBottom" to "D", "fadeBottomCurve" to "S", "fadeLeft" to "D", "fadeLeftMin" to "D", "drift" to "B", "blur" to "D", "trailerPreview" to "B",
         ),
-        "PeekMdbRatings" to mapOf("tmdbId" to "I", "isMovie" to "B", "color" to "C", "alignment" to "A"),
+        "PeekMdbRatings" to mapOf("tmdbId" to "I", "isMovie" to "B", "color" to "C", "alignment" to "A", "tmdbRating" to "D"),
         "PeekTrailerSlide" to mapOf("tmdbId" to "I", "isMovie" to "B", "poster" to "W", "child" to "W"),
         "PeekCarousel" to mapOf(
             "children" to "WL", "autoPlay" to "B", "style" to "S", "showIndicators" to "B", "indicatorAlignment" to "S",
@@ -66,7 +66,7 @@ object RfwSchema {
             "indicatorInset" to "D", "indicatorBottom" to "D", "paused" to "B",
         ),
         // 独立背景与子轮播共用滑动进度和预告片，背景可延伸到轮播下方的首分区。
-        "PeekCarouselScene" to mapOf("backgrounds" to "WL", "backgroundHeight" to "D", "child" to "W"),
+        "PeekCarouselScene" to mapOf("backgrounds" to "WL", "backgroundHeight" to "D", "fixed" to "B", "child" to "W"),
         "PeekGlass" to mapOf("child" to "W", "blur" to "D", "radius" to "D", "tintColor" to "C", "borderColor" to "C"),
         "PeekImmersiveScaffold" to mapOf("imageUrl" to "S", "primaryColor" to "C", "secondaryColor" to "C", "backgroundColor" to "C", "child" to "W"),
         "PeekImmersiveHero" to mapOf(

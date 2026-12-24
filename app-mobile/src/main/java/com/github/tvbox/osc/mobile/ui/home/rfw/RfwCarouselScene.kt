@@ -1,7 +1,14 @@
 package com.github.tvbox.osc.mobile.ui.home.rfw
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -37,16 +44,41 @@ internal fun PeekCarouselScene(e: RfwElement, modifier: Modifier) {
     val pager = rememberPagerState(initialPage = initial) { if (count > 1) Int.MAX_VALUE else 1 }
     val scene = remember(pager, count) { RfwCarouselScene(pager, count) }
     val height = (e.double("backgroundHeight") ?: 0.0).toFloat().coerceAtLeast(0f)
+    val fixed = e.bool("fixed") == true
     CompositionLocalProvider(LocalRfwCarouselScene provides scene) {
-        FStack(
-            alignment = RAlign.TopLeft, fit = "loose", clip = true,
-            positions = listOf(PosInfo(0f, 0f, 0f, null, null, height), null),
-            modifier = modifier,
-            children = listOf(
-                { SceneBackgrounds(scene, backgrounds) },
-                { RfwNode(e.child()) },
-            ),
-        )
+        if (fixed) {
+            // fixed：海报背景铺满整屏固定不动，子级是滚动列表（透明留白 + 剧名/评分/简介 + 分区），
+            // 上滑时文案和分区盖过海报，海报随滚动距离压暗（参照主题形态）。
+            var scrolled by remember { mutableStateOf(0f) }
+            val connection = remember {
+                object : NestedScrollConnection {
+                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                        if (consumed.y != 0f) scrolled = (scrolled - consumed.y).coerceAtLeast(0f)
+                        return Offset.Zero
+                    }
+                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity.Zero
+                }
+            }
+            Box(modifier.fillMaxSize()) {
+                SceneBackgrounds(scene, backgrounds)
+                Box(
+                    Modifier.fillMaxSize()
+                        .graphicsLayer { alpha = (scrolled / 900f).coerceIn(0f, 0.62f) }
+                        .background(Color.Black),
+                )
+                Box(Modifier.fillMaxSize().nestedScroll(connection)) { RfwNode(e.child()) }
+            }
+        } else {
+            FStack(
+                alignment = RAlign.TopLeft, fit = "loose", clip = true,
+                positions = listOf(PosInfo(0f, 0f, 0f, null, null, height), null),
+                modifier = modifier,
+                children = listOf(
+                    { SceneBackgrounds(scene, backgrounds) },
+                    { RfwNode(e.child()) },
+                ),
+            )
+        }
     }
 }
 

@@ -1,0 +1,3892 @@
+import core.widgets;
+import peek.home;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// ================================================================ 皮肤：只有一套自适应 + 几个点缀色
+// 颜色：bg 底 · card 卡片占位 · skeleton 骨架 · ink / ink2 / ink3 正文三档 · accent 点缀 · onAccent 点缀上的字
+//       star 星标 · line 卡片细描边 · glass / glassBorder 玻璃 · tile / tileBorder 面板格子
+//       scrim 遮罩 · shadow 卡片投影 · dotOff 轮播灰点 · groupLabel / groupLabelBg 筛选组名 · glyphA / glyphB 站源图标渐变
+// 形状（全主题统一，不再按风格变）：cardRadius · heroRadius · pillRadius · panelRadius · chipRadius · glyphRadius · tileRadius
+// 字（统一）：sectionSize · sectionWeight · sectionSpacing
+// 注意：这里不再写 more / rating / title / rule——「全部」、评分、标题、分隔线只有一种样子，见下面 MoreMark / RatingMark / SectionHeader。
+// 浅色 / 深色：不靠 skins，靠 data.home.theme.*（§6.11），界面底色/正文不再读 skin.bg / ink。
+// auto 里留的 bg / ink / card / glass 等只作壳子补键（clear / heroTop / bar / dark / 状态栏判断）的参考，界面不读。
+// 点缀色：下面每条只改 accent 相关键，其余继承 auto；每条都显式 dynamic: false，
+// 否则 dynamic 会按海报重生成 accent，把选的颜色盖掉（§11.6）。
+
+
+// ================================================================ 首页：主视觉轮播
+
+// 竖屏：竖版海报铺满宽度，底部渐隐进当前风格的底色；logo、评分、年份、简介居中
+
+// 皮肤：只留形状 + PeekMorph 点缀色，背景色不写，bg 就是透明 0x00000000。
+// 第一套是默认，后面只写不同的键；dynamic: false，点缀色不会被海报色盖掉。
+// 2026-12-12：非默认皮肤 id 全部加后缀 2——壳子记住的选择 id 已不存在时回到默认风格（DIY 文档 11.6），
+// 导入即生效黑色，不用手动点石头；之后手动选的皮肤按新 id 记住，不受影响。
+widget skins {
+  auto: {
+    name: "黑色",
+    dynamic: false,
+    bg: 0xFF111113, card: 0xFF1C1C1F, libA: 0xFF242428, libB: 0xFF1C1C1F, ink: 0xFFFFFFFF,
+    accent: 0xFFEAB23F, glyphA: 0xFFF2C14E, glyphB: 0xFFD99A2B, dotOff: 0x40EAB23F,
+    chipA: 0xFFF2C14E, chipB: 0xFFE0A52E, chipGlow: 0x66EAB23F, onChip: 0xFF141414,
+    bgTop: 0xFF1A1A1C, bgMid: 0xFF111113, bgBase: 0xFF050506,
+    cardRadius: 10.0, heroRadius: 16.0, pillRadius: 22.0, panelRadius: 30.0, chipRadius: 14.0, glyphRadius: 15.0, tileRadius: 23.0,
+    sectionSize: 20.0, sectionWeight: "w700", sectionSpacing: 0.4,
+  },
+  lavender2: {
+    name: "经典默认",
+    dynamic: false,
+    accent: 0xFF667EEA, glyphA: 0xFF667EEA, glyphB: 0xFF5A6FD6, dotOff: 0x33667EEA,
+    chipA: 0xFF667EEA, chipB: 0xFF5A6FD6, chipGlow: 0x77667EEA, onChip: 0xFFFFFFFF,
+    card: 0xFF1B2342, libA: 0xFF293354, libB: 0xFF1B2342, bgTop: 0xFF141A33, bgMid: 0xFF0D1122, bgBase: 0xFF070A11,
+  },
+  shinyo2: {
+    name: "新叶绿",
+    dynamic: false,
+    accent: 0xFF8CB48C, glyphA: 0xFF8CB48C, glyphB: 0xFF7AA37A, dotOff: 0x338CB48C,
+    chipA: 0xFF8CB48C, chipB: 0xFF7AA37A, chipGlow: 0x778CB48C, onChip: 0xFFFFFFFF,
+    card: 0xFF1C2B21, libA: 0xFF2A3B33, libB: 0xFF1C2B21, bgTop: 0xFF16211A, bgMid: 0xFF0E1712, bgBase: 0xFF070A11,
+  },
+  sakura2: {
+    name: "哔哩粉",
+    dynamic: false,
+    accent: 0xFFF09199, glyphA: 0xFFF09199, glyphB: 0xFFE08189, dotOff: 0x33F09199,
+    chipA: 0xFFF09199, chipB: 0xFFE08189, chipGlow: 0x77F09199, onChip: 0xFFFFFFFF,
+    card: 0xFF331A20, libA: 0xFF412A32, libB: 0xFF331A20, bgTop: 0xFF2A1418, bgMid: 0xFF1D0E11, bgBase: 0xFF0D0611,
+  },
+  tianyi2: {
+    name: "天依蓝",
+    dynamic: false,
+    accent: 0xFF00A2FF, glyphA: 0xFF00A2FF, glyphB: 0xFF0090E8, dotOff: 0x3300A2FF,
+    chipA: 0xFF00A2FF, chipB: 0xFF0090E8, chipGlow: 0x7700A2FF, onChip: 0xFFFFFFFF,
+    card: 0xFF122A40, libA: 0xFF203A52, libB: 0xFF122A40, bgTop: 0xFF0A2033, bgMid: 0xFF081826, bgBase: 0xFF070A11,
+  },
+  hatsune2: {
+    name: "初音青",
+    dynamic: false,
+    accent: 0xFF39C5BB, glyphA: 0xFF39C5BB, glyphB: 0xFF2EB3A9, dotOff: 0x3339C5BB,
+    chipA: 0xFF39C5BB, chipB: 0xFF2EB3A9, chipGlow: 0x7739C5BB, onChip: 0xFFFFFFFF,
+    card: 0xFF14302D, libA: 0xFF22403F, libB: 0xFF14302D, bgTop: 0xFF0E2624, bgMid: 0xFF0A1B19, bgBase: 0xFF070A11,
+  },
+  sakuragi2: {
+    name: "樱木红",
+    dynamic: false,
+    accent: 0xFFE9485E, glyphA: 0xFFE9485E, glyphB: 0xFFD63D52, dotOff: 0x33E9485E,
+    chipA: 0xFFE9485E, chipB: 0xFFD63D52, chipGlow: 0x77E9485E, onChip: 0xFFFFFFFF,
+    card: 0xFF38181F, libA: 0xFF462831, libB: 0xFF38181F, bgTop: 0xFF2E1218, bgMid: 0xFF1F0C10, bgBase: 0xFF0D0608,
+  },
+  violet2: {
+    name: "罗兰紫",
+    dynamic: false,
+    accent: 0xFFA682E6, glyphA: 0xFFA682E6, glyphB: 0xFF9570D8, dotOff: 0x33A682E6,
+    chipA: 0xFFA682E6, chipB: 0xFF9570D8, chipGlow: 0x77A682E6, onChip: 0xFFFFFFFF,
+    card: 0xFF261C42, libA: 0xFF342C54, libB: 0xFF261C42, bgTop: 0xFF1D1633, bgMid: 0xFF140E24, bgBase: 0xFF0A0614,
+  },
+  amber2: {
+    name: "LCL橘",
+    dynamic: false,
+    accent: 0xFFF78C50, glyphA: 0xFFF78C50, glyphB: 0xFFE67A40, dotOff: 0x33F78C50,
+    chipA: 0xFFF78C50, chipB: 0xFFE67A40, chipGlow: 0x77F78C50, onChip: 0xFFFFFFFF,
+    card: 0xFF38251A, libA: 0xFF46352C, libB: 0xFF38251A, bgTop: 0xFF2E1D12, bgMid: 0xFF1F130C, bgBase: 0xFF0D0806,
+  },
+} = SizedBoxShrink();
+
+widget HeroPortrait = Stack(
+  fit: "expand",
+  children: [
+    T4Image(
+      url: switch args.item.tmdbPoster {
+        "": args.item.pic,
+        default: args.item.tmdbPoster,
+      },
+      fit: "cover",
+      alignment: "topCenter",
+      placeholderColor: 0x00000000,
+      useOldImageOnUrlChange: true,
+      fadeBottom: 0.62,
+      drift: true,
+    ),
+    // 底部弱化渐变：终点必须是不透明的 immersive.backgroundColor，
+    // 与海报下方页面背景同色，海报下部融进背景、不留横线接缝。
+    // （旧版终点 0xB3000000 半透明黑，海报底边比下方背景暗一截，硬边截断。）
+    Container(
+      decoration: {
+        type: "box",
+        gradient: {
+          type: "linear",
+          begin: { x: 0.0, y: -1.0 },
+          end: { x: 0.0, y: 1.0 },
+          colors: [ 0x00000000, 0x33000000, data.home.immersive.backgroundColor ],
+          stops: [ 0.40, 0.72, 1.0 ],
+        },
+      },
+      duration: 700,
+      curve: "easeOutCubic",
+    ),
+    Align(
+      alignment: { x: 0.0, y: 1.0 },
+      child: Padding(
+        padding: [ 28.0, 0.0, 28.0, 44.0 ],
+        child: Column(
+          mainAxisSize: "min",
+          crossAxisAlignment: "center",
+          children: [
+            HeroTitle(item: args.item, align: "center", lines: 2, size: 38.0, height: 104.0, maxWidth: 320.0, alignment: "bottomCenter", box: { x: 0.0, y: 1.0 }),
+            PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: 0xFFFFFFFF, tmdbRating: args.item.ratingValue),
+            HeroOverview(item: args.item, align: "center", lines: 2),
+          ],
+        ),
+      ),
+    ),
+  ],
+);
+
+// 竖屏横版轮播（矩形框卡片式，按效果图）：左右边距 16、圆角 20，不是满幅贴边；
+// 横图 backdrop 优先（首页推荐有 TMDB 横图），空回退竖图 cover 裁横版；
+// 底部深色渐变（2026-12-12 压暗一档），标题单行省略左下压图（24 号），副行小字一行（简介，无简介显更新信息），
+// 圆点在框内右下（PeekCarousel indicatorAlignment end，见 HomeHero）。
+// 无推荐兜底条目 backdrop 多为空，走竖图裁切，形态相同。
+widget HeroLandscape = Padding(
+  padding: [ 16.0, 0.0, 16.0, 0.0 ],
+  child: Container(
+    decoration: {
+      type: "box",
+      color: 0xFF101A28,
+      borderRadius: [ { x: 20.0 } ],
+      boxShadow: [ { color: 0x66000000, blurRadius: 24.0, offset: { x: 0.0, y: 10.0 } } ],
+    },
+    child: ClipRRect(
+      borderRadius: [ { x: 20.0 } ],
+      child: Stack(
+        fit: "expand",
+        children: [
+          T4Image(
+            url: switch args.item.backdrop {
+              "": args.item.pic,
+              default: args.item.backdrop,
+            },
+            fit: "cover",
+            alignment: "center",
+            placeholderColor: 0x00000000,
+            useOldImageOnUrlChange: true,
+            drift: true,
+          ),
+          // 底部深色渐变托住标题（效果图下半部压暗到深蓝黑）
+          Container(
+            decoration: {
+              type: "box",
+              gradient: {
+                type: "linear",
+                begin: { x: 0.0, y: -1.0 },
+                end: { x: 0.0, y: 1.0 },
+                colors: [ 0x00000000, 0x59060D18, 0xF2060D18 ],
+                stops: [ 0.25, 0.60, 1.0 ],
+              },
+            },
+          ),
+          Align(
+            alignment: { x: -1.0, y: 1.0 },
+            child: Padding(
+              padding: [ 20.0, 0.0, 20.0, 18.0 ],
+              child: Column(
+                mainAxisSize: "min",
+                crossAxisAlignment: "start",
+                children: [
+                  // 标题右侧共留 64（20+44），不压框内右下圆点
+                  Padding(
+                    padding: [ 0.0, 0.0, 44.0, 0.0 ],
+                    child: HeroTitle(item: args.item, align: "left", lines: 1, size: 24.0, height: 40.0, maxWidth: 300.0, alignment: "centerLeft", box: { x: -1.0, y: 1.0 }),
+                  ),
+                  // 副行右侧共留 124（20+104）：圆点最多 7 个、inset 36，真机截图圆点区约占右 106dp，
+                  // 副行在此截断加省略号，保证不压圆点
+                  Padding(
+                    padding: [ 0.0, 0.0, 104.0, 0.0 ],
+                    child: HeroOverview(item: args.item, align: "left", lines: 1),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+// 横屏 / 平板：画面是主角。
+// 底层是同一张图放大模糊铺满整块（以前左边 40% 是一整片纯底色，比海报还抢眼），
+// 左侧只压一层半透明底色托住文字；清晰的横图占右侧 84%，只留一小段过渡。没有横图就把竖版海报立在右边，同样有模糊底
+widget HeroAmbient = T4Image(
+  url: switch args.item.backdrop {
+    "": args.item.pic,
+    default: args.item.backdrop,
+  },
+  fit: "cover",
+  alignment: "center",
+  blur: 36.0,
+  placeholderColor: 0x00000000,
+  useOldImageOnUrlChange: true,
+  fadeBottom: 0.32,
+);
+
+widget HeroWide = Stack(
+  fit: "expand",
+  children: [
+    HeroAmbient(item: args.item),
+    // 文字底：从左往右由实到虚，只到画面 60% 处
+    Opacity(
+      opacity: 0.80,
+      child: Container(
+        decoration: {
+          type: "box",
+          gradient: {
+            type: "linear",
+            begin: { x: -1.0, y: 0.0 },
+            end: { x: 1.0, y: 0.0 },
+            colors: [ 0x00000000, 0x00000000, 0x00000000 ],
+            stops: [ 0.0, 0.18, 0.60 ],
+          },
+        },
+      ),
+    ),
+    switch args.item.backdrop {
+      "": Align(
+        alignment: { x: 1.0, y: 0.0 },
+        child: Padding(
+          padding: [ 0.0, 72.0, 64.0, 40.0 ],
+          child: AspectRatio(
+            aspectRatio: 0.6667,
+            child: Container(
+              decoration: {
+                type: "box",
+                color: 0x1AFFFFFF,
+                borderRadius: [ { x: data.home.skin.heroRadius } ],
+                boxShadow: [ { color: 0x33000000, blurRadius: 30.0, offset: { x: 0.0, y: 14.0 } } ],
+              },
+              child: ClipRRect(
+                borderRadius: [ { x: data.home.skin.heroRadius } ],
+                child: T4Image(url: args.item.pic, fit: "cover", useOldImageOnUrlChange: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+      default: FractionallySizedBox(
+        alignment: { x: 1.0, y: 0.0 },
+        widthFactor: 0.84,
+        heightFactor: 1.0,
+        child: T4Image(
+          url: args.item.backdrop,
+          fit: "cover",
+          alignment: "center",
+          placeholderColor: 0x00000000,
+          useOldImageOnUrlChange: true,
+          fadeBottom: 0.24,
+          fadeLeft: 0.24,
+          fadeLeftMin: 0.0,
+          drift: true,
+        ),
+      ),
+    },
+    // 只在最上面一窄条压一点底色，让左上角胶囊和状态栏在亮图上也看得清
+    Container(
+      decoration: {
+        type: "box",
+        gradient: {
+          type: "linear",
+          begin: { x: 0.0, y: -1.0 },
+          end: { x: 0.0, y: 1.0 },
+          colors: [ 0x00000000, 0x00000000, 0x00000000 ],
+          stops: [ 0.0, 0.12, 1.0 ],
+        },
+      },
+    ),
+    Align(
+      alignment: { x: -1.0, y: 1.0 },
+      child: Padding(
+        padding: [ 48.0, 0.0, 48.0, 50.0 ],
+        child: Container(
+          constraints: { maxWidth: 380.0 },
+          child: Column(
+            mainAxisSize: "min",
+            crossAxisAlignment: "start",
+            children: [
+              HeroTitle(item: args.item, align: "left", lines: 2, size: 34.0, height: 96.0, maxWidth: 360.0, alignment: "centerLeft", box: { x: -1.0, y: 1.0 }),
+              PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: 0xFFFFFFFF, alignment: { x: -1.0, y: 0.0 }, tmdbRating: args.item.ratingValue),
+              HeroOverview(item: args.item, align: "left", lines: 2),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ],
+);
+
+widget HeroTitle = switch args.item.titleLogo {
+  "": Text(
+    text: args.item.name,
+    maxLines: args.lines,
+    overflow: "ellipsis",
+    textAlign: args.align,
+    style: {
+      color: 0xFFFFFFFF,
+      fontSize: args.size,
+      fontWeight: "w900",
+      height: 1.1,
+      letterSpacing: -0.4,
+    },
+  ),
+  default: Container(
+    height: args.height,
+    constraints: { maxWidth: args.maxWidth },
+    alignment: args.box,
+    child: T4Image(
+      url: args.item.titleLogo,
+      fit: "contain",
+      alignment: args.alignment,
+      placeholderColor: 0x00000000,
+      useOldImageOnUrlChange: true,
+    ),
+  ),
+};
+
+// 评分的几种样子（每种自己带后面的间隔）：
+//   inline     点缀色小星 + 正文色数字 + 一道细竖线，和后面的年份类型连成一句话（默认）
+//   score      数字 + 描边的「TMDB」小标，像片源角标
+//   soft       浅色底小胶囊
+//   underline  点缀色数字 + 下划线
+//   plain      星 + 数字，不加任何东西
+//   badge      实心点缀色徽章
+widget RatingDivider = Padding(
+  padding: [ 11.0, 0.0, 11.0, 0.0 ],
+  child: Container(width: 1.0, height: 11.0, color: 0x29FFFFFF),
+);
+
+// 评分只有一种样子：点缀色小星 + 正文色数字 + 一道细竖线，和后面的年份类型连成一句话
+widget RatingMark = Row(
+  mainAxisSize: "min",
+  crossAxisAlignment: "center",
+  children: [
+    Text(text: "★", style: { color: data.home.theme.primary, fontSize: 11.5, height: 1.0 }),
+    Padding(
+      padding: [ 4.0, 0.0, 0.0, 0.0 ],
+      child: Text(text: args.rating, style: { color: 0xFFFFFFFF, fontSize: 14.0, fontWeight: "w600", letterSpacing: 0.3, height: 1.0 }),
+    ),
+    RatingDivider(),
+  ],
+);
+
+// 评分 + 「年份 / 类型」连成一行；没有评分就只剩年份类型
+widget HeroMetaLine = Padding(
+  padding: [ 0.0, 16.0, 0.0, 0.0 ],
+  child: Row(
+    mainAxisSize: "min",
+    crossAxisAlignment: "center",
+    children: [
+      switch args.item.rating {
+        "": SizedBoxShrink(),
+        default: RatingMark(rating: args.item.rating),
+      },
+      Text(
+        text: switch args.item.tmdb {
+          true: switch args.item.genres {
+            "": args.item.tmdbYear,
+            default: [ args.item.tmdbYear, "  /  ", args.item.genres ],
+          },
+          false: switch args.item.typeName {
+            "": args.item.year,
+            default: [ args.item.year, "  /  ", args.item.typeName ],
+          },
+        },
+        maxLines: 1,
+        overflow: "ellipsis",
+        style: { color: 0xB3FFFFFF, fontSize: 13.5, fontWeight: "w500", letterSpacing: 0.4, height: 1.0 },
+      ),
+    ],
+  ),
+);
+
+widget HeroOverview = Padding(
+  padding: [ 0.0, 14.0, 0.0, 0.0 ],
+  child: Text(
+    text: switch args.item.tmdb {
+      true: switch args.item.overview {
+        "": args.item.remarks,
+        default: args.item.overview,
+      },
+      false: args.item.remarks,
+    },
+    maxLines: args.lines,
+    overflow: "ellipsis",
+    textAlign: args.align,
+    style: { color: 0xB3FFFFFF, fontSize: 13.5, height: 1.55, letterSpacing: 0.2 },
+  ),
+);
+
+// 融合版轮播模式：state.heroPortrait true=竖版（全屏竖图），false=横版（横图圆角框）。
+// 快捷入口第三行「横版 / 竖版」切换，默认竖版；state 不跨应用重启保存（文档 11.1），重启回竖版。
+widget HeroSlide = GestureDetector(
+  onTap: event "openRecommend" { index: args.item.index },
+  child: switch data.home.gridColumns {
+    3: switch state.heroPortrait {
+      true: HeroPortrait(item: args.item),
+      default: HeroLandscape(item: args.item),
+    },
+    default: HeroWide(item: args.item),
+  },
+);
+
+// 无推荐兜底轮播的一页：条目来自第一个分区，点击必须走 openSectionItem。
+// 横线行内嵌本页（兜底无 immersive 当前页信号，见 HeroProgressSlot 注释），
+// 手动翻页白横随页移动，停稳居中、白条落在对应位置。
+widget HeroSectionSlide = GestureDetector(
+  onTap: event "openSectionItem" { typeId: args.typeId, index: args.item.index },
+  child: switch state.heroPortrait {
+    // 竖版：每页自带横线行（宽屏同竖版定版，横线在 HeroWide 下方）
+    true: Stack(
+      fit: "expand",
+      children: [
+        switch data.home.gridColumns {
+          3: HeroPortrait(item: args.item),
+          default: HeroWide(item: args.item),
+        },
+        HeroProgressSection(section: args.section, item: args.item),
+      ],
+    ),
+    // 横版：无横线行，圆点由 PeekCarousel 内置指示器画（见 HomeHero）
+    default: switch data.home.gridColumns {
+      3: HeroLandscape(item: args.item),
+      default: HeroWide(item: args.item),
+    },
+  },
+);
+
+// syncImmersivePalette：翻页时让壳子给当前海报取色，immersive.* 就跟着它变
+
+// 大海报高度：竖屏全屏竖图满幅贴边（顶到状态栏，无 SafeArea 留白），
+// 滑杆档位按占屏高换算宽高比（20:9 屏估算，默认 55 档约占屏高 68%，与参考图接近），
+// 档位与高度面板不变。横屏保持原 backdropHero，不受滑杆影响。
+// 顶部隐藏可点击区（HomeChrome / HeightButton）在 HomeBody 上层，不受此改动影响。
+widget HeroCarouselBox = switch data.home.gridColumns {
+  3: switch state.heroPortrait {
+    // 竖版：全屏竖图满幅贴边，档位按占屏高换算宽高比（同竖版定版）
+    true: AspectRatio(
+      aspectRatio: switch state.heroPct {
+          35.0: 1.040,
+          37.5: 0.971,
+          40.0: 0.910,
+          42.5: 0.856,
+          45.0: 0.809,
+          47.5: 0.766,
+          50.0: 0.728,
+          52.5: 0.693,
+          55.0: 0.662,
+          57.5: 0.633,
+          60.0: 0.607,
+          62.5: 0.582,
+          65.0: 0.560,
+          67.5: 0.539,
+          70.0: 0.520,
+          default: 0.662,
+      },
+      child: args.child,
+    ),
+    // 横版：SafeArea + 62 让圆角框卡片落在顶栏下方，档位按卡片宽高比映射（同横版定版）
+    default: SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: [ 0.0, 62.0, 0.0, 0.0 ],
+        child: AspectRatio(
+          aspectRatio: switch state.heroPct {
+            35.0: 2.654,
+            37.5: 2.477,
+            40.0: 2.322,
+            42.5: 2.186,
+            45.0: 2.064,
+            47.5: 1.956,
+            50.0: 1.858,
+            52.5: 1.769,
+            55.0: 1.689,
+            57.5: 1.616,
+            60.0: 1.549,
+            62.5: 1.486,
+            65.0: 1.429,
+            67.5: 1.377,
+            70.0: 1.327,
+            default: 1.689,
+          },
+          child: args.child,
+        ),
+      ),
+    ),
+  },
+  default: SizedBox(height: data.home.metrics.backdropHero, child: args.child),
+};
+
+// 等长横线进度（参考图）：灰轨 27% 透明白，当前条皮肤强调色（跟主题颜色切换）从左到右 3200ms 线性长满，
+// 与轮播 interval 3200 对齐，填满正好翻页；离开当前页瞬间回灰轨不倒退。
+// 推荐分支当前页判定：immersiveSelected 优先，immersive.index 嵌套 switch 兜底（0-11 页），
+// 手动/自动翻页停稳后 immersive.index 更新，白横跟着换条并重新长满。
+// 兜底分支没有推荐，immersive.enabled 为假、index/selected 不随翻页更新（真机实证：
+// 手动翻页白横不动、背景仍是默认蓝灰色），固定横线行永远停在第一条。
+// 故兜底改每页自带横线行（HeroProgressSection 内嵌幻灯片，本页 index 即当前条），
+// 手动翻页白横随页移动到对应位置；代价是填充不重新长满、白条整条出现。
+widget HeroProgressSlot = Padding(
+  padding: [ 2.0, 0.0, 2.0, 0.0 ],
+  child: Stack(
+    children: [
+      Container(
+        width: 15.5,
+        height: 3.0,
+        decoration: { type: "box", color: 0x45FFFFFF, borderRadius: [ { x: 1.5 } ] },
+      ),
+      Container(
+        width: switch args.active { true: 15.5, default: 0.0 },
+        height: 3.0,
+        duration: switch args.active { true: args.duration, default: 0 },
+        curve: "linear",
+        decoration: { type: "box", color: data.home.skin.accent, borderRadius: [ { x: 1.5 } ] },
+      ),
+    ],
+  ),
+);
+
+widget HeroProgressSlotForItem = switch args.item.immersiveSelected {
+  true: HeroProgressSlot(active: true, duration: 3200),
+  default: switch data.home.immersive.index {
+    0: switch args.item.index { 0: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    1: switch args.item.index { 1: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    2: switch args.item.index { 2: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    3: switch args.item.index { 3: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    4: switch args.item.index { 4: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    5: switch args.item.index { 5: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    6: switch args.item.index { 6: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    7: switch args.item.index { 7: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    8: switch args.item.index { 8: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    9: switch args.item.index { 9: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    10: switch args.item.index { 10: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    11: switch args.item.index { 11: HeroProgressSlot(active: true, duration: 3200), default: HeroProgressSlot(active: false, duration: 0) },
+    default: HeroProgressSlot(active: false, duration: 0),
+  },
+};
+
+widget HeroProgressRecommend = Positioned(
+  start: 0.0,
+  end: 0.0,
+  bottom: switch data.home.gridColumns { 3: 14.0, default: 18.0 },
+  child: Row(
+    mainAxisAlignment: "center",
+    children: [
+      ...for item in data.home.home.recommend:
+        HeroProgressSlotForItem(item: item),
+    ],
+  ),
+);
+
+// 兜底每页自带横线行：args.current 是本页 index，槽位与本页相同即白条整条显示。
+widget HeroProgressSlotOwn = switch args.current {
+  0: switch args.item.index { 0: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  1: switch args.item.index { 1: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  2: switch args.item.index { 2: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  3: switch args.item.index { 3: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  4: switch args.item.index { 4: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  5: switch args.item.index { 5: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  6: switch args.item.index { 6: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  7: switch args.item.index { 7: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  8: switch args.item.index { 8: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  9: switch args.item.index { 9: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  10: switch args.item.index { 10: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  11: switch args.item.index { 11: HeroProgressSlot(active: true, duration: 0), default: HeroProgressSlot(active: false, duration: 0) },
+  default: HeroProgressSlot(active: false, duration: 0),
+};
+
+widget HeroProgressSection = Positioned(
+  start: 0.0,
+  end: 0.0,
+  bottom: switch data.home.gridColumns { 3: 14.0, default: 18.0 },
+  child: Row(
+    mainAxisAlignment: "center",
+    children: [
+      ...for item in args.section.items:
+        HeroProgressSlotOwn(item: item, current: args.item.index),
+    ],
+  ),
+);
+
+
+// ================================================================ 固定海报背景（竖版）
+// 海报铺满整屏固定不动（PeekCarouselScene fixed），前景列表上滑时
+// 剧名 / 多评分（TMDB·IMDb·Trakt·豆瓣）/ 简介 / 媒体库一起盖过海报，海报随滚动压暗。
+widget HeroFixedPoster = Stack(
+  fit: "expand",
+  children: [
+    T4Image(
+      url: switch args.item.tmdbPoster {
+        "": args.item.pic,
+        default: args.item.tmdbPoster,
+      },
+      fit: "cover",
+      alignment: "topCenter",
+      placeholderColor: 0x00000000,
+      useOldImageOnUrlChange: true,
+      drift: true,
+    ),
+    Container(
+      decoration: {
+        type: "box",
+        gradient: {
+          type: "linear",
+          begin: { x: 0.0, y: -1.0 },
+          end: { x: 0.0, y: 1.0 },
+          colors: [ 0x00000000, 0x00000000, 0x73000000, data.home.immersive.backgroundColor ],
+          stops: [ 0.0, 0.45, 0.78, 1.0 ],
+        },
+      },
+      duration: 700,
+      curve: "easeOutCubic",
+    ),
+  ],
+);
+
+widget HeroFixedCaption = Padding(
+  padding: [ 28.0, 0.0, 28.0, 34.0 ],
+  child: Column(
+    mainAxisSize: "min",
+    crossAxisAlignment: "center",
+    children: [
+      HeroTitle(item: args.item, align: "center", lines: 2, size: 38.0, height: 104.0, maxWidth: 320.0, alignment: "bottomCenter", box: { x: 0.0, y: 1.0 }),
+      PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: 0xFFFFFFFF, tmdbRating: args.item.ratingValue),
+      HeroOverview(item: args.item, align: "center", lines: 2),
+    ],
+  ),
+);
+
+// 前景首项：透明区 + 文案轮播（与固定背景共用同一 Pager，横滑翻页、点开详情）
+widget HeroFixedLeadRecommend = SizedBox(
+  height: data.home.metrics.heroLead,
+  child: PeekCarousel(
+    autoPlay: true,
+    style: "bleed",
+    showIndicators: false,
+    syncImmersivePalette: true,
+    interval: 3200,
+    viewportFraction: 1.0,
+    children: [
+      ...for item in data.home.home.recommend:
+        GestureDetector(
+          onTap: event "openRecommend" { index: item.index },
+          child: Stack(
+            fit: "expand",
+            children: [
+              Align(alignment: { x: 0.0, y: 1.0 }, child: HeroFixedCaption(item: item)),
+              HeroProgressRecommend(),
+            ],
+          ),
+        ),
+    ],
+  ),
+);
+
+widget HeroFixedLeadSection = SizedBox(
+  height: data.home.metrics.heroLead,
+  child: PeekCarousel(
+    autoPlay: true,
+    style: "bleed",
+    showIndicators: false,
+    syncImmersivePalette: true,
+    interval: 3200,
+    viewportFraction: 1.0,
+    children: [
+      ...for item in args.section.items:
+        GestureDetector(
+          onTap: event "openSectionItem" { typeId: args.section.typeId, index: item.index },
+          child: Stack(
+            fit: "expand",
+            children: [
+              Align(alignment: { x: 0.0, y: 1.0 }, child: HeroFixedCaption(item: item)),
+              HeroProgressSection(section: args.section, item: item),
+            ],
+          ),
+        ),
+    ],
+  ),
+);
+
+widget HeroFixedFeedRecommend = PeekCarouselScene(
+  fixed: true,
+  backgrounds: [
+    ...for item in data.home.home.recommend:
+      HeroFixedPoster(item: item),
+  ],
+  child: ListView(
+    padding: [ 0.0, 0.0, 0.0, 120.0 ],
+    children: [
+      HeroFixedLeadRecommend(),
+      MediaLibrary(),
+      ...for section in data.home.sections:
+        Section(section: section),
+      RecommendOnly(),
+    ],
+  ),
+);
+
+widget HeroFixedFeedSection = PeekCarouselScene(
+  fixed: true,
+  backgrounds: [
+    ...for item in args.section.items:
+      HeroFixedPoster(item: item),
+  ],
+  child: ListView(
+    padding: [ 0.0, 0.0, 0.0, 120.0 ],
+    children: [
+      HeroFixedLeadSection(section: args.section),
+      MediaLibrary(),
+      ...for section in data.home.sections:
+        Section(section: section),
+      RecommendOnly(),
+    ],
+  ),
+);
+
+widget HomeHero = switch data.home.hasRecommend {
+  true: HeroCarouselBox(
+    child: switch state.heroPortrait {
+      // 竖版：关内置圆点，等长横线 3200ms 长满正好翻页（同竖版定版）
+      true: Stack(
+        fit: "expand",
+        children: [
+          PeekCarousel(
+            autoPlay: true,
+            style: "bleed",
+            showIndicators: false,
+            syncImmersivePalette: true,
+            interval: 3200,
+            viewportFraction: 1.0,
+            children: [
+              ...for item in data.home.home.recommend:
+                HeroSlide(item: item),
+            ],
+          ),
+          HeroProgressRecommend(),
+        ],
+      ),
+      // 横版：内置圆点在框内右下，6000ms 翻页（同横版定版）
+      default: PeekCarousel(
+        autoPlay: true,
+        style: "bleed",
+        showIndicators: true,
+        syncImmersivePalette: true,
+        indicatorAlignment: switch data.home.gridColumns {
+          3: "end",
+          default: "start",
+        },
+        indicatorInset: switch data.home.gridColumns {
+          3: 36.0,
+          default: 48.0,
+        },
+        indicatorBottom: switch data.home.gridColumns {
+          3: 20.0,
+          default: 24.0,
+        },
+        interval: 6000,
+        viewportFraction: 1.0,
+        activeColor: data.home.skin.accent,
+        inactiveColor: 0x66FFFFFF,
+        children: [
+          ...for item in data.home.home.recommend:
+            HeroSlide(item: item),
+        ],
+      ),
+    },
+  ),
+  // 无推荐（全部站源兜底）：第一个分区有内容就用它的前 6 部做轮播；
+  // 分区还没拉到 / 首分区为空时保持原来的 70 高空位，不闪坏布局
+  false: switch data.home.sectionCount {
+    0: SafeArea(bottom: false, child: SizedBox(height: 70.0)),
+    default: Column(
+      mainAxisSize: "min",
+      children: [
+        ...for section in data.home.sections:
+          switch section.index {
+            0: switch section.hasItems {
+              true: HeroCarouselBox(
+                child: switch state.heroPortrait {
+                  // 竖版兜底：横线内嵌每页，syncImmersivePalette 开（同竖版定版）
+                  true: PeekCarousel(
+                    autoPlay: true,
+                    style: "bleed",
+                    showIndicators: false,
+                    syncImmersivePalette: true,
+                    interval: 3200,
+                    viewportFraction: 1.0,
+                    children: [
+                      ...for item in section.items:
+                        HeroSectionSlide(item: item, typeId: section.typeId, section: section),
+                    ],
+                  ),
+                  // 横版兜底：内置圆点，syncImmersivePalette 关（同横版定版）
+                  default: PeekCarousel(
+                    autoPlay: true,
+                    style: "bleed",
+                    showIndicators: true,
+                    syncImmersivePalette: false,
+                    indicatorAlignment: switch data.home.gridColumns {
+                      3: "end",
+                      default: "start",
+                    },
+                    indicatorInset: switch data.home.gridColumns {
+                      3: 36.0,
+                      default: 48.0,
+                    },
+                    indicatorBottom: switch data.home.gridColumns {
+                      3: 20.0,
+                      default: 24.0,
+                    },
+                    interval: 6000,
+                    viewportFraction: 1.0,
+                    activeColor: data.home.skin.accent,
+                    inactiveColor: 0x66FFFFFF,
+                    children: [
+                      ...for item in section.items:
+                        HeroSectionSlide(item: item, typeId: section.typeId, section: section),
+                    ],
+                  ),
+                },
+              ),
+              default: SafeArea(bottom: false, child: SizedBox(height: 70.0)),
+            },
+            default: SizedBoxShrink(),
+          },
+      ],
+    ),
+  },
+};
+
+// ================================================================ 首页：分区（分类名 + 前六部）
+
+// 分区「全部」：不要文字、不要胶囊底色，只剩一个打开的箭头图标
+widget RainbowArrow = Icon(
+  icon: data.home.icons.chevronRight,
+  fontFamily: "MaterialIcons",
+  size: 22.0,
+  color: data.home.skin.accent,
+);
+
+// 钻石白：标题下面一条白钻渐变细条（其余风格不显示）
+// 标题下细条已按需求去掉
+widget RainbowBar = SizedBoxShrink();
+
+widget SectionHeader = GestureDetector(
+  onTap: event "openCategory" { typeId: args.section.typeId },
+  child: Container(
+    color: 0x00000000,
+    padding: [ data.home.metrics.rowPadding, 24.0, data.home.metrics.rowPadding, 14.0 ],
+    child: Column(
+      mainAxisSize: "min",
+      crossAxisAlignment: "start",
+      children: [
+        Row(
+          crossAxisAlignment: "center",
+          children: [
+            Expanded(
+              child: Text(
+                text: args.section.typeName,
+                maxLines: 1,
+                overflow: "ellipsis",
+                style: {
+                  color: 0xFFFFFFFF,
+                  fontSize: data.home.skin.sectionSize,
+                  fontWeight: data.home.skin.sectionWeight,
+                  letterSpacing: data.home.skin.sectionSpacing,
+                  height: 1.1,
+                },
+              ),
+            ),
+            RainbowArrow(section: args.section),
+          ],
+        ),
+        RainbowBar(),
+      ],
+    ),
+  ),
+);
+
+widget RowCard = GestureDetector(
+  onTap: event "openSectionItem" { typeId: args.typeId, index: args.item.index },
+  child: Padding(
+    padding: [ 0.0, 0.0, data.home.metrics.rowGap, 0.0 ],
+    child: SizedBox(
+      width: data.home.metrics.rowCardWidth,
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          Container(
+            height: data.home.metrics.rowCardHeight,
+            decoration: {
+              type: "box",
+              color: 0x1AFFFFFF,
+              borderRadius: [ { x: data.home.skin.cardRadius } ],
+              border: [ { color: 0x29FFFFFF, width: 1.0 } ],
+              boxShadow: [ { color: 0x33000000, blurRadius: 14.0, offset: { x: 0.0, y: 6.0 } } ],
+            },
+            child: ClipRRect(
+              borderRadius: [ { x: data.home.skin.cardRadius } ],
+              child: Stack(
+                fit: "expand",
+                children: [
+                  T4Image(url: args.item.pic, fit: "cover", placeholderColor: 0x1AFFFFFF),
+                  switch args.item.remarks {
+                    "": SizedBoxShrink(),
+                    default: Align(
+                      alignment: { x: 0.0, y: 1.0 },
+                      child: Container(
+                        padding: [ 8.0, 22.0, 8.0, 7.0 ],
+                        decoration: {
+                          type: "box",
+                          gradient: {
+                            type: "linear",
+                            begin: { x: 0.0, y: -1.0 },
+                            end: { x: 0.0, y: 1.0 },
+                            colors: [ 0x00000000, 0x8C000000 ],
+                          },
+                        },
+                        // 角标两行显示全文（DIY 无文字滚动/marquee/定时循环动画，见文档 5.4/9.2，滚动做不了）
+                        child: Text(
+                          text: args.item.remarks,
+                          maxLines: 2,
+                          overflow: "ellipsis",
+                          style: { color: 0xF2FFFFFF, fontSize: 11.0, fontWeight: "w600", height: 1.0 },
+                        ),
+                      ),
+                    ),
+                  },
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: [ 1.0, 9.0, 1.0, 0.0 ],
+            child: Text(
+              text: args.item.name,
+              maxLines: 1,
+              overflow: "ellipsis",
+              style: { color: 0xFFFFFFFF, fontSize: 14.5, fontWeight: "w600", height: 1.1 },
+            ),
+          ),
+          Padding(
+            padding: [ 1.0, 6.0, 1.0, 0.0 ],
+            child: Text(
+              text: switch args.item.year {
+                "": args.item.typeName,
+                default: args.item.year,
+              },
+              maxLines: 1,
+              overflow: "ellipsis",
+              style: { color: 0xB3FFFFFF, fontSize: 12.0, height: 1.0 },
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+widget SkeletonCard = Padding(
+  padding: [ 0.0, 0.0, data.home.metrics.rowGap, 0.0 ],
+  child: SizedBox(
+    width: data.home.metrics.rowCardWidth,
+    child: Column(
+      crossAxisAlignment: "start",
+      children: [
+        Container(
+          height: data.home.metrics.rowCardHeight,
+          decoration: { type: "box", color: 0x1AFFFFFF, borderRadius: [ { x: data.home.skin.cardRadius } ] },
+        ),
+        Padding(
+          padding: [ 2.0, 12.0, 30.0, 0.0 ],
+          child: Container(height: 12.0, decoration: { type: "box", color: 0x1AFFFFFF, borderRadius: [ { x: 6.0 } ] }),
+        ),
+        Padding(
+          padding: [ 2.0, 8.0, 70.0, 0.0 ],
+          child: Container(height: 10.0, decoration: { type: "box", color: 0x22FFFFFF, borderRadius: [ { x: 5.0 } ] }),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget SectionRow = SizedBox(
+  height: data.home.metrics.rowHeight,
+  child: switch args.section.loading {
+    true: ListView(
+      scrollDirection: "horizontal",
+      padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+      children: [
+        ...for k in data.home.skeleton:
+          SkeletonCard(),
+      ],
+    ),
+    false: switch args.section.hasItems {
+      // 分区行不限张数（2026-12-12 Kimura 定版）：section.items 壳子只给前 6 部
+      // （DIY 文档 6.6），改遍历 allItems（第一页全部条目）全部出海报，
+      // 主题层不设上限，第一页有多少滑多少；上限是壳子第一页条目数。
+      // 点击仍 openSectionItem 传 item.index。
+      true: ListView(
+        scrollDirection: "horizontal",
+        padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+        children: [
+          ...for item in args.section.allItems:
+            RowCard(item: item, typeId: args.section.typeId),
+        ],
+      ),
+      false: Padding(
+        padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+        child: Container(
+          decoration: { type: "box", color: 0x22FFFFFF, borderRadius: [ { x: data.home.skin.cardRadius } ] },
+          alignment: { x: 0.0, y: 0.0 },
+          child: Text(
+            text: switch args.section.phase {
+              "error": "这个分类没拉到内容，点上面的「全部」进去再试试",
+              default: "这个分类暂时没有内容",
+            },
+            style: { color: 0xB3FFFFFF, fontSize: 13.0 },
+          ),
+        ),
+      ),
+    },
+  },
+);
+
+widget Section = Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    SectionHeader(section: args.section),
+    SectionRow(section: args.section),
+  ],
+);
+
+widget RecommendRowCard = GestureDetector(
+  onTap: event "openRecommend" { index: args.item.index },
+  child: Padding(
+    padding: [ 0.0, 0.0, data.home.metrics.rowGap, 0.0 ],
+    child: SizedBox(
+      width: data.home.metrics.rowCardWidth,
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          ClipRRect(
+            borderRadius: [ { x: data.home.skin.cardRadius } ],
+            child: SizedBox(
+              height: data.home.metrics.rowCardHeight,
+              child: T4Image(url: args.item.pic, fit: "cover", placeholderColor: 0x1AFFFFFF),
+            ),
+          ),
+          Padding(
+            padding: [ 2.0, 10.0, 2.0, 0.0 ],
+            child: Text(text: args.item.name, maxLines: 1, overflow: "ellipsis", style: { color: 0xFFFFFFFF, fontSize: 15.0, fontWeight: "w500" }),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+widget RecommendOnly = switch data.home.sectionCount {
+  0: switch data.home.hasRecommend {
+    true: Column(
+      mainAxisSize: "min",
+      crossAxisAlignment: "start",
+      children: [
+        Padding(
+          padding: [ data.home.metrics.rowPadding, 26.0, data.home.metrics.rowPadding, 14.0 ],
+          child: Text(text: "精选推荐", style: { color: 0xFFFFFFFF, fontSize: data.home.skin.sectionSize, fontWeight: data.home.skin.sectionWeight, letterSpacing: data.home.skin.sectionSpacing }),
+        ),
+        SizedBox(
+          height: data.home.metrics.rowHeight,
+          child: ListView(
+            scrollDirection: "horizontal",
+            padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+            children: [
+              ...for item in data.home.home.recommend:
+                RecommendRowCard(item: item),
+            ],
+          ),
+        ),
+      ],
+    ),
+    default: switch data.home.loading {
+      true: Padding(
+        padding: [ data.home.metrics.rowPadding, 26.0, data.home.metrics.rowPadding, 14.0 ],
+        child: Text(text: "正在载入…", style: { color: 0xB3FFFFFF, fontSize: 14.0 }),
+      ),
+      default: SizedBoxShrink(),
+    },
+  },
+  default: SizedBoxShrink(),
+};
+
+widget PillGlyph = switch data.home.source.hasLogo {
+  true: SizedBox(
+    width: 30.0,
+    height: 30.0,
+    child: ClipRRect(
+      borderRadius: [ { x: data.home.skin.glyphRadius } ],
+      child: T4Image(url: data.home.source.logo, fit: "contain", placeholderColor: 0x00000000),
+    ),
+  ),
+  default: Container(
+    width: 30.0,
+    height: 30.0,
+    alignment: { x: 0.0, y: 0.0 },
+    decoration: {
+      type: "box",
+      borderRadius: [ { x: data.home.skin.glyphRadius } ],
+      gradient: {
+        type: "linear",
+        begin: { x: -1.0, y: -1.0 },
+        end: { x: 1.0, y: 1.0 },
+        colors: [
+          data.home.skin.glyphA,
+          data.home.skin.glyphB,
+        ],
+      },
+    },
+    child: Icon(icon: data.home.icons.gridView, fontFamily: "MaterialIcons", size: 15.0, color: 0xFFFFFFFF),
+  ),
+};
+
+widget PillCollapsed = GestureDetector(
+  onTap: set state.menu = true,
+  child: Container(
+    height: 44.0,
+    child: Stack(
+      alignment: { x: 0.0, y: 0.0 },
+      children: [
+        Positioned(
+          start: 0.0,
+          end: 0.0,
+          top: 0.0,
+          bottom: 0.0,
+          child: PeekGlass(
+            blur: 24.0,
+            radius: data.home.skin.pillRadius,
+            tintColor: 0x00000000,
+            borderColor: 0x00000000,
+            child: Container(),
+          ),
+        ),
+        Positioned(
+          start: 0.0,
+          end: 0.0,
+          top: 0.0,
+          bottom: 0.0,
+          child: Opacity(
+            opacity: 0.55,
+            child: Container(
+              decoration: {
+                type: "box",
+                color: 0x1AFFFFFF,
+                borderRadius: [ { x: data.home.skin.pillRadius } ],
+                border: [ { color: 0x29FFFFFF, width: 1.0 } ],
+              },
+            ),
+          ),
+        ),
+        Padding(
+          padding: [ 7.0, 0.0, 10.0, 0.0 ],
+          child: Row(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        PillGlyph(),
+        Padding(
+          padding: [ 9.0, 0.0, 3.0, 0.0 ],
+          child: Container(
+            constraints: { maxWidth: 150.0 },
+            child: Text(
+              text: data.home.source.name,
+              maxLines: 1,
+              overflow: "ellipsis",
+              style: { color: 0xFFFFFFFF, fontSize: 14.5, fontWeight: "w600", height: 1.0 },
+            ),
+          ),
+        ),
+        Icon(icon: data.home.icons.dropDown, fontFamily: "MaterialIcons", size: 18.0, color: 0xB3FFFFFF),
+      ],
+    ),
+    ),
+  ],
+  ),
+  ),
+);
+
+
+// 颜色选择：沐猫源 UI_THEME 八色，做成一颗颗五色石（不对称鹅卵石形 + radial 高光 + 投影），名称在石头下方；当前选中白描边+辉光
+// 颜色入口：透明圆框 + 调色板图标（图标同快捷入口风格但透明底），名称「颜色」；点击展开/收起下面的八色块
+widget ColorEntry = GestureDetector(
+  onTap: switch state.colorsOpen {
+    true: set state.colorsOpen = false,
+    default: set state.colorsOpen = true,
+  },
+  onLongPress: [
+    set state.colorTaps = 4,
+    set state.colorsOpen = true,
+  ],
+  child: Container(
+    color: 0x00000000,
+    padding: [ 0.0, 4.0 ],
+    child: Column(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        Container(
+          width: 64.0,
+          height: 64.0,
+          alignment: { x: 0.0, y: 0.0 },
+          decoration: {
+            type: "box",
+            color: 0x331A1408,
+            borderRadius: [ { x: 32.0 } ],
+            border: [ { color: 0x99E8B84B, width: 1.0 } ],
+          },
+          child: Icon(icon: 0xef6b, fontFamily: "MaterialIcons", size: 28.0, color: 0xFFF2C14E),
+        ),
+        Padding(
+          padding: [ 0.0, 8.0, 0.0, 0.0 ],
+          child: Text(text: "颜色", maxLines: 1, style: { color: 0xFFFFFFFF, fontSize: 14.0, fontWeight: "w500", height: 1.0 }),
+        ),
+      ],
+    ),
+  ),
+);
+
+// 轮播模式入口（融合版新增）：外观与颜色入口/快捷入口一模一样（46 圆框 + 12 号标签），
+// 当前模式白描边加亮底、标签白色加粗；点选即切换并收起面板，轮播立刻换形态。
+widget HeroModeEntry = GestureDetector(
+  onTap: [ set state.heroPortrait = args.portrait, set state.menu = false ],
+  child: Container(
+    height: 46.0,
+    alignment: { x: 0.0, y: 0.0 },
+    decoration: {
+      type: "box",
+      color: switch state.heroPortrait { args.portrait: 0xFFF2C14E, default: 0x00000000 },
+      borderRadius: [ { x: 23.0 } ],
+    },
+    child: Row(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        Icon(icon: switch args.portrait { true: 0xe602, default: 0xe601 }, fontFamily: "MaterialIcons", size: 18.0, color: switch state.heroPortrait { args.portrait: 0xFF1A1408, default: 0xFF9A958C }),
+        Padding(
+          padding: [ 6.0, 0.0, 0.0, 0.0 ],
+          child: Text(text: args.label, maxLines: 1, style: { color: switch state.heroPortrait { args.portrait: 0xFF1A1408, default: 0xFF9A958C }, fontSize: 16.0, fontWeight: "w600", height: 1.0 }),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget SkinChip = GestureDetector(
+  onTap: [ event "selectSkin" { id: args.skinId }, set state.menu = false ],
+  child: Container(
+    margin: [ 0.0, 0.0, 8.0, 10.0 ],
+    color: 0x00000000,
+    child: Column(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        Stack(
+          children: [
+            Container(
+              height: 54.0,
+              decoration: {
+                type: "box",
+                gradient: switch args.skinId {
+                  "lavender2": { type: "radial", center: { x: -0.35, y: -0.45 }, radius: 0.95, colors: [ 0xFFC3CCFF, 0xFF667EEA, 0xFF5A6FD6 ], stops: [ 0.0, 0.45, 1.0 ] },
+                  "shinyo2": { type: "radial", center: { x: -0.35, y: -0.45 }, radius: 0.95, colors: [ 0xFFCFE3CF, 0xFF8CB48C, 0xFF7AA37A ], stops: [ 0.0, 0.45, 1.0 ] },
+                  "sakura2": { type: "radial", center: { x: -0.35, y: -0.45 }, radius: 0.95, colors: [ 0xFFFBD3D7, 0xFFF09199, 0xFFE08189 ], stops: [ 0.0, 0.45, 1.0 ] },
+                  "tianyi2": { type: "radial", center: { x: -0.35, y: -0.45 }, radius: 0.95, colors: [ 0xFFB3E2FF, 0xFF00A2FF, 0xFF0090E8 ], stops: [ 0.0, 0.45, 1.0 ] },
+                  "hatsune2": { type: "radial", center: { x: -0.35, y: -0.45 }, radius: 0.95, colors: [ 0xFFB8EDE8, 0xFF39C5BB, 0xFF2EB3A9 ], stops: [ 0.0, 0.45, 1.0 ] },
+                  "violet2": { type: "radial", center: { x: -0.35, y: -0.45 }, radius: 0.95, colors: [ 0xFFDCCBF7, 0xFFA682E6, 0xFF9570D8 ], stops: [ 0.0, 0.45, 1.0 ] },
+                  "amber2": { type: "radial", center: { x: -0.35, y: -0.45 }, radius: 0.95, colors: [ 0xFFFCCDB2, 0xFFF78C50, 0xFFE67A40 ], stops: [ 0.0, 0.45, 1.0 ] },
+                  default: { type: "radial", center: { x: -0.35, y: -0.45 }, radius: 0.95, colors: [ 0xFFF6D38A, 0xFFEAB23F, 0xFFC98F2B ], stops: [ 0.0, 0.45, 1.0 ] },
+                },
+                borderRadius: switch args.skinId {
+                  "lavender2": [ { x: 40.0, y: 25.0 }, { x: 23.0, y: 31.0 }, { x: 27.0, y: 23.0 }, { x: 44.0, y: 29.0 } ],
+                  "shinyo2": [ { x: 26.0, y: 30.0 }, { x: 42.0, y: 24.0 }, { x: 44.0, y: 28.0 }, { x: 24.0, y: 22.0 } ],
+                  "sakura2": [ { x: 34.0, y: 28.0 }, { x: 30.0, y: 22.0 }, { x: 22.0, y: 26.0 }, { x: 46.0, y: 30.0 } ],
+                  "tianyi2": [ { x: 24.0, y: 24.0 }, { x: 44.0, y: 29.0 }, { x: 40.0, y: 25.0 }, { x: 26.0, y: 31.0 } ],
+                  "hatsune2": [ { x: 44.0, y: 27.0 }, { x: 25.0, y: 23.0 }, { x: 30.0, y: 30.0 }, { x: 38.0, y: 24.0 } ],
+                  "violet2": [ { x: 38.0, y: 30.0 }, { x: 26.0, y: 25.0 }, { x: 24.0, y: 29.0 }, { x: 42.0, y: 23.0 } ],
+                  "amber2": [ { x: 25.0, y: 27.0 }, { x: 46.0, y: 26.0 }, { x: 36.0, y: 22.0 }, { x: 30.0, y: 30.0 } ],
+                  default: [ { x: 36.0, y: 26.0 }, { x: 28.0, y: 30.0 }, { x: 30.0, y: 24.0 }, { x: 40.0, y: 28.0 } ],
+                },
+                border: [ { color: switch data.home.skinId { args.skinId: 0xFFFFFFFF, default: 0x33FFFFFF }, width: switch data.home.skinId { args.skinId: 2.5, default: 1.0 } } ],
+                boxShadow: switch data.home.skinId {
+                  args.skinId: [
+                    { color: 0x59000000, blurRadius: 10.0, offset: { x: 0.0, y: 5.0 } },
+                    { color: 0x55FFFFFF, blurRadius: 14.0, offset: { x: 0.0, y: 0.0 } },
+                  ],
+                  default: [
+                    { color: 0x59000000, blurRadius: 10.0, offset: { x: 0.0, y: 5.0 } },
+                  ],
+                },
+              },
+            ),
+            Positioned(
+              start: 14.0,
+              top: 8.0,
+              child: Container(
+                width: 26.0,
+                height: 12.0,
+                decoration: {
+                  type: "box",
+                  gradient: { type: "linear", begin: { x: -1.0, y: -1.0 }, end: { x: 1.0, y: 1.0 }, colors: [ 0x8CFFFFFF, 0x00FFFFFF ] },
+                  borderRadius: [ { x: 13.0, y: 6.0 } ],
+                },
+              ),
+            ),
+            Positioned(
+              start: 12.0,
+              end: 12.0,
+              bottom: 6.0,
+              child: Container(
+                height: 14.0,
+                decoration: {
+                  type: "box",
+                  gradient: { type: "linear", begin: { x: 0.0, y: -1.0 }, end: { x: 0.0, y: 1.0 }, colors: [ 0x00000000, 0x2E000000 ] },
+                  borderRadius: [ { x: 20.0, y: 7.0 } ],
+                },
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: [ 0.0, 6.0, 0.0, 0.0 ],
+          child: Text(
+            text: switch args.skinId {
+              "lavender2": "经典默认",
+              "shinyo2": "新叶绿",
+              "sakura2": "哔哩粉",
+              "tianyi2": "天依蓝",
+              "hatsune2": "初音青",
+              "violet2": "罗兰紫",
+              "amber2": "LCL橘",
+              default: "自适应",
+            },
+            maxLines: 1,
+            style: { color: switch data.home.skinId { args.skinId: 0xFFFFFFFF, default: 0xB3FFFFFF }, fontSize: 11.0, fontWeight: switch data.home.skinId { args.skinId: "w700", default: "w500" }, height: 1.0 },
+          ),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget MenuAction = GestureDetector(
+  onTap: [ set state.menu = false, args.action ],
+  child: Container(
+    color: 0x00000000,
+    padding: [ 0.0, 4.0 ],
+    child: Column(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        Container(
+          width: 64.0,
+          height: 64.0,
+          alignment: { x: 0.0, y: 0.0 },
+          decoration: {
+            type: "box",
+            color: 0x331A1408,
+            borderRadius: [ { x: 32.0 } ],
+            border: [ { color: 0x99E8B84B, width: 1.0 } ],
+          },
+          child: Icon(icon: args.icon, fontFamily: "MaterialIcons", size: 28.0, color: 0xFFF2C14E),
+        ),
+        Padding(
+          padding: [ 0.0, 8.0, 0.0, 0.0 ],
+          child: Text(text: args.label, maxLines: 1, style: { color: 0xFFFFFFFF, fontSize: 14.0, fontWeight: "w500", height: 1.0 }),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget MenuSourceRow = GestureDetector(
+  onTap: [ set state.menu = false, event "showSourcePicker" {} ],
+  child: Container(
+    padding: [ 10.0, 10.0, 8.0, 10.0 ],
+    decoration: {
+      type: "box",
+      color: 0x33FFFFFF,
+      borderRadius: [ { x: data.home.skin.chipRadius } ],
+      border: [ { color: 0x59FFFFFF, width: 1.0 } ],
+    },
+    child: Row(
+      crossAxisAlignment: "center",
+      children: [
+        PillGlyph(),
+        Expanded(
+          child: Padding(
+            padding: [ 10.0, 0.0, 8.0, 0.0 ],
+            child: Column(
+              mainAxisSize: "min",
+              crossAxisAlignment: "start",
+              children: [
+                Text(
+                  text: data.home.source.name,
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  style: { color: 0xFFFFFFFF, fontSize: 16.0, fontWeight: "w700", height: 1.1 },
+                ),
+                Padding(
+                  padding: [ 0.0, 5.0, 0.0, 0.0 ],
+                  child: Text(
+                    text: [ data.home.sectionCountLabel, " 个分类 · 轻点切换站源" ],
+                    maxLines: 1,
+                    style: { color: 0xB3FFFFFF, fontSize: 11.5, height: 1.0 },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Icon(icon: data.home.icons.chevronRight, fontFamily: "MaterialIcons", size: 22.0, color: 0xB3FFFFFF),
+      ],
+    ),
+  ),
+);
+
+
+widget MenuBody = Stack(
+  children: [
+    Positioned(
+      start: 0.0,
+      end: 0.0,
+      top: 0.0,
+      bottom: 0.0,
+      child: PeekGlass(
+        blur: 24.0,
+        radius: 28.0,
+        tintColor: 0x00000000,
+        borderColor: 0x00000000,
+        child: Container(),
+      ),
+    ),
+    Positioned(
+      start: 0.0,
+      end: 0.0,
+      top: 0.0,
+      bottom: 0.0,
+      child: Container(
+        decoration: {
+          type: "box",
+          gradient: {
+            type: "linear",
+            begin: { x: 0.0, y: -1.0 },
+            end: { x: 0.0, y: 1.0 },
+            colors: [ 0xCC11100C, 0xD90D0C09, 0xE63A2A0E ],
+            stops: [ 0.0, 0.75, 1.0 ],
+          },
+          borderRadius: [ { x: 28.0 } ],
+          border: [ { color: 0x66E8B84B, width: 1.0 } ],
+          boxShadow: [
+            { color: 0x59E8B84B, blurRadius: 24.0, offset: { x: 0.0, y: 8.0 } },
+          ],
+        },
+      ),
+    ),
+    Padding(
+      padding: [ 24.0, 22.0, 24.0, 18.0 ],
+      child: Column(
+        mainAxisSize: "min",
+        children: [
+      Row(
+        crossAxisAlignment: "center",
+        children: [
+          Expanded(
+            child: Text(text: "快捷入口", style: { color: 0xFFFFFFFF, fontSize: 30.0, fontWeight: "w800", height: 1.0 }),
+          ),
+          GestureDetector(
+            onTap: set state.menu = false,
+            child: Container(
+              width: 42.0,
+              height: 42.0,
+              alignment: { x: 0.0, y: 0.0 },
+              decoration: { type: "box", color: 0x33FFFFFF, borderRadius: [ { x: 21.0 } ] },
+              child: Icon(icon: data.home.icons.close, fontFamily: "MaterialIcons", size: 18.0, color: 0xCCFFFFFF),
+            ),
+          ),
+        ],
+      ),
+      Padding(
+        padding: [ 0.0, 18.0, 0.0, 6.0 ],
+        child: Container(
+          padding: [ 4.0 ],
+          decoration: {
+            type: "box",
+            color: 0x66000000,
+            borderRadius: [ { x: 27.0 } ],
+            border: [ { color: 0x40E8B84B, width: 1.0 } ],
+          },
+          child: Row(
+            children: [
+              Expanded(child: HeroModeEntry(portrait: false, label: "横版")),
+              Expanded(child: HeroModeEntry(portrait: true, label: "竖版")),
+            ],
+          ),
+        ),
+      ),
+      Padding(
+        padding: [ 0.0, 14.0, 0.0, 0.0 ],
+        child: Row(
+          children: [
+            Expanded(child: MenuAction(icon: 0xe62f, label: "换接口", action: event "showApiConfigPicker" {})),
+            Expanded(child: MenuAction(icon: 0xe36d, label: "站源", action: event "showSourcePicker" {})),
+            Expanded(child: MenuAction(icon: data.home.icons.search, label: "搜索", action: event "openSearch" {})),
+          ],
+        ),
+      ),
+      Padding(
+        padding: [ 0.0, 14.0, 0.0, 0.0 ],
+        child: Row(
+          children: [
+            Expanded(child: MenuAction(icon: data.home.icons.history, label: "历史", action: event "openHistory" {})),
+            Expanded(child: MenuAction(icon: 0xf0d7, label: "全部分类", action: event "openCategory" { typeId: "" })),
+            Expanded(child: MenuAction(icon: 0xe5fa, label: "收藏", action: event "openFavorite" {})),
+          ],
+        ),
+      ),
+      Padding(
+        padding: [ 0.0, 14.0, 0.0, 0.0 ],
+        child: Row(
+          crossAxisAlignment: "center",
+          children: [
+            Expanded(child: MenuAction(icon: data.home.icons.refresh, label: "刷新", action: event "refresh" {})),
+            Expanded(child: MenuAction(icon: data.home.icons.layout, label: "样式", action: event "showDisplayStylePicker" {})),
+            Expanded(child: Center(child: ColorEntry())),
+          ],
+        ),
+      ),
+      switch state.colorsOpen {
+        true: Padding(
+          padding: [ 10.0, 0.0, 0.0, 0.0 ],
+          child: Column(
+            mainAxisSize: "min",
+            crossAxisAlignment: "start",
+            children: [
+              Padding(
+                padding: [ 0.0, 8.0, 0.0, 0.0 ],
+                child: Column(
+                  mainAxisSize: "min",
+                  children: [
+                  Row(
+                    children: [
+                      Expanded(child: SkinChip(skinId: "lavender2")),
+                      Expanded(child: SkinChip(skinId: "shinyo2")),
+                      Expanded(child: SkinChip(skinId: "sakura2")),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(child: SkinChip(skinId: "tianyi2")),
+                      Expanded(child: SkinChip(skinId: "hatsune2")),
+                      Expanded(child: SizedBoxShrink()),
+                    ],
+                  ),
+                  switch state.colorTaps {
+                    4: Row(
+                      children: [
+                        Expanded(child: SkinChip(skinId: "violet2")),
+                        Expanded(child: SkinChip(skinId: "amber2")),
+                        Expanded(child: SizedBoxShrink()),
+                      ],
+                    ),
+                    default: SizedBoxShrink(),
+                  },
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        default: SizedBoxShrink(),
+      },
+      Padding(
+        padding: [ 0.0, 16.0, 0.0, 0.0 ],
+        child: Text(text: "设置将在当前页面生效", textAlign: "center", style: { color: 0xFFB8A888, fontSize: 12.5, height: 1.0 }),
+      ),
+    ],
+  ),
+  ),
+  ],
+);
+
+// 竖屏撑满宽度；横屏固定 400 宽
+widget MenuExpanded = switch data.home.gridColumns {
+  3: MenuBody(),
+  default: SizedBox(width: 400.0, child: MenuBody()),
+};
+
+// 右上角按钮：整体隐藏不显示，但原位置保留一块透明可点区域，点它仍能弹出快捷入口面板
+
+// ================================================================ 媒体库 + 高度调节（对齐参考视频）
+// 说明：DIY API 无 Slider 组件、手势只有点按/长按/双击（文档 9.9），滑杆用分段点按轨道实现：
+// 点轨道任意位置即跳到对应档位（大海报 35%–70% 每档 2.5%，卡片 64–140dp 每档 4dp），外观与视频一致；
+// 不能按住连续拖动。本地状态不跨应用重启保存（文档 11.1），重启回默认 55% / 100dp。
+// 卡片宽随高档位等比缩放（拖滑杆上下左右一起动）：量参考视频帧（1080px 宽、密度约 2.755）
+// 最小 64dp 卡宽 299px≈108.5dp、约 92dp 时 429px≈156dp、约 74dp 时 345px≈125dp，宽高比恒 ≈1.70；
+// 卡间距恒 32px≈12dp。64dp 一屏约 3.1 张（三个多一点），100dp 约 2.1 张，140dp 约 1.5 张。
+// 「高度」入口为隐藏透明点击区：右上角、快捷入口透明区（右距 16dp、44dp 宽）左侧，
+// 竖屏右距 68dp、顶距安全区下 10dp、80×44dp，点该空白处开高度调节面板；宽屏右距 92dp。
+
+// 海报叠放位置对齐参考视频帧：他那边分类名完全露出来、海报从卡片右半边开始叠；
+// 旧偏移（58/32/6 + 宽 62）最左海报左缘在竖屏基准卡（170 宽）50dp 处，
+// 3 字分类名（18 + 3×19 = 75dp）被盖掉一截（真机帧「排行榜」只剩「排行」）。
+// 竖屏改宽 58、偏移 32/16/0，最左海报左缘 80dp；宽屏基准卡 248 宽保持原样。
+widget LibPoster = Rotation(
+  turns: args.turns,
+  child: Container(
+    width: switch data.home.gridColumns { 3: 58.0, default: 62.0 },
+    decoration: {
+      type: "box",
+      color: 0x33FFFFFF,
+      borderRadius: [ { x: 8.0 } ],
+      border: [ { color: 0x66FFFFFF, width: 1.0 } ],
+      boxShadow: [ { color: 0x4D000000, blurRadius: 10.0, offset: { x: 0.0, y: 4.0 } } ],
+    },
+    child: ClipRRect(
+      borderRadius: [ { x: 8.0 } ],
+      child: T4Image(url: args.item.pic, fit: "cover", placeholderColor: 0x33FFFFFF),
+    ),
+  ),
+);
+
+// 媒体库卡数根因（2026-12-12 真机：他的能滑十张、我们只能滑六张）：
+// 媒体库卡（2026-12-12 诊断定版）：遍历 data.home.sections 直出卡，诊断实证 sections 与 classes
+// 同为全量（当前源各 8 个：电影/剧集/动漫/臻彩/综艺/纪录/短剧/音乐），推翻此前「sections 只覆盖
+// 前 6 类」判断。旧版遍历 classes+名字匹配海报真机只滑到 6 张，逐分支核对 8 个名字在海报匹配/
+// 底色 switch 均有分支、LibCard 只收缩 recommend，卡逻辑无吞卡——是横滚容器滚动范围截断。
+// 现 sections 直出（无 recommend 零宽项、海报直取本分区前 3 部）+ ListView itemExtent 定范围，
+// 不设上限：8 分类 8 张、10 分类 10 张、12 分类 12 张。
+
+widget LibPosterStack = Stack(
+  fit: "expand",
+  children: [
+    ...for item in args.section.items:
+      Positioned(
+        right: switch data.home.gridColumns {
+          3: switch item.index { 0: 32.0, 1: 16.0, 2: 0.0, default: -200.0 },
+          default: switch item.index { 0: 58.0, 1: 32.0, 2: 6.0, default: -200.0 },
+        },
+        top: switch item.index { 0: 10.0, 1: 6.0, 2: 12.0, default: 0.0 },
+        bottom: 0.0,
+        child: FractionallySizedBox(
+          heightFactor: switch item.index { 0: 0.94, 1: 0.97, 2: 0.92, default: 0.9 },
+          child: LibPoster(item: item, turns: switch item.index { 0: -0.018, 1: 0.012, 2: 0.030, default: 0.0 }),
+        ),
+      ),
+  ],
+);
+
+widget LibCard = GestureDetector(
+  onTap: event "openCategory" { typeId: args.section.typeId },
+  child: Padding(
+    padding: [ 0.0, 0.0, 12.0, 0.0 ],
+    child: Container(
+      // 宽随高档位等比缩放：竖屏宽高比 1.70（量参考视频帧反推，见文件头注），宽屏保持原 248/100=2.48
+      width: switch data.home.gridColumns {
+        3: switch state.libH {
+          64.0: 108.8,
+          68.0: 115.6,
+          72.0: 122.4,
+          76.0: 129.2,
+          80.0: 136.0,
+          84.0: 142.8,
+          88.0: 149.6,
+          92.0: 156.4,
+          96.0: 163.2,
+          100.0: 170.0,
+          104.0: 176.8,
+          108.0: 183.6,
+          112.0: 190.4,
+          116.0: 197.2,
+          120.0: 204.0,
+          124.0: 210.8,
+          128.0: 217.6,
+          132.0: 224.4,
+          136.0: 231.2,
+          140.0: 238.0,
+          default: 170.0,
+        },
+        default: switch state.libH {
+          64.0: 158.7,
+          68.0: 168.6,
+          72.0: 178.6,
+          76.0: 188.5,
+          80.0: 198.4,
+          84.0: 208.3,
+          88.0: 218.2,
+          92.0: 228.2,
+          96.0: 238.1,
+          100.0: 248.0,
+          104.0: 257.9,
+          108.0: 267.8,
+          112.0: 277.8,
+          116.0: 287.7,
+          120.0: 297.6,
+          124.0: 307.5,
+          128.0: 317.4,
+          132.0: 327.4,
+          136.0: 337.3,
+          140.0: 347.2,
+          default: 248.0,
+        },
+      },
+      height: state.libH,
+      clipBehavior: "antiAlias",
+      decoration: {
+        type: "box",
+        borderRadius: [ { x: 18.0 } ],
+        gradient: {
+          type: "linear",
+          begin: { x: -1.0, y: -1.0 },
+          end: { x: 1.0, y: 1.0 },
+          // 卡面 = 当前皮肤底色亮一档（黑色 #242428→#1C1C1F 炭黑），不再按分类配发灰色
+          colors: [ data.home.skin.libA, data.home.skin.libB ],
+        },
+      },
+      // 卡内分类名/叠放海报按 100dp 基准尺寸排版，FittedBox 随卡片宽高等比缩放，不溢出
+      child: FittedBox(
+        fit: "contain",
+        alignment: { x: -1.0, y: -1.0 },
+        child: SizedBox(
+          width: switch data.home.gridColumns { 3: 170.0, default: 248.0 },
+          height: 100.0,
+          child: Stack(
+            fit: "expand",
+            children: [
+              Padding(
+                padding: [ 16.0, 16.0, 0.0, 0.0 ],
+                child: Text(
+                  text: args.section.typeName,
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  // 4 字分类名（电影解说等）19 号字宽 76dp 会碰到最左海报（左缘 80dp），降到 15 号（60dp）留空
+                  style: { color: 0xFFFFFFFF, fontWeight: "w700", height: 1.1, fontSize: switch args.section.typeName {
+                    "电影解说": 15.0, "体育解说": 15.0, "电竞解说": 15.0, "网络电影": 15.0,
+                    default: 19.0,
+                  } },
+                ),
+              ),
+              LibPosterStack(section: args.section),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+// 媒体库与分类一一对应（Kimura 定版）：遍历 data.home.sections 出卡（诊断实证 sections 与 classes 同为全量，
+// 当前源各 8 个），站源有多少分类就有多少张卡、不设上限，顺序与分类一致。
+
+widget MediaLibrary = switch data.home.classCount {
+  0: SizedBoxShrink(),
+  default: Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    Padding(
+      padding: [ data.home.metrics.rowPadding, 22.0, data.home.metrics.rowPadding, 14.0 ],
+      child: Text(
+        text: "媒体库",
+        style: { color: 0xFFFFFFFF, fontSize: data.home.skin.sectionSize, fontWeight: data.home.skin.sectionWeight, letterSpacing: data.home.skin.sectionSpacing, height: 1.1 },
+      ),
+    ),
+    SizedBox(
+      height: state.libH,
+      // 横滚容器定版（2026-12-12 诊断实证）：classCount=8/sectionCount=8 数据全，
+      // 旧版遍历 classes + SingleChildScrollView/Row 真机只滑到 6 张，卡逻辑无吞卡分支，
+      // 是容器滚动范围问题。改遍历 sections 直出卡（无 recommend 零宽项、海报直取本分区），
+      // 横向 ListView 必须给 itemExtent（卡宽+12 间距逐档枚举），懒加载滚动范围按
+      // itemExtent×卡数精确计算，不截断：10 分类 10 张、12 分类 12 张、更多全出。
+      child: ListView(
+        scrollDirection: "horizontal",
+        padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+        itemExtent: switch data.home.gridColumns {
+          3: switch state.libH {
+          64.0: 120.8,
+          68.0: 127.6,
+          72.0: 134.4,
+          76.0: 141.2,
+          80.0: 148.0,
+          84.0: 154.8,
+          88.0: 161.6,
+          92.0: 168.4,
+          96.0: 175.2,
+          100.0: 182.0,
+          104.0: 188.8,
+          108.0: 195.6,
+          112.0: 202.4,
+          116.0: 209.2,
+          120.0: 216.0,
+          124.0: 222.8,
+          128.0: 229.6,
+          132.0: 236.4,
+          136.0: 243.2,
+          140.0: 250.0,
+            default: 182.0,
+          },
+          default: switch state.libH {
+          64.0: 170.7,
+          68.0: 180.6,
+          72.0: 190.6,
+          76.0: 200.5,
+          80.0: 210.4,
+          84.0: 220.3,
+          88.0: 230.2,
+          92.0: 240.2,
+          96.0: 250.1,
+          100.0: 260.0,
+          104.0: 269.9,
+          108.0: 279.8,
+          112.0: 289.8,
+          116.0: 299.7,
+          120.0: 309.6,
+          124.0: 319.5,
+          128.0: 329.4,
+          132.0: 339.4,
+          136.0: 349.3,
+          140.0: 359.2,
+            default: 260.0,
+          },
+        },
+        children: [
+          ...for section in data.home.sections:
+            LibCard(section: section),
+        ],
+      ),
+    ),
+  ],
+),
+};
+
+
+widget HeroHeightSlider = Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    Text(text: "大海报", style: { color: 0xFFFFFFFF, fontSize: 17.0, fontWeight: "w500", height: 1.1 }),
+    SizedBox(height: 10.0),
+    SizedBox(
+      height: 36.0,
+      child: Stack(
+        fit: "expand",
+        children: [
+          Align(
+            alignment: { x: 0.0, y: 0.0 },
+            child: Container(height: 3.0, decoration: { type: "box", color: 0x33FFFFFF, borderRadius: [ { x: 2.0 } ] }),
+          ),
+          FractionallySizedBox(
+            alignment: { x: -1.0, y: 0.0 },
+            widthFactor: switch state.heroPct {
+        35.0: 0.000,
+        37.5: 0.071,
+        40.0: 0.143,
+        42.5: 0.214,
+        45.0: 0.286,
+        47.5: 0.357,
+        50.0: 0.429,
+        52.5: 0.500,
+        55.0: 0.571,
+        57.5: 0.643,
+        60.0: 0.714,
+        62.5: 0.786,
+        65.0: 0.857,
+        67.5: 0.929,
+        70.0: 1.000,
+              default: 0.571,
+            },
+            child: Stack(
+              fit: "expand",
+              children: [
+                Align(
+                  alignment: { x: 0.0, y: 0.0 },
+                  child: Container(height: 3.0, decoration: { type: "box", color: 0xFFF2B33D, borderRadius: [ { x: 2.0 } ] }),
+                ),
+                Align(
+                  alignment: { x: 1.0, y: 0.0 },
+                  child: Container(
+                    width: 22.0, height: 22.0,
+                    decoration: {
+                      type: "box", color: 0xFFF2B33D, borderRadius: [ { x: 11.0 } ],
+                      boxShadow: [ { color: 0x66000000, blurRadius: 8.0, offset: { x: 0.0, y: 2.0 } } ],
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Row(children: [
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 35.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 37.5, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 40.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 42.5, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 45.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 47.5, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 50.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 52.5, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 55.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 57.5, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 60.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 62.5, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 65.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 67.5, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.heroPct = 70.0, child: Container(color: 0x00000000))),
+          ]),
+        ],
+      ),
+    ),
+    Row(
+      mainAxisAlignment: "spaceBetween",
+      children: [
+        Text(text: "35%", style: { color: 0x99FFFFFF, fontSize: 13.0, height: 1.0 }),
+        Text(text: "70%", style: { color: 0x99FFFFFF, fontSize: 13.0, height: 1.0 }),
+      ],
+    ),
+  ],
+);
+
+widget LibHeightSlider = Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    Text(text: "媒体库卡片", style: { color: 0xFFFFFFFF, fontSize: 17.0, fontWeight: "w500", height: 1.1 }),
+    SizedBox(height: 10.0),
+    SizedBox(
+      height: 36.0,
+      child: Stack(
+        fit: "expand",
+        children: [
+          Align(
+            alignment: { x: 0.0, y: 0.0 },
+            child: Container(height: 3.0, decoration: { type: "box", color: 0x33FFFFFF, borderRadius: [ { x: 2.0 } ] }),
+          ),
+          FractionallySizedBox(
+            alignment: { x: -1.0, y: 0.0 },
+            widthFactor: switch state.libH {
+        64.0: 0.000,
+        68.0: 0.053,
+        72.0: 0.105,
+        76.0: 0.158,
+        80.0: 0.211,
+        84.0: 0.263,
+        88.0: 0.316,
+        92.0: 0.368,
+        96.0: 0.421,
+        100.0: 0.474,
+        104.0: 0.526,
+        108.0: 0.579,
+        112.0: 0.632,
+        116.0: 0.684,
+        120.0: 0.737,
+        124.0: 0.789,
+        128.0: 0.842,
+        132.0: 0.895,
+        136.0: 0.947,
+        140.0: 1.000,
+              default: 0.474,
+            },
+            child: Stack(
+              fit: "expand",
+              children: [
+                Align(
+                  alignment: { x: 0.0, y: 0.0 },
+                  child: Container(height: 3.0, decoration: { type: "box", color: 0xFFF2B33D, borderRadius: [ { x: 2.0 } ] }),
+                ),
+                Align(
+                  alignment: { x: 1.0, y: 0.0 },
+                  child: Container(
+                    width: 22.0, height: 22.0,
+                    decoration: {
+                      type: "box", color: 0xFFF2B33D, borderRadius: [ { x: 11.0 } ],
+                      boxShadow: [ { color: 0x66000000, blurRadius: 8.0, offset: { x: 0.0, y: 2.0 } } ],
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Row(children: [
+          Expanded(child: GestureDetector(onTap: set state.libH = 64.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 68.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 72.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 76.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 80.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 84.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 88.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 92.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 96.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 100.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 104.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 108.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 112.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 116.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 120.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 124.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 128.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 132.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 136.0, child: Container(color: 0x00000000))),
+          Expanded(child: GestureDetector(onTap: set state.libH = 140.0, child: Container(color: 0x00000000))),
+          ]),
+        ],
+      ),
+    ),
+    Row(
+      mainAxisAlignment: "spaceBetween",
+      children: [
+        Text(text: "64dp", style: { color: 0x99FFFFFF, fontSize: 13.0, height: 1.0 }),
+        Text(text: "140dp", style: { color: 0x99FFFFFF, fontSize: 13.0, height: 1.0 }),
+      ],
+    ),
+  ],
+);
+
+widget HeightPanel = PeekDrawer(
+  open: state.heightOpen,
+  side: "bottom",
+  onDismiss: set state.heightOpen = false,
+  scrimColor: 0x00000000,
+  child: Container(
+    decoration: {
+      type: "box",
+      color: 0xF21A1A1E,
+      borderRadius: [ { x: 28.0 }, { x: 28.0 }, { x: 0.0 }, { x: 0.0 } ],
+      border: [ { color: 0x33FFFFFF, width: 1.0 } ],
+    },
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: [ 22.0, 20.0, 22.0, 14.0 ],
+        child: Column(
+          mainAxisSize: "min",
+          crossAxisAlignment: "start",
+          children: [
+            Text(text: "高度调节", style: { color: 0xFFFFFFFF, fontSize: 20.0, fontWeight: "w700", height: 1.1 }),
+            SizedBox(height: 22.0),
+            HeroHeightSlider(),
+            SizedBox(height: 22.0),
+            LibHeightSlider(),
+            SizedBox(height: 20.0),
+            Row(
+              mainAxisAlignment: "spaceBetween",
+              crossAxisAlignment: "center",
+              children: [
+                GestureDetector(
+                  onTap: [ set state.heroPct = 55.0, set state.libH = 100.0 ],
+                  child: Container(
+                    color: 0x00000000,
+                    padding: [ 0.0, 8.0, 16.0, 8.0 ],
+                    child: Text(text: "恢复默认", style: { color: 0xCCFFFFFF, fontSize: 16.0, height: 1.0 }),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: set state.heightOpen = false,
+                  child: Container(
+                    color: 0x00000000,
+                    padding: [ 16.0, 8.0, 0.0, 8.0 ],
+                    child: Text(text: "完成", style: { color: 0xFFF2B33D, fontSize: 16.0, fontWeight: "w600", height: 1.0 }),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  ),
+);
+
+// 「高度」入口：整体隐藏不显示（无胶囊/齿轮/文字），原位置保留透明可点区，点它开高度调节面板。
+// 位置：右上角快捷入口透明区（右距 16dp、44×44）左侧 8dp 处，不重叠；竖屏右距 68dp、
+// 安全区下 10dp、80×44dp；宽屏右距 92dp、安全区下 14dp。
+widget HeightButton = Align(
+  alignment: { x: 1.0, y: -1.0 },
+  child: SafeArea(
+    bottom: false,
+    child: Padding(
+      padding: switch data.home.gridColumns {
+        3: [ 16.0, 10.0, 68.0, 0.0 ],
+        default: [ 40.0, 14.0, 92.0, 0.0 ],
+      },
+      child: GestureDetector(
+        onTap: set state.heightOpen = true,
+        child: Container(width: 80.0, height: 44.0, color: 0x00000000),
+      ),
+    ),
+  ),
+);
+
+widget RoundButton = GestureDetector(
+  onTap: args.action,
+  child: Container(width: 44.0, height: 44.0, color: 0x00000000),
+);
+
+// 状态统一声明在 HomeBody（见下）：state 指向最近的声明层（文档 11.1），
+// 快捷入口要写 heroPortrait、轮播要读它，两边必须同属一层，故 HomeChrome 不再单独声明。
+widget HomeChrome = Stack(
+  fit: "expand",
+  children: [
+    Align(
+      alignment: { x: 1.0, y: -1.0 },
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: switch data.home.gridColumns {
+            3: [ 16.0, 8.0, 16.0, 0.0 ],
+            default: [ 40.0, 12.0, 40.0, 0.0 ],
+          },
+          child: RoundButton(icon: data.home.icons.menu, action: set state.menu = true),
+        ),
+      ),
+    ),
+    // 最左上角：隐藏可点区，点一下弹出站源切换（不显示任何图标）
+    Align(
+      alignment: { x: -1.0, y: -1.0 },
+      child: SafeArea(
+        bottom: false,
+        child: GestureDetector(
+          onTap: event "showSourcePicker" {},
+          child: Container(width: 56.0, height: 48.0, color: 0x00000000),
+        ),
+      ),
+    ),
+    PeekMorph(
+      open: state.menu,
+      onDismiss: set state.menu = false,
+      alignment: "topCenter",
+      padding: switch data.home.gridColumns {
+        3: [ 46.0, 96.0, 46.0, 0.0 ],
+        default: [ 40.0, 12.0, 40.0, 0.0 ],
+      },
+      fillWidth: switch data.home.gridColumns {
+        3: true,
+        default: false,
+      },
+      radius: data.home.skin.pillRadius,
+      expandedRadius: 28.0,
+      blur: 24.0,
+      tintColor: 0x00000000,
+      borderColor: switch state.menu { true: 0x66E8B84B, default: 0x00000000 },
+      hideWhenCollapsed: true,
+      scrimColor: 0x66000000,
+      stiffness: 420.0,
+      damping: 0.7,
+      collapsed: SizedBoxShrink(),
+      expanded: MenuExpanded(),
+    ),
+  ],
+);
+
+// 底色 700ms 渐变：系统深浅色切换、沉浸取色变化时不会一下跳过去
+// 首页主体：海报固定层 + 滚动层 + PeekMorph 悬浮胶囊。背景不在这里，由外面的 Scaffold / theme.surface 给。
+// 海报在 Stack 最底层固定不动，滚动层先留一个海报那么高的透明空位，
+// 再用实色 theme.surface 的分区容器往上盖住它。
+// 首页主体（Emby 经典）：主视觉轮播在列表最上面，正常跟着滚；
+// 下面是分区海报行，都是 ListView 的直接孩子，滚动、手势都正常。
+// 首页主体：最底下是固定海报，上面是透明渐变+高斯模糊的覆盖层，
+// 再上面是滚动列表（海报高留白 + 分区直接做孩子），最上面是 PeekMorph。
+// 海报不动，分区往上滑时盖住它，盖住那一下是透明渐变，不是硬边。
+// 首页主体（全沉浸）：最底下是 Scaffold 的沉浸背景，上面是
+// HomeCover 沉浸渐变层，再上面是正常滚动的列表（海报 + 渐变连接条 + 分区）。
+widget HomeBody { heroPct: 55.0, libH: 100.0, heightOpen: false, menu: false, colorsOpen: false, colorTaps: 0, heroPortrait: true } = Stack(
+  fit: "expand",
+  children: [
+    Positioned(
+      top: 0.0,
+      start: 0.0,
+      end: 0.0,
+      bottom: 0.0,
+      child: Stack(
+        fit: "expand",
+        children: [
+          PeekGlass(
+            blur: 24.0,
+            radius: 0.0,
+            tintColor: 0x00000000,
+            borderColor: 0x00000000,
+            child: Container(),
+          ),
+          Opacity(
+            opacity: 1.0,
+            child: Container(
+              decoration: {
+                type: "box",
+                gradient: {
+                  type: "linear",
+                  begin: { x: 0.0, y: -1.0 },
+                  end: { x: 0.0, y: 1.0 },
+                  // 竖版：0.55 前到达 backgroundColor 并保持，海报底边上下同色无横线（同竖版定版）。
+                  // 横版：皮肤固定深色底，不跟海报取色（同横版定版）。
+                  colors: switch state.heroPortrait {
+                    true: [ data.home.immersive.primaryColor, data.home.immersive.secondaryColor, data.home.immersive.backgroundColor, data.home.immersive.backgroundColor ],
+                    default: [ data.home.skin.bgTop, data.home.skin.bgMid, data.home.skin.bgBase ],
+                  },
+                  stops: switch state.heroPortrait {
+                    true: [ 0.0, 0.30, 0.55, 1.0 ],
+                    default: [ 0.0, 0.5, 1.0 ],
+                  },
+                },
+              },
+              duration: 700,
+              curve: "easeOutCubic",
+            ),
+          ),
+        ],
+      ),
+    ),
+    switch data.home.gridColumns {
+      3: switch state.heroPortrait {
+        true: switch data.home.hasRecommend {
+          true: HeroFixedFeedRecommend(),
+          false: switch data.home.sectionCount {
+            0: ListView(
+              padding: [ 0.0, 0.0, 0.0, 120.0 ],
+              children: [
+                HomeHero(),
+                MediaLibrary(),
+                ...for section in data.home.sections:
+                  Section(section: section),
+                RecommendOnly(),
+              ],
+            ),
+            default: Stack(
+              fit: "expand",
+              children: [
+                ...for section in data.home.sections:
+                  switch section.index {
+                    0: switch section.hasItems {
+                      true: HeroFixedFeedSection(section: section),
+                      default: SizedBoxShrink(),
+                    },
+                    default: SizedBoxShrink(),
+                  },
+              ],
+            ),
+          },
+        },
+        default: ListView(
+          padding: [ 0.0, 0.0, 0.0, 120.0 ],
+          children: [
+            HomeHero(),
+            MediaLibrary(),
+            ...for section in data.home.sections:
+              Section(section: section),
+            RecommendOnly(),
+          ],
+        ),
+      },
+      default: ListView(
+        padding: [ 0.0, 0.0, 0.0, 120.0 ],
+        children: [
+          HomeHero(),
+          MediaLibrary(),
+          ...for section in data.home.sections:
+            Section(section: section),
+          RecommendOnly(),
+        ],
+      ),
+    },
+    HomeChrome(),
+    HeightButton(),
+    HeightPanel(),
+  ],
+);
+
+// 首页根：背景透明，动态取海报色。immersive.enabled 为真就用 PeekImmersiveScaffold，
+// 假（没推荐 / 演示数据）就回落到 theme.surface（跟系统深浅色），不会黑屏。
+// 海报轮播版：背景跟当前海报 immersive 取色走，700ms 渐变；没取到色时壳子给默认深色。
+widget root = Container(
+  decoration: {
+    type: "box",
+    gradient: {
+      type: "linear",
+      begin: { x: 0.0, y: -1.0 },
+      end: { x: 0.0, y: 1.0 },
+      colors: [ data.home.immersive.primaryColor, data.home.immersive.secondaryColor, data.home.immersive.backgroundColor, data.home.immersive.backgroundColor ],
+      stops: [ 0.0, 0.30, 0.55, 1.0 ],
+    },
+  },
+  duration: 700,
+  curve: "easeOutCubic",
+  child: HomeBody(),
+);
+widget TopBar = Align(
+  alignment: { x: 0.0, y: -1.0 },
+  child: Container(
+    color: 0x00000000,
+    duration: 700,
+    child: SafeArea(
+      bottom: false,
+      child: SizedBox(
+        height: 84.0,
+        child: Padding(
+          padding: switch data.home.gridColumns {
+            3: [ 24.0, 0.0, 12.0, 0.0 ],
+            default: [ 24.0, 0.0, 30.0, 0.0 ],
+          },
+          child: Stack(
+            children: [
+              Row(
+            crossAxisAlignment: "center",
+            children: [
+              // 左侧向左箭头（返回）：点按区见下方 Positioned navigateBack
+              Expanded(
+                child: Align(
+                  alignment: { x: -1.0, y: 0.0 },
+                  child: Container(
+                    width: 44.0,
+                    height: 44.0,
+                    alignment: { x: 0.0, y: 0.0 },
+                    decoration: {
+                      type: "box",
+                      color: 0x1AFFFFFF,
+                      borderRadius: [ { x: 22.0 } ],
+                      border: [ { color: 0x4DFFFFFF, width: 1.0 } ],
+                    },
+                    child: Icon(icon: data.home.icons.backIos, fontFamily: "MaterialIcons", size: 24.0, color: data.home.skin.accent),
+                  ),
+                ),
+              ),
+              // 右上筛选图标（琥珀黄 tune）：点按展开/收起全部筛选组
+              GestureDetector(
+                onTap: switch state.more {
+                  true: set state.more = false,
+                  false: set state.more = true,
+                },
+                child: Container(
+                  width: 44.0,
+                  height: 44.0,
+                  alignment: { x: 0.0, y: 0.0 },
+                  decoration: {
+                    type: "box",
+                    color: 0x1AFFFFFF,
+                    borderRadius: [ { x: 22.0 } ],
+                    border: [ { color: 0x4DFFFFFF, width: 1.0 } ],
+                  },
+                  child: Icon(icon: data.home.icons.tune, fontFamily: "MaterialIcons", size: 24.0, color: data.home.skin.accent),
+                ),
+              ),
+            ],
+              ),
+              // 返回：左上角点击区盖住箭头，navigateBack
+              Positioned(
+                start: 0.0,
+                top: 0.0,
+                bottom: 0.0,
+                child: GestureDetector(
+                  onTap: [ set state.peek = false, event "navigateBack" {} ],
+                  child: Container(width: 44.0, height: 44.0, color: 0x00000000),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+widget CategoryTab = GestureDetector(
+  onTap: switch args.dropdown {
+    true: [ set state.peek = false, event "selectType" { typeId: args.item.typeId } ],
+    default: event "selectType" { typeId: args.item.typeId },
+  },
+  child: Container(
+    margin: [ 0.0, 4.0, 6.0, 4.0 ],
+    padding: [ 14.0, 10.5 ],
+    decoration: switch args.item.selected {
+      true: {
+        type: "box",
+        gradient: { type: "linear", begin: { x: -1.0, y: -1.0 }, end: { x: 1.0, y: 1.0 }, colors: [ data.home.skin.chipA, data.home.skin.chipA, data.home.skin.chipB ], stops: [ 0.0, 0.7, 1.0 ] },
+        borderRadius: [ { x: 9.0 } ],
+      },
+      default: {
+        type: "box",
+        color: data.home.skin.card,
+        borderRadius: [ { x: 9.0 } ],
+        border: [ { color: 0x29FFFFFF, width: 1.0 } ],
+      },
+    },
+    child: Text(
+      text: args.item.typeName,
+      maxLines: 1,
+      style: {
+        color: switch args.item.selected { true: data.home.skin.onChip, false: 0xB3FFFFFF },
+        fontSize: 13.5,
+        fontWeight: switch args.item.selected { true: "w700", false: "w500" },
+        height: 1.0,
+      },
+    ),
+  ),
+);
+
+// 筛选小胶囊：选中琥珀黄实心。壳子在未选任何值时 selectedValue 为空串、
+// 「全部」选项的 selected 也是 false（真机截图四行「全部」全灰），所以这里
+// 自己判：selected 为真，或本项是「全部」(value 空) 且该组未选值，就算选中。
+widget FilterChip = switch args.item.selected {
+  true: FilterChipBody(item: args.item, active: true),
+  default: switch args.item.value {
+    "": switch args.groupValue {
+      "": FilterChipBody(item: args.item, active: true),
+      default: FilterChipBody(item: args.item, active: false),
+    },
+    default: FilterChipBody(item: args.item, active: false),
+  },
+};
+
+widget FilterChipBody = GestureDetector(
+  onTap: event "selectFilter" { key: args.item.filterKey, value: args.item.value },
+  child: Container(
+    color: 0x00000000,
+    padding: [ 2.5, 0.0 ],
+    alignment: { x: 0.0, y: 0.0 },
+    child: Container(
+      padding: [ 9.5, 8.5 ],
+      duration: 180,
+      decoration: {
+        type: "box",
+        color: switch args.active { true: data.home.skin.chipA, false: 0x00000000 },
+        borderRadius: [ { x: 8.0 } ],
+        border: [ { color: switch args.active { true: data.home.skin.chipA, false: 0x33FFFFFF }, width: 1.0 } ],
+      },
+      child: Text(
+        text: args.item.name,
+        maxLines: 1,
+        style: {
+          color: switch args.active { true: data.home.skin.onChip, false: 0xB3FFFFFF },
+          fontSize: 13.5,
+          fontWeight: switch args.active { true: "w700", false: "w400" },
+          height: 1.0,
+        },
+      ),
+    ),
+  ),
+);
+
+widget FilterRow = SizedBox(
+  height: 40.0,
+  child: Row(
+    crossAxisAlignment: "center",
+    children: [
+      Expanded(
+        child: ListView(
+          scrollDirection: "horizontal",
+          padding: [ 0.0, 0.0, 12.0, 0.0 ],
+          children: [
+            ...for option in args.group.options:
+              FilterChip(item: option, groupValue: args.group.selectedValue),
+          ],
+        ),
+      ),
+    ],
+  ),
+);
+
+// 筛选面板：分类页签 + 筛选组（默认只露一行，右上筛选图标展开全部）+ 结果计数。
+// 页面顶部放一份；滚动后从精简条原地长出来的下拉里再放一份（dropdown: true，多一个「收起」）。
+// 两份共用 categoryPage 上的 state.more，展开状态一致。
+// 筛选面板外框（第一版）：深色底 + 细灰边，无辉光
+widget FilterPanelBox = Container(
+  margin: switch data.home.gridColumns {
+    3: [ 24.0, 34.0, 24.0, 24.0 ],
+    default: [ 24.0, 12.0, 24.0, 16.0 ],
+  },
+  padding: [ 14.0, 20.0, 14.0, 26.0 ],
+  decoration: {
+    type: "box",
+    gradient: {
+      type: "linear",
+      begin: { x: 0.0, y: -1.0 },
+      end: { x: 0.0, y: 1.0 },
+      colors: [ 0xF21C1C1F, 0xF2050506 ],
+    },
+    borderRadius: [ { x: 16.0 } ],
+    border: [ { color: 0x29FFFFFF, width: 1.0 } ],
+  },
+  child: FilterPanel(dropdown: args.dropdown),
+);
+
+// 分类胶囊行：放在筛选框上方（图 2 顶排）
+widget CategoryPillsRow = SizedBox(
+  height: 54.0,
+  child: ListView(
+    scrollDirection: "horizontal",
+    padding: switch data.home.gridColumns {
+      3: [ 24.0, 0.0, 10.0, 0.0 ],
+      default: [ 24.0, 0.0, 24.0, 0.0 ],
+    },
+    children: [
+      ...for item in data.home.classes:
+        CategoryTab(item: item, dropdown: args.dropdown),
+    ],
+  ),
+);
+
+widget FilterPanel = Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    Padding(
+      padding: [ 4.0, 2.0, 4.0, 10.0 ],
+      child: Row(
+        crossAxisAlignment: "center",
+        children: [
+          Expanded(
+            child: Text(
+              text: switch data.home.loading {
+                true: "筛选 · 正在载入…",
+                false: [ "筛选 · 共 ", data.home.totalLabel, " 部", switch data.home.hasMore { true: "+", false: "" } ],
+              },
+              maxLines: 1,
+              style: { color: 0x99FFFFFF, fontSize: 12.5 },
+            ),
+          ),
+          switch args.dropdown {
+            true: Padding(
+              padding: [ 14.0, 0.0, 4.0, 0.0 ],
+              child: GestureDetector(
+                onTap: set state.peek = false,
+                child: Container(
+                  padding: [ 12.0, 6.0 ],
+                  decoration: { type: "box", color: 0x33FFFFFF, borderRadius: [ { x: 8.0 } ] },
+                  child: Text(text: "收起", style: { color: data.home.skin.accent, fontSize: 12.5, fontWeight: "w700", height: 1.0 }),
+                ),
+              ),
+            ),
+            default: SizedBoxShrink(),
+          },
+        ],
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 8.0, 0.0, 0.0 ],
+      // 默认只显示一行（效果图第一版式），点右上筛选图标展开全部组，再点收回一行。
+      // 不管多少组、第一组是什么，收起态都只露第一行：主题语法没有列表索引访问
+      // （引用只有点路径，循环没有下标变量），筛选组也没有 index 字段（文档 6.3
+      // 只有 key/name/selectedValue/canExpand/options），取不到「首项」单独渲染，
+      // 靠 key/组名猜第一组在别的站源会落空。所以全部组照常排成一列（每行定高 40），
+      // 外层定高 40 + ClipRRect 裁剪 + Align 按 1/组数 收高，只露出第一行，
+      // 其余行被裁掉看不见也点不到。上一版定高+Stack 裁剪真机不裁、溢出压海报，
+      // 已废弃；ClipRRect 是轮播圆角框真机已验证的裁剪。
+      child: switch state.more {
+        true: Column(
+          mainAxisSize: "min",
+          children: [
+            ...for group in data.home.filters:
+              FilterRow(group: group),
+          ],
+        ),
+        false: switch data.home.filterCount {
+          0: SizedBoxShrink(),
+          default: SizedBox(
+            height: 40.0,
+            child: ClipRRect(
+              borderRadius: [ { x: 0.0 } ],
+              clipBehavior: "hardEdge",
+              child: Align(
+                alignment: { x: 0.0, y: -1.0 },
+                heightFactor: switch data.home.filterCount {
+                  1: 1.0,
+                  2: 0.5,
+                  3: 0.3333,
+                  4: 0.25,
+                  5: 0.2,
+                  6: 0.1667,
+                  7: 0.1429,
+                  8: 0.125,
+                  9: 0.1111,
+                  10: 0.1,
+                  11: 0.0909,
+                  12: 0.0833,
+                  default: 0.0833,
+                },
+                child: Column(
+                  mainAxisSize: "min",
+                  children: [
+                    ...for group in data.home.filters:
+                      FilterRow(group: group),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        },
+      },
+    ),
+  ],
+);
+
+// 筛选面板滚出屏幕后浮出的精简条「电视剧 · 2024 · 内地 ⚙」。
+// 点它不滚动，原地从这里长出完整筛选（PeekMorph 下拉），看着的那一屏结果不动
+widget CollapsedBar = GestureDetector(
+  onTap: set state.peek = true,
+  child: Container(
+    color: 0x00000000,
+    alignment: { x: 0.0, y: 0.0 },
+    child: Container(
+      padding: [ 14.0, 6.0, 10.0, 6.0 ],
+      decoration: { type: "box", color: 0x33FFFFFF, borderRadius: [ { x: data.home.skin.chipRadius } ] },
+      child: Row(
+        mainAxisSize: "min",
+        crossAxisAlignment: "center",
+        children: [
+          Text(
+            text: switch data.home.filterSummary {
+              "": [ data.home.selectedTypeName, " · 全部" ],
+              default: [ data.home.selectedTypeName, " · ", data.home.filterSummary ],
+            },
+            maxLines: 1,
+            overflow: "ellipsis",
+            style: { color: data.home.skin.accent, fontSize: 13.5, fontWeight: "w700", height: 1.0 },
+          ),
+          Padding(
+            padding: [ 5.0, 0.0, 0.0, 0.0 ],
+            child: Icon(icon: data.home.icons.tune, fontFamily: "MaterialIcons", size: 16.0, color: data.home.skin.accent),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+// 左下角视频格式角标：半透明黑底 + 细白边 + 白字粗体，贴海报左下内边
+widget FormatBadge = Positioned(
+  start: 6.0,
+  bottom: 6.0,
+  child: Container(
+      constraints: { maxWidth: 88.0 },
+      padding: [ 6.0, 2.5 ],
+      decoration: {
+        type: "box",
+        color: 0x66000000,
+        borderRadius: [ { x: 8.0 } ],
+        border: [ { color: 0x66FFFFFF, width: 1.0 } ],
+      },
+      child: Text(
+        text: args.label,
+        maxLines: 1,
+        overflow: "ellipsis",
+        textAlign: "center",
+        style: { color: 0xFFFFFFFF, fontSize: 9.0, fontWeight: "w700", height: 1.1 },
+      ),
+  ),
+);
+
+// 右下角更新角标：与左下格式角标同款半透明黑胶囊，贴海报右下内边。
+// remarks 是单字段：格式串走左下，非格式串（已完结/更新至X集等）走右下，
+// 同一张海报不会两个同时出现。Positioned 贴右下，长串封顶 88dp 单行省略。
+widget UpdateBadge = Positioned(
+  end: 6.0,
+  bottom: 6.0,
+  child: Container(
+      constraints: { maxWidth: 88.0 },
+      padding: [ 6.0, 2.5 ],
+      decoration: {
+        type: "box",
+        color: 0x66000000,
+        borderRadius: [ { x: 8.0 } ],
+        border: [ { color: 0x66FFFFFF, width: 1.0 } ],
+      },
+      child: Text(
+        text: args.label,
+        maxLines: 1,
+        overflow: "ellipsis",
+        textAlign: "center",
+        style: { color: 0xFFFFFFFF, fontSize: 9.0, fontWeight: "w700", height: 1.1 },
+      ),
+  ),
+);
+
+// 分类海报卡（第二版）：深灰卡面圆角，右上琥珀黄小胶囊
+// （只显 ★评分；没有评分右上什么都不显示，不拿更新角标 remarks 顶替），
+// 海报下只显示剧名；评分右上、格式左下、完结/更新右下，其他内容不显示。
+widget GridCard = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  onLongPress: event "longPressItem" { index: args.item.index },
+  child: Container(
+    decoration: {
+      type: "box",
+      color: data.home.skin.libB,
+      borderRadius: [ { x: 12.0 } ],
+      border: [ { color: 0x1FFFFFFF, width: 1.0 } ],
+    },
+    child: ClipRRect(
+      borderRadius: [ { x: 12.0 } ],
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          // 海报内嵌留边 + 四角全圆角（原海报贴卡顶、底边直角）
+          Padding(
+            padding: [ 6.0, 6.0, 6.0, 0.0 ],
+            child: ClipRRect(
+              borderRadius: [ { x: 9.0 } ],
+              child: AspectRatio(
+                aspectRatio: 0.72,
+                child: Stack(
+              fit: "expand",
+              children: [
+                T4Image(url: args.item.pic, fit: "cover", placeholderColor: data.home.skin.card),
+                switch args.item.rating {
+                  "": SizedBoxShrink(),
+                  default: Align(
+                    alignment: { x: 1.0, y: -1.0 },
+                    child: Padding(
+                      padding: [ 0.0, 6.0, 6.0, 0.0 ],
+                      child: Container(
+                        padding: [ 7.0, 3.0 ],
+                        decoration: { type: "box", color: data.home.skin.chipA, borderRadius: [ { x: 9.0 } ] },
+                        child: Text(
+                          text: [ "★ ", args.item.rating ],
+                          maxLines: 1,
+                          style: { color: data.home.skin.onChip, fontSize: 10.0, fontWeight: "w700", height: 1.0 },
+                        ),
+                      ),
+                    ),
+                  ),
+                },
+                // 角标反转默认：remarks 默认是格式串进左下；
+                // 只有精确枚举的完结/更新串进右下，正片等隐藏。单 switch 三分流。
+                switch args.item.remarks {
+                  "": SizedBoxShrink(),
+                  "正片": SizedBoxShrink(),
+                  "正式版": SizedBoxShrink(),
+                  "更新至高清": SizedBoxShrink(),
+                  "4K HDR 60HZ": FormatBadge(label: "4K HDR"),
+                  "4K HDR": FormatBadge(label: "4K HDR"),
+                  "4K 60HZ": FormatBadge(label: "4K"),
+                  "支持杜比视界": FormatBadge(label: "杜比视界"),
+                  "真彩原盘": FormatBadge(label: "原盘"),
+                  "1080p": FormatBadge(label: "1080P"),
+                  "iT 4K DV&HDR": FormatBadge(label: "4K DV"),
+                  "HD国语": FormatBadge(label: "HD"),
+                  "4K 高码": FormatBadge(label: "4K"),
+                  "4K高码": FormatBadge(label: "4K"),
+                  "NF4K": FormatBadge(label: "NF 4K"),
+                  "HDR.Vivid高码": FormatBadge(label: "HDR Vivid"),
+                  "HDR Vivid高码": FormatBadge(label: "HDR Vivid"),
+                  "臻彩MAXPLUS": FormatBadge(label: "臻彩MAX"),
+                  "臻彩 MAXPLUS": FormatBadge(label: "臻彩MAX"),
+                  "Hmv 1080p": FormatBadge(label: "1080p"),
+                  "AMZN 1080p": FormatBadge(label: "1080p"),
+                  "HQ 高码": FormatBadge(label: "HQ高码"),
+                  "已完结": UpdateBadge(label: "已完结"),
+                  "完结": UpdateBadge(label: "完结"),
+                  "更新至第1集": UpdateBadge(label: "更新至第1集"),
+                  "更新至1集": UpdateBadge(label: "更新至1集"),
+                  "全1集": UpdateBadge(label: "全1集"),
+                  "更新至第2集": UpdateBadge(label: "更新至第2集"),
+                  "更新至2集": UpdateBadge(label: "更新至2集"),
+                  "全2集": UpdateBadge(label: "全2集"),
+                  "更新至第3集": UpdateBadge(label: "更新至第3集"),
+                  "更新至3集": UpdateBadge(label: "更新至3集"),
+                  "全3集": UpdateBadge(label: "全3集"),
+                  "更新至第4集": UpdateBadge(label: "更新至第4集"),
+                  "更新至4集": UpdateBadge(label: "更新至4集"),
+                  "全4集": UpdateBadge(label: "全4集"),
+                  "更新至第5集": UpdateBadge(label: "更新至第5集"),
+                  "更新至5集": UpdateBadge(label: "更新至5集"),
+                  "全5集": UpdateBadge(label: "全5集"),
+                  "更新至第6集": UpdateBadge(label: "更新至第6集"),
+                  "更新至6集": UpdateBadge(label: "更新至6集"),
+                  "全6集": UpdateBadge(label: "全6集"),
+                  "更新至第7集": UpdateBadge(label: "更新至第7集"),
+                  "更新至7集": UpdateBadge(label: "更新至7集"),
+                  "全7集": UpdateBadge(label: "全7集"),
+                  "更新至第8集": UpdateBadge(label: "更新至第8集"),
+                  "更新至8集": UpdateBadge(label: "更新至8集"),
+                  "全8集": UpdateBadge(label: "全8集"),
+                  "更新至第9集": UpdateBadge(label: "更新至第9集"),
+                  "更新至9集": UpdateBadge(label: "更新至9集"),
+                  "全9集": UpdateBadge(label: "全9集"),
+                  "更新至第10集": UpdateBadge(label: "更新至第10集"),
+                  "更新至10集": UpdateBadge(label: "更新至10集"),
+                  "全10集": UpdateBadge(label: "全10集"),
+                  "更新至第11集": UpdateBadge(label: "更新至第11集"),
+                  "更新至11集": UpdateBadge(label: "更新至11集"),
+                  "全11集": UpdateBadge(label: "全11集"),
+                  "更新至第12集": UpdateBadge(label: "更新至第12集"),
+                  "更新至12集": UpdateBadge(label: "更新至12集"),
+                  "全12集": UpdateBadge(label: "全12集"),
+                  "更新至第13集": UpdateBadge(label: "更新至第13集"),
+                  "更新至13集": UpdateBadge(label: "更新至13集"),
+                  "全13集": UpdateBadge(label: "全13集"),
+                  "更新至第14集": UpdateBadge(label: "更新至第14集"),
+                  "更新至14集": UpdateBadge(label: "更新至14集"),
+                  "全14集": UpdateBadge(label: "全14集"),
+                  "更新至第15集": UpdateBadge(label: "更新至第15集"),
+                  "更新至15集": UpdateBadge(label: "更新至15集"),
+                  "全15集": UpdateBadge(label: "全15集"),
+                  "更新至第16集": UpdateBadge(label: "更新至第16集"),
+                  "更新至16集": UpdateBadge(label: "更新至16集"),
+                  "全16集": UpdateBadge(label: "全16集"),
+                  "更新至第17集": UpdateBadge(label: "更新至第17集"),
+                  "更新至17集": UpdateBadge(label: "更新至17集"),
+                  "全17集": UpdateBadge(label: "全17集"),
+                  "更新至第18集": UpdateBadge(label: "更新至第18集"),
+                  "更新至18集": UpdateBadge(label: "更新至18集"),
+                  "全18集": UpdateBadge(label: "全18集"),
+                  "更新至第19集": UpdateBadge(label: "更新至第19集"),
+                  "更新至19集": UpdateBadge(label: "更新至19集"),
+                  "全19集": UpdateBadge(label: "全19集"),
+                  "更新至第20集": UpdateBadge(label: "更新至第20集"),
+                  "更新至20集": UpdateBadge(label: "更新至20集"),
+                  "全20集": UpdateBadge(label: "全20集"),
+                  "更新至第21集": UpdateBadge(label: "更新至第21集"),
+                  "更新至21集": UpdateBadge(label: "更新至21集"),
+                  "全21集": UpdateBadge(label: "全21集"),
+                  "更新至第22集": UpdateBadge(label: "更新至第22集"),
+                  "更新至22集": UpdateBadge(label: "更新至22集"),
+                  "全22集": UpdateBadge(label: "全22集"),
+                  "更新至第23集": UpdateBadge(label: "更新至第23集"),
+                  "更新至23集": UpdateBadge(label: "更新至23集"),
+                  "全23集": UpdateBadge(label: "全23集"),
+                  "更新至第24集": UpdateBadge(label: "更新至第24集"),
+                  "更新至24集": UpdateBadge(label: "更新至24集"),
+                  "全24集": UpdateBadge(label: "全24集"),
+                  "更新至第25集": UpdateBadge(label: "更新至第25集"),
+                  "更新至25集": UpdateBadge(label: "更新至25集"),
+                  "全25集": UpdateBadge(label: "全25集"),
+                  "更新至第26集": UpdateBadge(label: "更新至第26集"),
+                  "更新至26集": UpdateBadge(label: "更新至26集"),
+                  "全26集": UpdateBadge(label: "全26集"),
+                  "更新至第27集": UpdateBadge(label: "更新至第27集"),
+                  "更新至27集": UpdateBadge(label: "更新至27集"),
+                  "全27集": UpdateBadge(label: "全27集"),
+                  "更新至第28集": UpdateBadge(label: "更新至第28集"),
+                  "更新至28集": UpdateBadge(label: "更新至28集"),
+                  "全28集": UpdateBadge(label: "全28集"),
+                  "更新至第29集": UpdateBadge(label: "更新至第29集"),
+                  "更新至29集": UpdateBadge(label: "更新至29集"),
+                  "全29集": UpdateBadge(label: "全29集"),
+                  "更新至第30集": UpdateBadge(label: "更新至第30集"),
+                  "更新至30集": UpdateBadge(label: "更新至30集"),
+                  "全30集": UpdateBadge(label: "全30集"),
+                  "更新至第31集": UpdateBadge(label: "更新至第31集"),
+                  "更新至31集": UpdateBadge(label: "更新至31集"),
+                  "全31集": UpdateBadge(label: "全31集"),
+                  "更新至第32集": UpdateBadge(label: "更新至第32集"),
+                  "更新至32集": UpdateBadge(label: "更新至32集"),
+                  "全32集": UpdateBadge(label: "全32集"),
+                  "更新至第33集": UpdateBadge(label: "更新至第33集"),
+                  "更新至33集": UpdateBadge(label: "更新至33集"),
+                  "全33集": UpdateBadge(label: "全33集"),
+                  "更新至第34集": UpdateBadge(label: "更新至第34集"),
+                  "更新至34集": UpdateBadge(label: "更新至34集"),
+                  "全34集": UpdateBadge(label: "全34集"),
+                  "更新至第35集": UpdateBadge(label: "更新至第35集"),
+                  "更新至35集": UpdateBadge(label: "更新至35集"),
+                  "全35集": UpdateBadge(label: "全35集"),
+                  "更新至第36集": UpdateBadge(label: "更新至第36集"),
+                  "更新至36集": UpdateBadge(label: "更新至36集"),
+                  "全36集": UpdateBadge(label: "全36集"),
+                  "更新至第37集": UpdateBadge(label: "更新至第37集"),
+                  "更新至37集": UpdateBadge(label: "更新至37集"),
+                  "全37集": UpdateBadge(label: "全37集"),
+                  "更新至第38集": UpdateBadge(label: "更新至第38集"),
+                  "更新至38集": UpdateBadge(label: "更新至38集"),
+                  "全38集": UpdateBadge(label: "全38集"),
+                  "更新至第39集": UpdateBadge(label: "更新至第39集"),
+                  "更新至39集": UpdateBadge(label: "更新至39集"),
+                  "全39集": UpdateBadge(label: "全39集"),
+                  "更新至第40集": UpdateBadge(label: "更新至第40集"),
+                  "更新至40集": UpdateBadge(label: "更新至40集"),
+                  "全40集": UpdateBadge(label: "全40集"),
+                  "更新至第41集": UpdateBadge(label: "更新至第41集"),
+                  "更新至41集": UpdateBadge(label: "更新至41集"),
+                  "全41集": UpdateBadge(label: "全41集"),
+                  "更新至第42集": UpdateBadge(label: "更新至第42集"),
+                  "更新至42集": UpdateBadge(label: "更新至42集"),
+                  "全42集": UpdateBadge(label: "全42集"),
+                  "更新至第43集": UpdateBadge(label: "更新至第43集"),
+                  "更新至43集": UpdateBadge(label: "更新至43集"),
+                  "全43集": UpdateBadge(label: "全43集"),
+                  "更新至第44集": UpdateBadge(label: "更新至第44集"),
+                  "更新至44集": UpdateBadge(label: "更新至44集"),
+                  "全44集": UpdateBadge(label: "全44集"),
+                  "更新至第45集": UpdateBadge(label: "更新至第45集"),
+                  "更新至45集": UpdateBadge(label: "更新至45集"),
+                  "全45集": UpdateBadge(label: "全45集"),
+                  "更新至第46集": UpdateBadge(label: "更新至第46集"),
+                  "更新至46集": UpdateBadge(label: "更新至46集"),
+                  "全46集": UpdateBadge(label: "全46集"),
+                  "更新至第47集": UpdateBadge(label: "更新至第47集"),
+                  "更新至47集": UpdateBadge(label: "更新至47集"),
+                  "全47集": UpdateBadge(label: "全47集"),
+                  "更新至第48集": UpdateBadge(label: "更新至第48集"),
+                  "更新至48集": UpdateBadge(label: "更新至48集"),
+                  "全48集": UpdateBadge(label: "全48集"),
+                  "更新至第49集": UpdateBadge(label: "更新至第49集"),
+                  "更新至49集": UpdateBadge(label: "更新至49集"),
+                  "全49集": UpdateBadge(label: "全49集"),
+                  "更新至第50集": UpdateBadge(label: "更新至第50集"),
+                  "更新至50集": UpdateBadge(label: "更新至50集"),
+                  "全50集": UpdateBadge(label: "全50集"),
+                  "更新至第51集": UpdateBadge(label: "更新至第51集"),
+                  "更新至51集": UpdateBadge(label: "更新至51集"),
+                  "全51集": UpdateBadge(label: "全51集"),
+                  "更新至第52集": UpdateBadge(label: "更新至第52集"),
+                  "更新至52集": UpdateBadge(label: "更新至52集"),
+                  "全52集": UpdateBadge(label: "全52集"),
+                  "更新至第53集": UpdateBadge(label: "更新至第53集"),
+                  "更新至53集": UpdateBadge(label: "更新至53集"),
+                  "全53集": UpdateBadge(label: "全53集"),
+                  "更新至第54集": UpdateBadge(label: "更新至第54集"),
+                  "更新至54集": UpdateBadge(label: "更新至54集"),
+                  "全54集": UpdateBadge(label: "全54集"),
+                  "更新至第55集": UpdateBadge(label: "更新至第55集"),
+                  "更新至55集": UpdateBadge(label: "更新至55集"),
+                  "全55集": UpdateBadge(label: "全55集"),
+                  "更新至第56集": UpdateBadge(label: "更新至第56集"),
+                  "更新至56集": UpdateBadge(label: "更新至56集"),
+                  "全56集": UpdateBadge(label: "全56集"),
+                  "更新至第57集": UpdateBadge(label: "更新至第57集"),
+                  "更新至57集": UpdateBadge(label: "更新至57集"),
+                  "全57集": UpdateBadge(label: "全57集"),
+                  "更新至第58集": UpdateBadge(label: "更新至第58集"),
+                  "更新至58集": UpdateBadge(label: "更新至58集"),
+                  "全58集": UpdateBadge(label: "全58集"),
+                  "更新至第59集": UpdateBadge(label: "更新至第59集"),
+                  "更新至59集": UpdateBadge(label: "更新至59集"),
+                  "全59集": UpdateBadge(label: "全59集"),
+                  "更新至第60集": UpdateBadge(label: "更新至第60集"),
+                  "更新至60集": UpdateBadge(label: "更新至60集"),
+                  "全60集": UpdateBadge(label: "全60集"),
+                  "更新至第61集": UpdateBadge(label: "更新至第61集"),
+                  "更新至61集": UpdateBadge(label: "更新至61集"),
+                  "全61集": UpdateBadge(label: "全61集"),
+                  "更新至第62集": UpdateBadge(label: "更新至第62集"),
+                  "更新至62集": UpdateBadge(label: "更新至62集"),
+                  "全62集": UpdateBadge(label: "全62集"),
+                  "更新至第63集": UpdateBadge(label: "更新至第63集"),
+                  "更新至63集": UpdateBadge(label: "更新至63集"),
+                  "全63集": UpdateBadge(label: "全63集"),
+                  "更新至第64集": UpdateBadge(label: "更新至第64集"),
+                  "更新至64集": UpdateBadge(label: "更新至64集"),
+                  "全64集": UpdateBadge(label: "全64集"),
+                  "更新至第65集": UpdateBadge(label: "更新至第65集"),
+                  "更新至65集": UpdateBadge(label: "更新至65集"),
+                  "全65集": UpdateBadge(label: "全65集"),
+                  "更新至第66集": UpdateBadge(label: "更新至第66集"),
+                  "更新至66集": UpdateBadge(label: "更新至66集"),
+                  "全66集": UpdateBadge(label: "全66集"),
+                  "更新至第67集": UpdateBadge(label: "更新至第67集"),
+                  "更新至67集": UpdateBadge(label: "更新至67集"),
+                  "全67集": UpdateBadge(label: "全67集"),
+                  "更新至第68集": UpdateBadge(label: "更新至第68集"),
+                  "更新至68集": UpdateBadge(label: "更新至68集"),
+                  "全68集": UpdateBadge(label: "全68集"),
+                  "更新至第69集": UpdateBadge(label: "更新至第69集"),
+                  "更新至69集": UpdateBadge(label: "更新至69集"),
+                  "全69集": UpdateBadge(label: "全69集"),
+                  "更新至第70集": UpdateBadge(label: "更新至第70集"),
+                  "更新至70集": UpdateBadge(label: "更新至70集"),
+                  "全70集": UpdateBadge(label: "全70集"),
+                  "更新至第71集": UpdateBadge(label: "更新至第71集"),
+                  "更新至71集": UpdateBadge(label: "更新至71集"),
+                  "全71集": UpdateBadge(label: "全71集"),
+                  "更新至第72集": UpdateBadge(label: "更新至第72集"),
+                  "更新至72集": UpdateBadge(label: "更新至72集"),
+                  "全72集": UpdateBadge(label: "全72集"),
+                  "更新至第73集": UpdateBadge(label: "更新至第73集"),
+                  "更新至73集": UpdateBadge(label: "更新至73集"),
+                  "全73集": UpdateBadge(label: "全73集"),
+                  "更新至第74集": UpdateBadge(label: "更新至第74集"),
+                  "更新至74集": UpdateBadge(label: "更新至74集"),
+                  "全74集": UpdateBadge(label: "全74集"),
+                  "更新至第75集": UpdateBadge(label: "更新至第75集"),
+                  "更新至75集": UpdateBadge(label: "更新至75集"),
+                  "全75集": UpdateBadge(label: "全75集"),
+                  "更新至第76集": UpdateBadge(label: "更新至第76集"),
+                  "更新至76集": UpdateBadge(label: "更新至76集"),
+                  "全76集": UpdateBadge(label: "全76集"),
+                  "更新至第77集": UpdateBadge(label: "更新至第77集"),
+                  "更新至77集": UpdateBadge(label: "更新至77集"),
+                  "全77集": UpdateBadge(label: "全77集"),
+                  "更新至第78集": UpdateBadge(label: "更新至第78集"),
+                  "更新至78集": UpdateBadge(label: "更新至78集"),
+                  "全78集": UpdateBadge(label: "全78集"),
+                  "更新至第79集": UpdateBadge(label: "更新至第79集"),
+                  "更新至79集": UpdateBadge(label: "更新至79集"),
+                  "全79集": UpdateBadge(label: "全79集"),
+                  "更新至第80集": UpdateBadge(label: "更新至第80集"),
+                  "更新至80集": UpdateBadge(label: "更新至80集"),
+                  "全80集": UpdateBadge(label: "全80集"),
+                  "更新至第81集": UpdateBadge(label: "更新至第81集"),
+                  "更新至81集": UpdateBadge(label: "更新至81集"),
+                  "全81集": UpdateBadge(label: "全81集"),
+                  "更新至第82集": UpdateBadge(label: "更新至第82集"),
+                  "更新至82集": UpdateBadge(label: "更新至82集"),
+                  "全82集": UpdateBadge(label: "全82集"),
+                  "更新至第83集": UpdateBadge(label: "更新至第83集"),
+                  "更新至83集": UpdateBadge(label: "更新至83集"),
+                  "全83集": UpdateBadge(label: "全83集"),
+                  "更新至第84集": UpdateBadge(label: "更新至第84集"),
+                  "更新至84集": UpdateBadge(label: "更新至84集"),
+                  "全84集": UpdateBadge(label: "全84集"),
+                  "更新至第85集": UpdateBadge(label: "更新至第85集"),
+                  "更新至85集": UpdateBadge(label: "更新至85集"),
+                  "全85集": UpdateBadge(label: "全85集"),
+                  "更新至第86集": UpdateBadge(label: "更新至第86集"),
+                  "更新至86集": UpdateBadge(label: "更新至86集"),
+                  "全86集": UpdateBadge(label: "全86集"),
+                  "更新至第87集": UpdateBadge(label: "更新至第87集"),
+                  "更新至87集": UpdateBadge(label: "更新至87集"),
+                  "全87集": UpdateBadge(label: "全87集"),
+                  "更新至第88集": UpdateBadge(label: "更新至第88集"),
+                  "更新至88集": UpdateBadge(label: "更新至88集"),
+                  "全88集": UpdateBadge(label: "全88集"),
+                  "更新至第89集": UpdateBadge(label: "更新至第89集"),
+                  "更新至89集": UpdateBadge(label: "更新至89集"),
+                  "全89集": UpdateBadge(label: "全89集"),
+                  "更新至第90集": UpdateBadge(label: "更新至第90集"),
+                  "更新至90集": UpdateBadge(label: "更新至90集"),
+                  "全90集": UpdateBadge(label: "全90集"),
+                  "更新至第91集": UpdateBadge(label: "更新至第91集"),
+                  "更新至91集": UpdateBadge(label: "更新至91集"),
+                  "全91集": UpdateBadge(label: "全91集"),
+                  "更新至第92集": UpdateBadge(label: "更新至第92集"),
+                  "更新至92集": UpdateBadge(label: "更新至92集"),
+                  "全92集": UpdateBadge(label: "全92集"),
+                  "更新至第93集": UpdateBadge(label: "更新至第93集"),
+                  "更新至93集": UpdateBadge(label: "更新至93集"),
+                  "全93集": UpdateBadge(label: "全93集"),
+                  "更新至第94集": UpdateBadge(label: "更新至第94集"),
+                  "更新至94集": UpdateBadge(label: "更新至94集"),
+                  "全94集": UpdateBadge(label: "全94集"),
+                  "更新至第95集": UpdateBadge(label: "更新至第95集"),
+                  "更新至95集": UpdateBadge(label: "更新至95集"),
+                  "全95集": UpdateBadge(label: "全95集"),
+                  "更新至第96集": UpdateBadge(label: "更新至第96集"),
+                  "更新至96集": UpdateBadge(label: "更新至96集"),
+                  "全96集": UpdateBadge(label: "全96集"),
+                  "更新至第97集": UpdateBadge(label: "更新至第97集"),
+                  "更新至97集": UpdateBadge(label: "更新至97集"),
+                  "全97集": UpdateBadge(label: "全97集"),
+                  "更新至第98集": UpdateBadge(label: "更新至第98集"),
+                  "更新至98集": UpdateBadge(label: "更新至98集"),
+                  "全98集": UpdateBadge(label: "全98集"),
+                  "更新至第99集": UpdateBadge(label: "更新至第99集"),
+                  "更新至99集": UpdateBadge(label: "更新至99集"),
+                  "全99集": UpdateBadge(label: "全99集"),
+                  "更新至第100集": UpdateBadge(label: "更新至第100集"),
+                  "更新至100集": UpdateBadge(label: "更新至100集"),
+                  "全100集": UpdateBadge(label: "全100集"),
+                  "更新至第101集": UpdateBadge(label: "更新至第101集"),
+                  "更新至101集": UpdateBadge(label: "更新至101集"),
+                  "全101集": UpdateBadge(label: "全101集"),
+                  "更新至第102集": UpdateBadge(label: "更新至第102集"),
+                  "更新至102集": UpdateBadge(label: "更新至102集"),
+                  "全102集": UpdateBadge(label: "全102集"),
+                  "更新至第103集": UpdateBadge(label: "更新至第103集"),
+                  "更新至103集": UpdateBadge(label: "更新至103集"),
+                  "全103集": UpdateBadge(label: "全103集"),
+                  "更新至第104集": UpdateBadge(label: "更新至第104集"),
+                  "更新至104集": UpdateBadge(label: "更新至104集"),
+                  "全104集": UpdateBadge(label: "全104集"),
+                  "更新至第105集": UpdateBadge(label: "更新至第105集"),
+                  "更新至105集": UpdateBadge(label: "更新至105集"),
+                  "全105集": UpdateBadge(label: "全105集"),
+                  "更新至第106集": UpdateBadge(label: "更新至第106集"),
+                  "更新至106集": UpdateBadge(label: "更新至106集"),
+                  "全106集": UpdateBadge(label: "全106集"),
+                  "更新至第107集": UpdateBadge(label: "更新至第107集"),
+                  "更新至107集": UpdateBadge(label: "更新至107集"),
+                  "全107集": UpdateBadge(label: "全107集"),
+                  "更新至第108集": UpdateBadge(label: "更新至第108集"),
+                  "更新至108集": UpdateBadge(label: "更新至108集"),
+                  "全108集": UpdateBadge(label: "全108集"),
+                  "更新至第109集": UpdateBadge(label: "更新至第109集"),
+                  "更新至109集": UpdateBadge(label: "更新至109集"),
+                  "全109集": UpdateBadge(label: "全109集"),
+                  "更新至第110集": UpdateBadge(label: "更新至第110集"),
+                  "更新至110集": UpdateBadge(label: "更新至110集"),
+                  "全110集": UpdateBadge(label: "全110集"),
+                  "更新至第111集": UpdateBadge(label: "更新至第111集"),
+                  "更新至111集": UpdateBadge(label: "更新至111集"),
+                  "全111集": UpdateBadge(label: "全111集"),
+                  "更新至第112集": UpdateBadge(label: "更新至第112集"),
+                  "更新至112集": UpdateBadge(label: "更新至112集"),
+                  "全112集": UpdateBadge(label: "全112集"),
+                  "更新至第113集": UpdateBadge(label: "更新至第113集"),
+                  "更新至113集": UpdateBadge(label: "更新至113集"),
+                  "全113集": UpdateBadge(label: "全113集"),
+                  "更新至第114集": UpdateBadge(label: "更新至第114集"),
+                  "更新至114集": UpdateBadge(label: "更新至114集"),
+                  "全114集": UpdateBadge(label: "全114集"),
+                  "更新至第115集": UpdateBadge(label: "更新至第115集"),
+                  "更新至115集": UpdateBadge(label: "更新至115集"),
+                  "全115集": UpdateBadge(label: "全115集"),
+                  "更新至第116集": UpdateBadge(label: "更新至第116集"),
+                  "更新至116集": UpdateBadge(label: "更新至116集"),
+                  "全116集": UpdateBadge(label: "全116集"),
+                  "更新至第117集": UpdateBadge(label: "更新至第117集"),
+                  "更新至117集": UpdateBadge(label: "更新至117集"),
+                  "全117集": UpdateBadge(label: "全117集"),
+                  "更新至第118集": UpdateBadge(label: "更新至第118集"),
+                  "更新至118集": UpdateBadge(label: "更新至118集"),
+                  "全118集": UpdateBadge(label: "全118集"),
+                  "更新至第119集": UpdateBadge(label: "更新至第119集"),
+                  "更新至119集": UpdateBadge(label: "更新至119集"),
+                  "全119集": UpdateBadge(label: "全119集"),
+                  "更新至第120集": UpdateBadge(label: "更新至第120集"),
+                  "更新至120集": UpdateBadge(label: "更新至120集"),
+                  "全120集": UpdateBadge(label: "全120集"),
+                  "更新至第121集": UpdateBadge(label: "更新至第121集"),
+                  "更新至121集": UpdateBadge(label: "更新至121集"),
+                  "全121集": UpdateBadge(label: "全121集"),
+                  "更新至第122集": UpdateBadge(label: "更新至第122集"),
+                  "更新至122集": UpdateBadge(label: "更新至122集"),
+                  "全122集": UpdateBadge(label: "全122集"),
+                  "更新至第123集": UpdateBadge(label: "更新至第123集"),
+                  "更新至123集": UpdateBadge(label: "更新至123集"),
+                  "全123集": UpdateBadge(label: "全123集"),
+                  "更新至第124集": UpdateBadge(label: "更新至第124集"),
+                  "更新至124集": UpdateBadge(label: "更新至124集"),
+                  "全124集": UpdateBadge(label: "全124集"),
+                  "更新至第125集": UpdateBadge(label: "更新至第125集"),
+                  "更新至125集": UpdateBadge(label: "更新至125集"),
+                  "全125集": UpdateBadge(label: "全125集"),
+                  "更新至第126集": UpdateBadge(label: "更新至第126集"),
+                  "更新至126集": UpdateBadge(label: "更新至126集"),
+                  "全126集": UpdateBadge(label: "全126集"),
+                  "更新至第127集": UpdateBadge(label: "更新至第127集"),
+                  "更新至127集": UpdateBadge(label: "更新至127集"),
+                  "全127集": UpdateBadge(label: "全127集"),
+                  "更新至第128集": UpdateBadge(label: "更新至第128集"),
+                  "更新至128集": UpdateBadge(label: "更新至128集"),
+                  "全128集": UpdateBadge(label: "全128集"),
+                  "更新至第129集": UpdateBadge(label: "更新至第129集"),
+                  "更新至129集": UpdateBadge(label: "更新至129集"),
+                  "全129集": UpdateBadge(label: "全129集"),
+                  "更新至第130集": UpdateBadge(label: "更新至第130集"),
+                  "更新至130集": UpdateBadge(label: "更新至130集"),
+                  "全130集": UpdateBadge(label: "全130集"),
+                  "更新至第131集": UpdateBadge(label: "更新至第131集"),
+                  "更新至131集": UpdateBadge(label: "更新至131集"),
+                  "全131集": UpdateBadge(label: "全131集"),
+                  "更新至第132集": UpdateBadge(label: "更新至第132集"),
+                  "更新至132集": UpdateBadge(label: "更新至132集"),
+                  "全132集": UpdateBadge(label: "全132集"),
+                  "更新至第133集": UpdateBadge(label: "更新至第133集"),
+                  "更新至133集": UpdateBadge(label: "更新至133集"),
+                  "全133集": UpdateBadge(label: "全133集"),
+                  "更新至第134集": UpdateBadge(label: "更新至第134集"),
+                  "更新至134集": UpdateBadge(label: "更新至134集"),
+                  "全134集": UpdateBadge(label: "全134集"),
+                  "更新至第135集": UpdateBadge(label: "更新至第135集"),
+                  "更新至135集": UpdateBadge(label: "更新至135集"),
+                  "全135集": UpdateBadge(label: "全135集"),
+                  "更新至第136集": UpdateBadge(label: "更新至第136集"),
+                  "更新至136集": UpdateBadge(label: "更新至136集"),
+                  "全136集": UpdateBadge(label: "全136集"),
+                  "更新至第137集": UpdateBadge(label: "更新至第137集"),
+                  "更新至137集": UpdateBadge(label: "更新至137集"),
+                  "全137集": UpdateBadge(label: "全137集"),
+                  "更新至第138集": UpdateBadge(label: "更新至第138集"),
+                  "更新至138集": UpdateBadge(label: "更新至138集"),
+                  "全138集": UpdateBadge(label: "全138集"),
+                  "更新至第139集": UpdateBadge(label: "更新至第139集"),
+                  "更新至139集": UpdateBadge(label: "更新至139集"),
+                  "全139集": UpdateBadge(label: "全139集"),
+                  "更新至第140集": UpdateBadge(label: "更新至第140集"),
+                  "更新至140集": UpdateBadge(label: "更新至140集"),
+                  "全140集": UpdateBadge(label: "全140集"),
+                  "更新至第141集": UpdateBadge(label: "更新至第141集"),
+                  "更新至141集": UpdateBadge(label: "更新至141集"),
+                  "全141集": UpdateBadge(label: "全141集"),
+                  "更新至第142集": UpdateBadge(label: "更新至第142集"),
+                  "更新至142集": UpdateBadge(label: "更新至142集"),
+                  "全142集": UpdateBadge(label: "全142集"),
+                  "更新至第143集": UpdateBadge(label: "更新至第143集"),
+                  "更新至143集": UpdateBadge(label: "更新至143集"),
+                  "全143集": UpdateBadge(label: "全143集"),
+                  "更新至第144集": UpdateBadge(label: "更新至第144集"),
+                  "更新至144集": UpdateBadge(label: "更新至144集"),
+                  "全144集": UpdateBadge(label: "全144集"),
+                  "更新至第145集": UpdateBadge(label: "更新至第145集"),
+                  "更新至145集": UpdateBadge(label: "更新至145集"),
+                  "全145集": UpdateBadge(label: "全145集"),
+                  "更新至第146集": UpdateBadge(label: "更新至第146集"),
+                  "更新至146集": UpdateBadge(label: "更新至146集"),
+                  "全146集": UpdateBadge(label: "全146集"),
+                  "更新至第147集": UpdateBadge(label: "更新至第147集"),
+                  "更新至147集": UpdateBadge(label: "更新至147集"),
+                  "全147集": UpdateBadge(label: "全147集"),
+                  "更新至第148集": UpdateBadge(label: "更新至第148集"),
+                  "更新至148集": UpdateBadge(label: "更新至148集"),
+                  "全148集": UpdateBadge(label: "全148集"),
+                  "更新至第149集": UpdateBadge(label: "更新至第149集"),
+                  "更新至149集": UpdateBadge(label: "更新至149集"),
+                  "全149集": UpdateBadge(label: "全149集"),
+                  "更新至第150集": UpdateBadge(label: "更新至第150集"),
+                  "更新至150集": UpdateBadge(label: "更新至150集"),
+                  "全150集": UpdateBadge(label: "全150集"),
+                  "更新至第151集": UpdateBadge(label: "更新至第151集"),
+                  "更新至151集": UpdateBadge(label: "更新至151集"),
+                  "全151集": UpdateBadge(label: "全151集"),
+                  "更新至第152集": UpdateBadge(label: "更新至第152集"),
+                  "更新至152集": UpdateBadge(label: "更新至152集"),
+                  "全152集": UpdateBadge(label: "全152集"),
+                  "更新至第153集": UpdateBadge(label: "更新至第153集"),
+                  "更新至153集": UpdateBadge(label: "更新至153集"),
+                  "全153集": UpdateBadge(label: "全153集"),
+                  "更新至第154集": UpdateBadge(label: "更新至第154集"),
+                  "更新至154集": UpdateBadge(label: "更新至154集"),
+                  "全154集": UpdateBadge(label: "全154集"),
+                  "更新至第155集": UpdateBadge(label: "更新至第155集"),
+                  "更新至155集": UpdateBadge(label: "更新至155集"),
+                  "全155集": UpdateBadge(label: "全155集"),
+                  "更新至第156集": UpdateBadge(label: "更新至第156集"),
+                  "更新至156集": UpdateBadge(label: "更新至156集"),
+                  "全156集": UpdateBadge(label: "全156集"),
+                  "更新至第157集": UpdateBadge(label: "更新至第157集"),
+                  "更新至157集": UpdateBadge(label: "更新至157集"),
+                  "全157集": UpdateBadge(label: "全157集"),
+                  "更新至第158集": UpdateBadge(label: "更新至第158集"),
+                  "更新至158集": UpdateBadge(label: "更新至158集"),
+                  "全158集": UpdateBadge(label: "全158集"),
+                  "更新至第159集": UpdateBadge(label: "更新至第159集"),
+                  "更新至159集": UpdateBadge(label: "更新至159集"),
+                  "全159集": UpdateBadge(label: "全159集"),
+                  "更新至第160集": UpdateBadge(label: "更新至第160集"),
+                  "更新至160集": UpdateBadge(label: "更新至160集"),
+                  "全160集": UpdateBadge(label: "全160集"),
+                  "更新至第161集": UpdateBadge(label: "更新至第161集"),
+                  "更新至161集": UpdateBadge(label: "更新至161集"),
+                  "全161集": UpdateBadge(label: "全161集"),
+                  "更新至第162集": UpdateBadge(label: "更新至第162集"),
+                  "更新至162集": UpdateBadge(label: "更新至162集"),
+                  "全162集": UpdateBadge(label: "全162集"),
+                  "更新至第163集": UpdateBadge(label: "更新至第163集"),
+                  "更新至163集": UpdateBadge(label: "更新至163集"),
+                  "全163集": UpdateBadge(label: "全163集"),
+                  "更新至第164集": UpdateBadge(label: "更新至第164集"),
+                  "更新至164集": UpdateBadge(label: "更新至164集"),
+                  "全164集": UpdateBadge(label: "全164集"),
+                  "更新至第165集": UpdateBadge(label: "更新至第165集"),
+                  "更新至165集": UpdateBadge(label: "更新至165集"),
+                  "全165集": UpdateBadge(label: "全165集"),
+                  "更新至第166集": UpdateBadge(label: "更新至第166集"),
+                  "更新至166集": UpdateBadge(label: "更新至166集"),
+                  "全166集": UpdateBadge(label: "全166集"),
+                  "更新至第167集": UpdateBadge(label: "更新至第167集"),
+                  "更新至167集": UpdateBadge(label: "更新至167集"),
+                  "全167集": UpdateBadge(label: "全167集"),
+                  "更新至第168集": UpdateBadge(label: "更新至第168集"),
+                  "更新至168集": UpdateBadge(label: "更新至168集"),
+                  "全168集": UpdateBadge(label: "全168集"),
+                  "更新至第169集": UpdateBadge(label: "更新至第169集"),
+                  "更新至169集": UpdateBadge(label: "更新至169集"),
+                  "全169集": UpdateBadge(label: "全169集"),
+                  "更新至第170集": UpdateBadge(label: "更新至第170集"),
+                  "更新至170集": UpdateBadge(label: "更新至170集"),
+                  "全170集": UpdateBadge(label: "全170集"),
+                  "更新至第171集": UpdateBadge(label: "更新至第171集"),
+                  "更新至171集": UpdateBadge(label: "更新至171集"),
+                  "全171集": UpdateBadge(label: "全171集"),
+                  "更新至第172集": UpdateBadge(label: "更新至第172集"),
+                  "更新至172集": UpdateBadge(label: "更新至172集"),
+                  "全172集": UpdateBadge(label: "全172集"),
+                  "更新至第173集": UpdateBadge(label: "更新至第173集"),
+                  "更新至173集": UpdateBadge(label: "更新至173集"),
+                  "全173集": UpdateBadge(label: "全173集"),
+                  "更新至第174集": UpdateBadge(label: "更新至第174集"),
+                  "更新至174集": UpdateBadge(label: "更新至174集"),
+                  "全174集": UpdateBadge(label: "全174集"),
+                  "更新至第175集": UpdateBadge(label: "更新至第175集"),
+                  "更新至175集": UpdateBadge(label: "更新至175集"),
+                  "全175集": UpdateBadge(label: "全175集"),
+                  "更新至第176集": UpdateBadge(label: "更新至第176集"),
+                  "更新至176集": UpdateBadge(label: "更新至176集"),
+                  "全176集": UpdateBadge(label: "全176集"),
+                  "更新至第177集": UpdateBadge(label: "更新至第177集"),
+                  "更新至177集": UpdateBadge(label: "更新至177集"),
+                  "全177集": UpdateBadge(label: "全177集"),
+                  "更新至第178集": UpdateBadge(label: "更新至第178集"),
+                  "更新至178集": UpdateBadge(label: "更新至178集"),
+                  "全178集": UpdateBadge(label: "全178集"),
+                  "更新至第179集": UpdateBadge(label: "更新至第179集"),
+                  "更新至179集": UpdateBadge(label: "更新至179集"),
+                  "全179集": UpdateBadge(label: "全179集"),
+                  "更新至第180集": UpdateBadge(label: "更新至第180集"),
+                  "更新至180集": UpdateBadge(label: "更新至180集"),
+                  "全180集": UpdateBadge(label: "全180集"),
+                  "更新至第181集": UpdateBadge(label: "更新至第181集"),
+                  "更新至181集": UpdateBadge(label: "更新至181集"),
+                  "全181集": UpdateBadge(label: "全181集"),
+                  "更新至第182集": UpdateBadge(label: "更新至第182集"),
+                  "更新至182集": UpdateBadge(label: "更新至182集"),
+                  "全182集": UpdateBadge(label: "全182集"),
+                  "更新至第183集": UpdateBadge(label: "更新至第183集"),
+                  "更新至183集": UpdateBadge(label: "更新至183集"),
+                  "全183集": UpdateBadge(label: "全183集"),
+                  "更新至第184集": UpdateBadge(label: "更新至第184集"),
+                  "更新至184集": UpdateBadge(label: "更新至184集"),
+                  "全184集": UpdateBadge(label: "全184集"),
+                  "更新至第185集": UpdateBadge(label: "更新至第185集"),
+                  "更新至185集": UpdateBadge(label: "更新至185集"),
+                  "全185集": UpdateBadge(label: "全185集"),
+                  "更新至第186集": UpdateBadge(label: "更新至第186集"),
+                  "更新至186集": UpdateBadge(label: "更新至186集"),
+                  "全186集": UpdateBadge(label: "全186集"),
+                  "更新至第187集": UpdateBadge(label: "更新至第187集"),
+                  "更新至187集": UpdateBadge(label: "更新至187集"),
+                  "全187集": UpdateBadge(label: "全187集"),
+                  "更新至第188集": UpdateBadge(label: "更新至第188集"),
+                  "更新至188集": UpdateBadge(label: "更新至188集"),
+                  "全188集": UpdateBadge(label: "全188集"),
+                  "更新至第189集": UpdateBadge(label: "更新至第189集"),
+                  "更新至189集": UpdateBadge(label: "更新至189集"),
+                  "全189集": UpdateBadge(label: "全189集"),
+                  "更新至第190集": UpdateBadge(label: "更新至第190集"),
+                  "更新至190集": UpdateBadge(label: "更新至190集"),
+                  "全190集": UpdateBadge(label: "全190集"),
+                  "更新至第191集": UpdateBadge(label: "更新至第191集"),
+                  "更新至191集": UpdateBadge(label: "更新至191集"),
+                  "全191集": UpdateBadge(label: "全191集"),
+                  "更新至第192集": UpdateBadge(label: "更新至第192集"),
+                  "更新至192集": UpdateBadge(label: "更新至192集"),
+                  "全192集": UpdateBadge(label: "全192集"),
+                  "更新至第193集": UpdateBadge(label: "更新至第193集"),
+                  "更新至193集": UpdateBadge(label: "更新至193集"),
+                  "全193集": UpdateBadge(label: "全193集"),
+                  "更新至第194集": UpdateBadge(label: "更新至第194集"),
+                  "更新至194集": UpdateBadge(label: "更新至194集"),
+                  "全194集": UpdateBadge(label: "全194集"),
+                  "更新至第195集": UpdateBadge(label: "更新至第195集"),
+                  "更新至195集": UpdateBadge(label: "更新至195集"),
+                  "全195集": UpdateBadge(label: "全195集"),
+                  "更新至第196集": UpdateBadge(label: "更新至第196集"),
+                  "更新至196集": UpdateBadge(label: "更新至196集"),
+                  "全196集": UpdateBadge(label: "全196集"),
+                  "更新至第197集": UpdateBadge(label: "更新至第197集"),
+                  "更新至197集": UpdateBadge(label: "更新至197集"),
+                  "全197集": UpdateBadge(label: "全197集"),
+                  "更新至第198集": UpdateBadge(label: "更新至第198集"),
+                  "更新至198集": UpdateBadge(label: "更新至198集"),
+                  "全198集": UpdateBadge(label: "全198集"),
+                  "更新至第199集": UpdateBadge(label: "更新至第199集"),
+                  "更新至199集": UpdateBadge(label: "更新至199集"),
+                  "全199集": UpdateBadge(label: "全199集"),
+                  "更新至第200集": UpdateBadge(label: "更新至第200集"),
+                  "更新至200集": UpdateBadge(label: "更新至200集"),
+                  "全200集": UpdateBadge(label: "全200集"),
+                  "更新至第201集": UpdateBadge(label: "更新至第201集"),
+                  "更新至201集": UpdateBadge(label: "更新至201集"),
+                  "全201集": UpdateBadge(label: "全201集"),
+                  "更新至第202集": UpdateBadge(label: "更新至第202集"),
+                  "更新至202集": UpdateBadge(label: "更新至202集"),
+                  "全202集": UpdateBadge(label: "全202集"),
+                  "更新至第203集": UpdateBadge(label: "更新至第203集"),
+                  "更新至203集": UpdateBadge(label: "更新至203集"),
+                  "全203集": UpdateBadge(label: "全203集"),
+                  "更新至第204集": UpdateBadge(label: "更新至第204集"),
+                  "更新至204集": UpdateBadge(label: "更新至204集"),
+                  "全204集": UpdateBadge(label: "全204集"),
+                  "更新至第205集": UpdateBadge(label: "更新至第205集"),
+                  "更新至205集": UpdateBadge(label: "更新至205集"),
+                  "全205集": UpdateBadge(label: "全205集"),
+                  "更新至第206集": UpdateBadge(label: "更新至第206集"),
+                  "更新至206集": UpdateBadge(label: "更新至206集"),
+                  "全206集": UpdateBadge(label: "全206集"),
+                  "更新至第207集": UpdateBadge(label: "更新至第207集"),
+                  "更新至207集": UpdateBadge(label: "更新至207集"),
+                  "全207集": UpdateBadge(label: "全207集"),
+                  "更新至第208集": UpdateBadge(label: "更新至第208集"),
+                  "更新至208集": UpdateBadge(label: "更新至208集"),
+                  "全208集": UpdateBadge(label: "全208集"),
+                  "更新至第209集": UpdateBadge(label: "更新至第209集"),
+                  "更新至209集": UpdateBadge(label: "更新至209集"),
+                  "全209集": UpdateBadge(label: "全209集"),
+                  "更新至第210集": UpdateBadge(label: "更新至第210集"),
+                  "更新至210集": UpdateBadge(label: "更新至210集"),
+                  "全210集": UpdateBadge(label: "全210集"),
+                  "更新至第211集": UpdateBadge(label: "更新至第211集"),
+                  "更新至211集": UpdateBadge(label: "更新至211集"),
+                  "全211集": UpdateBadge(label: "全211集"),
+                  "更新至第212集": UpdateBadge(label: "更新至第212集"),
+                  "更新至212集": UpdateBadge(label: "更新至212集"),
+                  "全212集": UpdateBadge(label: "全212集"),
+                  "更新至第213集": UpdateBadge(label: "更新至第213集"),
+                  "更新至213集": UpdateBadge(label: "更新至213集"),
+                  "全213集": UpdateBadge(label: "全213集"),
+                  "更新至第214集": UpdateBadge(label: "更新至第214集"),
+                  "更新至214集": UpdateBadge(label: "更新至214集"),
+                  "全214集": UpdateBadge(label: "全214集"),
+                  "更新至第215集": UpdateBadge(label: "更新至第215集"),
+                  "更新至215集": UpdateBadge(label: "更新至215集"),
+                  "全215集": UpdateBadge(label: "全215集"),
+                  "更新至第216集": UpdateBadge(label: "更新至第216集"),
+                  "更新至216集": UpdateBadge(label: "更新至216集"),
+                  "全216集": UpdateBadge(label: "全216集"),
+                  "更新至第217集": UpdateBadge(label: "更新至第217集"),
+                  "更新至217集": UpdateBadge(label: "更新至217集"),
+                  "全217集": UpdateBadge(label: "全217集"),
+                  "更新至第218集": UpdateBadge(label: "更新至第218集"),
+                  "更新至218集": UpdateBadge(label: "更新至218集"),
+                  "全218集": UpdateBadge(label: "全218集"),
+                  "更新至第219集": UpdateBadge(label: "更新至第219集"),
+                  "更新至219集": UpdateBadge(label: "更新至219集"),
+                  "全219集": UpdateBadge(label: "全219集"),
+                  "更新至第220集": UpdateBadge(label: "更新至第220集"),
+                  "更新至220集": UpdateBadge(label: "更新至220集"),
+                  "全220集": UpdateBadge(label: "全220集"),
+                  "更新至第221集": UpdateBadge(label: "更新至第221集"),
+                  "更新至221集": UpdateBadge(label: "更新至221集"),
+                  "全221集": UpdateBadge(label: "全221集"),
+                  "更新至第222集": UpdateBadge(label: "更新至第222集"),
+                  "更新至222集": UpdateBadge(label: "更新至222集"),
+                  "全222集": UpdateBadge(label: "全222集"),
+                  "更新至第223集": UpdateBadge(label: "更新至第223集"),
+                  "更新至223集": UpdateBadge(label: "更新至223集"),
+                  "全223集": UpdateBadge(label: "全223集"),
+                  "更新至第224集": UpdateBadge(label: "更新至第224集"),
+                  "更新至224集": UpdateBadge(label: "更新至224集"),
+                  "全224集": UpdateBadge(label: "全224集"),
+                  "更新至第225集": UpdateBadge(label: "更新至第225集"),
+                  "更新至225集": UpdateBadge(label: "更新至225集"),
+                  "全225集": UpdateBadge(label: "全225集"),
+                  "更新至第226集": UpdateBadge(label: "更新至第226集"),
+                  "更新至226集": UpdateBadge(label: "更新至226集"),
+                  "全226集": UpdateBadge(label: "全226集"),
+                  "更新至第227集": UpdateBadge(label: "更新至第227集"),
+                  "更新至227集": UpdateBadge(label: "更新至227集"),
+                  "全227集": UpdateBadge(label: "全227集"),
+                  "更新至第228集": UpdateBadge(label: "更新至第228集"),
+                  "更新至228集": UpdateBadge(label: "更新至228集"),
+                  "全228集": UpdateBadge(label: "全228集"),
+                  "更新至第229集": UpdateBadge(label: "更新至第229集"),
+                  "更新至229集": UpdateBadge(label: "更新至229集"),
+                  "全229集": UpdateBadge(label: "全229集"),
+                  "更新至第230集": UpdateBadge(label: "更新至第230集"),
+                  "更新至230集": UpdateBadge(label: "更新至230集"),
+                  "全230集": UpdateBadge(label: "全230集"),
+                  "更新至第231集": UpdateBadge(label: "更新至第231集"),
+                  "更新至231集": UpdateBadge(label: "更新至231集"),
+                  "全231集": UpdateBadge(label: "全231集"),
+                  "更新至第232集": UpdateBadge(label: "更新至第232集"),
+                  "更新至232集": UpdateBadge(label: "更新至232集"),
+                  "全232集": UpdateBadge(label: "全232集"),
+                  "更新至第233集": UpdateBadge(label: "更新至第233集"),
+                  "更新至233集": UpdateBadge(label: "更新至233集"),
+                  "全233集": UpdateBadge(label: "全233集"),
+                  "更新至第234集": UpdateBadge(label: "更新至第234集"),
+                  "更新至234集": UpdateBadge(label: "更新至234集"),
+                  "全234集": UpdateBadge(label: "全234集"),
+                  "更新至第235集": UpdateBadge(label: "更新至第235集"),
+                  "更新至235集": UpdateBadge(label: "更新至235集"),
+                  "全235集": UpdateBadge(label: "全235集"),
+                  "更新至第236集": UpdateBadge(label: "更新至第236集"),
+                  "更新至236集": UpdateBadge(label: "更新至236集"),
+                  "全236集": UpdateBadge(label: "全236集"),
+                  "更新至第237集": UpdateBadge(label: "更新至第237集"),
+                  "更新至237集": UpdateBadge(label: "更新至237集"),
+                  "全237集": UpdateBadge(label: "全237集"),
+                  "更新至第238集": UpdateBadge(label: "更新至第238集"),
+                  "更新至238集": UpdateBadge(label: "更新至238集"),
+                  "全238集": UpdateBadge(label: "全238集"),
+                  "更新至第239集": UpdateBadge(label: "更新至第239集"),
+                  "更新至239集": UpdateBadge(label: "更新至239集"),
+                  "全239集": UpdateBadge(label: "全239集"),
+                  "更新至第240集": UpdateBadge(label: "更新至第240集"),
+                  "更新至240集": UpdateBadge(label: "更新至240集"),
+                  "全240集": UpdateBadge(label: "全240集"),
+                  "更新至第241集": UpdateBadge(label: "更新至第241集"),
+                  "更新至241集": UpdateBadge(label: "更新至241集"),
+                  "全241集": UpdateBadge(label: "全241集"),
+                  "更新至第242集": UpdateBadge(label: "更新至第242集"),
+                  "更新至242集": UpdateBadge(label: "更新至242集"),
+                  "全242集": UpdateBadge(label: "全242集"),
+                  "更新至第243集": UpdateBadge(label: "更新至第243集"),
+                  "更新至243集": UpdateBadge(label: "更新至243集"),
+                  "全243集": UpdateBadge(label: "全243集"),
+                  "更新至第244集": UpdateBadge(label: "更新至第244集"),
+                  "更新至244集": UpdateBadge(label: "更新至244集"),
+                  "全244集": UpdateBadge(label: "全244集"),
+                  "更新至第245集": UpdateBadge(label: "更新至第245集"),
+                  "更新至245集": UpdateBadge(label: "更新至245集"),
+                  "全245集": UpdateBadge(label: "全245集"),
+                  "更新至第246集": UpdateBadge(label: "更新至第246集"),
+                  "更新至246集": UpdateBadge(label: "更新至246集"),
+                  "全246集": UpdateBadge(label: "全246集"),
+                  "更新至第247集": UpdateBadge(label: "更新至第247集"),
+                  "更新至247集": UpdateBadge(label: "更新至247集"),
+                  "全247集": UpdateBadge(label: "全247集"),
+                  "更新至第248集": UpdateBadge(label: "更新至第248集"),
+                  "更新至248集": UpdateBadge(label: "更新至248集"),
+                  "全248集": UpdateBadge(label: "全248集"),
+                  "更新至第249集": UpdateBadge(label: "更新至第249集"),
+                  "更新至249集": UpdateBadge(label: "更新至249集"),
+                  "全249集": UpdateBadge(label: "全249集"),
+                  "更新至第250集": UpdateBadge(label: "更新至第250集"),
+                  "更新至250集": UpdateBadge(label: "更新至250集"),
+                  "全250集": UpdateBadge(label: "全250集"),
+                  "更新至第251集": UpdateBadge(label: "更新至第251集"),
+                  "更新至251集": UpdateBadge(label: "更新至251集"),
+                  "全251集": UpdateBadge(label: "全251集"),
+                  "更新至第252集": UpdateBadge(label: "更新至第252集"),
+                  "更新至252集": UpdateBadge(label: "更新至252集"),
+                  "全252集": UpdateBadge(label: "全252集"),
+                  "更新至第253集": UpdateBadge(label: "更新至第253集"),
+                  "更新至253集": UpdateBadge(label: "更新至253集"),
+                  "全253集": UpdateBadge(label: "全253集"),
+                  "更新至第254集": UpdateBadge(label: "更新至第254集"),
+                  "更新至254集": UpdateBadge(label: "更新至254集"),
+                  "全254集": UpdateBadge(label: "全254集"),
+                  "更新至第255集": UpdateBadge(label: "更新至第255集"),
+                  "更新至255集": UpdateBadge(label: "更新至255集"),
+                  "全255集": UpdateBadge(label: "全255集"),
+                  "更新至第256集": UpdateBadge(label: "更新至第256集"),
+                  "更新至256集": UpdateBadge(label: "更新至256集"),
+                  "全256集": UpdateBadge(label: "全256集"),
+                  "更新至第257集": UpdateBadge(label: "更新至第257集"),
+                  "更新至257集": UpdateBadge(label: "更新至257集"),
+                  "全257集": UpdateBadge(label: "全257集"),
+                  "更新至第258集": UpdateBadge(label: "更新至第258集"),
+                  "更新至258集": UpdateBadge(label: "更新至258集"),
+                  "全258集": UpdateBadge(label: "全258集"),
+                  "更新至第259集": UpdateBadge(label: "更新至第259集"),
+                  "更新至259集": UpdateBadge(label: "更新至259集"),
+                  "全259集": UpdateBadge(label: "全259集"),
+                  "更新至第260集": UpdateBadge(label: "更新至第260集"),
+                  "更新至260集": UpdateBadge(label: "更新至260集"),
+                  "全260集": UpdateBadge(label: "全260集"),
+                  "更新至第261集": UpdateBadge(label: "更新至第261集"),
+                  "更新至261集": UpdateBadge(label: "更新至261集"),
+                  "全261集": UpdateBadge(label: "全261集"),
+                  "更新至第262集": UpdateBadge(label: "更新至第262集"),
+                  "更新至262集": UpdateBadge(label: "更新至262集"),
+                  "全262集": UpdateBadge(label: "全262集"),
+                  "更新至第263集": UpdateBadge(label: "更新至第263集"),
+                  "更新至263集": UpdateBadge(label: "更新至263集"),
+                  "全263集": UpdateBadge(label: "全263集"),
+                  "更新至第264集": UpdateBadge(label: "更新至第264集"),
+                  "更新至264集": UpdateBadge(label: "更新至264集"),
+                  "全264集": UpdateBadge(label: "全264集"),
+                  "更新至第265集": UpdateBadge(label: "更新至第265集"),
+                  "更新至265集": UpdateBadge(label: "更新至265集"),
+                  "全265集": UpdateBadge(label: "全265集"),
+                  "更新至第266集": UpdateBadge(label: "更新至第266集"),
+                  "更新至266集": UpdateBadge(label: "更新至266集"),
+                  "全266集": UpdateBadge(label: "全266集"),
+                  "更新至第267集": UpdateBadge(label: "更新至第267集"),
+                  "更新至267集": UpdateBadge(label: "更新至267集"),
+                  "全267集": UpdateBadge(label: "全267集"),
+                  "更新至第268集": UpdateBadge(label: "更新至第268集"),
+                  "更新至268集": UpdateBadge(label: "更新至268集"),
+                  "全268集": UpdateBadge(label: "全268集"),
+                  "更新至第269集": UpdateBadge(label: "更新至第269集"),
+                  "更新至269集": UpdateBadge(label: "更新至269集"),
+                  "全269集": UpdateBadge(label: "全269集"),
+                  "更新至第270集": UpdateBadge(label: "更新至第270集"),
+                  "更新至270集": UpdateBadge(label: "更新至270集"),
+                  "全270集": UpdateBadge(label: "全270集"),
+                  "更新至第271集": UpdateBadge(label: "更新至第271集"),
+                  "更新至271集": UpdateBadge(label: "更新至271集"),
+                  "全271集": UpdateBadge(label: "全271集"),
+                  "更新至第272集": UpdateBadge(label: "更新至第272集"),
+                  "更新至272集": UpdateBadge(label: "更新至272集"),
+                  "全272集": UpdateBadge(label: "全272集"),
+                  "更新至第273集": UpdateBadge(label: "更新至第273集"),
+                  "更新至273集": UpdateBadge(label: "更新至273集"),
+                  "全273集": UpdateBadge(label: "全273集"),
+                  "更新至第274集": UpdateBadge(label: "更新至第274集"),
+                  "更新至274集": UpdateBadge(label: "更新至274集"),
+                  "全274集": UpdateBadge(label: "全274集"),
+                  "更新至第275集": UpdateBadge(label: "更新至第275集"),
+                  "更新至275集": UpdateBadge(label: "更新至275集"),
+                  "全275集": UpdateBadge(label: "全275集"),
+                  "更新至第276集": UpdateBadge(label: "更新至第276集"),
+                  "更新至276集": UpdateBadge(label: "更新至276集"),
+                  "全276集": UpdateBadge(label: "全276集"),
+                  "更新至第277集": UpdateBadge(label: "更新至第277集"),
+                  "更新至277集": UpdateBadge(label: "更新至277集"),
+                  "全277集": UpdateBadge(label: "全277集"),
+                  "更新至第278集": UpdateBadge(label: "更新至第278集"),
+                  "更新至278集": UpdateBadge(label: "更新至278集"),
+                  "全278集": UpdateBadge(label: "全278集"),
+                  "更新至第279集": UpdateBadge(label: "更新至第279集"),
+                  "更新至279集": UpdateBadge(label: "更新至279集"),
+                  "全279集": UpdateBadge(label: "全279集"),
+                  "更新至第280集": UpdateBadge(label: "更新至第280集"),
+                  "更新至280集": UpdateBadge(label: "更新至280集"),
+                  "全280集": UpdateBadge(label: "全280集"),
+                  "更新至第281集": UpdateBadge(label: "更新至第281集"),
+                  "更新至281集": UpdateBadge(label: "更新至281集"),
+                  "全281集": UpdateBadge(label: "全281集"),
+                  "更新至第282集": UpdateBadge(label: "更新至第282集"),
+                  "更新至282集": UpdateBadge(label: "更新至282集"),
+                  "全282集": UpdateBadge(label: "全282集"),
+                  "更新至第283集": UpdateBadge(label: "更新至第283集"),
+                  "更新至283集": UpdateBadge(label: "更新至283集"),
+                  "全283集": UpdateBadge(label: "全283集"),
+                  "更新至第284集": UpdateBadge(label: "更新至第284集"),
+                  "更新至284集": UpdateBadge(label: "更新至284集"),
+                  "全284集": UpdateBadge(label: "全284集"),
+                  "更新至第285集": UpdateBadge(label: "更新至第285集"),
+                  "更新至285集": UpdateBadge(label: "更新至285集"),
+                  "全285集": UpdateBadge(label: "全285集"),
+                  "更新至第286集": UpdateBadge(label: "更新至第286集"),
+                  "更新至286集": UpdateBadge(label: "更新至286集"),
+                  "全286集": UpdateBadge(label: "全286集"),
+                  "更新至第287集": UpdateBadge(label: "更新至第287集"),
+                  "更新至287集": UpdateBadge(label: "更新至287集"),
+                  "全287集": UpdateBadge(label: "全287集"),
+                  "更新至第288集": UpdateBadge(label: "更新至第288集"),
+                  "更新至288集": UpdateBadge(label: "更新至288集"),
+                  "全288集": UpdateBadge(label: "全288集"),
+                  "更新至第289集": UpdateBadge(label: "更新至第289集"),
+                  "更新至289集": UpdateBadge(label: "更新至289集"),
+                  "全289集": UpdateBadge(label: "全289集"),
+                  "更新至第290集": UpdateBadge(label: "更新至第290集"),
+                  "更新至290集": UpdateBadge(label: "更新至290集"),
+                  "全290集": UpdateBadge(label: "全290集"),
+                  "更新至第291集": UpdateBadge(label: "更新至第291集"),
+                  "更新至291集": UpdateBadge(label: "更新至291集"),
+                  "全291集": UpdateBadge(label: "全291集"),
+                  "更新至第292集": UpdateBadge(label: "更新至第292集"),
+                  "更新至292集": UpdateBadge(label: "更新至292集"),
+                  "全292集": UpdateBadge(label: "全292集"),
+                  "更新至第293集": UpdateBadge(label: "更新至第293集"),
+                  "更新至293集": UpdateBadge(label: "更新至293集"),
+                  "全293集": UpdateBadge(label: "全293集"),
+                  "更新至第294集": UpdateBadge(label: "更新至第294集"),
+                  "更新至294集": UpdateBadge(label: "更新至294集"),
+                  "全294集": UpdateBadge(label: "全294集"),
+                  "更新至第295集": UpdateBadge(label: "更新至第295集"),
+                  "更新至295集": UpdateBadge(label: "更新至295集"),
+                  "全295集": UpdateBadge(label: "全295集"),
+                  "更新至第296集": UpdateBadge(label: "更新至第296集"),
+                  "更新至296集": UpdateBadge(label: "更新至296集"),
+                  "全296集": UpdateBadge(label: "全296集"),
+                  "更新至第297集": UpdateBadge(label: "更新至第297集"),
+                  "更新至297集": UpdateBadge(label: "更新至297集"),
+                  "全297集": UpdateBadge(label: "全297集"),
+                  "更新至第298集": UpdateBadge(label: "更新至第298集"),
+                  "更新至298集": UpdateBadge(label: "更新至298集"),
+                  "全298集": UpdateBadge(label: "全298集"),
+                  "更新至第299集": UpdateBadge(label: "更新至第299集"),
+                  "更新至299集": UpdateBadge(label: "更新至299集"),
+                  "全299集": UpdateBadge(label: "全299集"),
+                  "更新至第300集": UpdateBadge(label: "更新至第300集"),
+                  "更新至300集": UpdateBadge(label: "更新至300集"),
+                  "全300集": UpdateBadge(label: "全300集"),
+                  default: FormatBadge(label: args.item.remarks),
+                },
+                ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: [ 8.0, 0.0, 8.0, 0.0 ],
+                child: Text(
+                  text: args.item.name,
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  textAlign: "center",
+                  style: { color: 0xFFFFFFFF, fontSize: 13.0, fontWeight: "w600", height: 1.15 },
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+widget CategoryEmpty = Center(
+  child: Text(
+    text: switch data.home.loading {
+      true: "正在载入…",
+      false: switch data.home.errorMessage {
+        "": "这里暂时没有内容，换个筛选试试",
+        default: data.home.errorMessage,
+      },
+    },
+    textAlign: "center",
+    style: { color: 0x80FFFFFF, fontSize: 13.5, height: 1.4 },
+  ),
+);
+
+// 分类页背景：根容器透明，底下是 PeekImmersiveBackdrop（§10.5 / §12）
+// 三色纵向渐变 + 主视觉图高斯模糊（18% 不透明）+ 压暗渐变，颜色都绑
+// data.home.immersive.*，跟着当前海报走，700 ms 渐变。顶栏和精简条也改透明了，
+// 所以不会再被实色挡住；这一页是深色沉浸底，上面所有字都改白字、点缀改 immersive.accentColor。
+// 分类页主体：PeekStickyGrid + 下拉筛选 PeekMorph + 顶栏。
+// 背景不在这里，由外面的 PeekImmersiveScaffold / theme.surface 给。
+// 分类海报层：当前分类第一部的海报图，顶部 360 高，fadeBottom 淡出，
+// 再压一层海报色到透明的纵向渐变。immersive 没取到色时它还在，
+// 所以分类页一样有海报色，不会只剩一块实色。
+// 分类页沉浸式：当前分类第一部的海报铺满整页做背景（fadeBottom 收窄让画面更完整），
+// 上面盖一层从点缀色到透明的纵向渐变托住文字。
+// 分类页背景：不用海报画面，纯黑沉浸底（顶部不会再露出画面「刘海」）
+widget CategoryPoster = Container(
+  decoration: {
+    type: "box",
+    gradient: {
+      type: "linear",
+      begin: { x: 0.0, y: -1.0 },
+      end: { x: 0.0, y: 1.0 },
+      colors: [ data.home.skin.bgTop, data.home.skin.bgMid, data.home.skin.bgBase ],
+      stops: [ 0.0, 0.45, 1.0 ],
+    },
+  },
+);
+
+widget CategoryBody = Stack(
+  fit: "expand",
+  children: [
+      CategoryPoster(),
+      Container(
+        decoration: {
+          type: "box",
+          gradient: {
+            type: "linear",
+            begin: { x: 0.0, y: -1.0 },
+            end: { x: 0.0, y: 1.0 },
+            colors: [ 0x00000000, data.home.skin.bgBase, 0x00000000 ],
+            stops: [ 0.0, 0.45, 1.0 ],
+          },
+        },
+      ),
+      PeekStickyGrid(
+        topPadding: 92.0,
+        heroHeight: -1.0,
+        hero: Column(
+          mainAxisSize: "min",
+          crossAxisAlignment: "start",
+          children: [
+            CategoryPillsRow(dropdown: false),
+            FilterPanelBox(dropdown: false),
+          ],
+        ),
+        pinnedHeight: 0.0,
+        pinnedHeader: SizedBoxShrink(),
+        sectionHeight: 0.0,
+        sectionHeader: SizedBoxShrink(),
+        collapsedHeader: CollapsedBar(),
+        collapsedHeight: 46.0,
+        keepScrollWhenEmpty: true,
+        // 在最顶部往下拉：只刷新当前这个分类（带着当前筛选），旧内容留着直到新的一页到
+        onRefresh: event "refresh" {},
+        refreshing: data.home.refreshing,
+        refreshColor: data.home.skin.accent,
+        refreshBackground: 0x00000000,
+        empty: CategoryEmpty(),
+        crossAxisCount: data.home.metrics.gridColumns,
+        // gridRatio 按满宽 2:3 海报算卡高；本卡海报内嵌 6 + 宽高比 0.72，
+        // 卡高比 0.66：剧名下边距≈海报上边距6dp，剧名居中
+        childAspectRatio: switch data.home.gridColumns {
+          3: 0.66,
+          default: data.home.metrics.gridRatio,
+        },
+        mainAxisSpacing: 30.0,
+        crossAxisSpacing: switch data.home.gridColumns {
+          3: 16.0,
+          default: data.home.metrics.gridGap,
+        },
+        horizontalPadding: switch data.home.gridColumns {
+          3: 24.0,
+          default: data.home.metrics.gridPadding,
+        },
+        bottomPadding: 32.0,
+        children: [
+          ...for item in data.home.items:
+            GridCard(item: item),
+        ],
+      ),
+      // 下拉筛选：从顶栏下面原地长出来，下面的结果不动；点外面、系统返回、「收起」都会缩回去
+      PeekMorph(
+        open: state.peek,
+        onDismiss: set state.peek = false,
+        alignment: "topCenter",
+        padding: switch data.home.gridColumns {
+          3: [ 8.0, 84.0, 8.0, 0.0 ],
+          default: [ 24.0, 66.0, 24.0, 0.0 ],
+        },
+        fillWidth: true,
+        hideWhenCollapsed: true,
+        radius: 14.0,
+        expandedRadius: 30.0,
+        blur: 28.0,
+        tintColor: 0xCC111113,
+        borderColor: 0x29FFFFFF,
+        scrimColor: 0x66000000,
+        stiffness: 560.0,
+        damping: 0.8,
+        collapsed: SizedBoxShrink(),
+        expanded: Column(
+          mainAxisSize: "min",
+          crossAxisAlignment: "start",
+          children: [
+            CategoryPillsRow(dropdown: true),
+            FilterPanelBox(dropdown: true),
+          ],
+        ),
+      ),
+      TopBar(),
+  ],
+);
+
+// 分类页：有沉浸取色就用 PeekImmersiveScaffold 做整页沉浸背景，
+// 没有（没推荐 / 演示数据）就回落到 theme.surface，不会黑屏。
+// Scaffold 自己就是「背景图 + 压暗渐变 + 内容」，背景一定在内容下面。
+widget categoryPage { peek: false, more: false } = Container(
+  decoration: {
+    type: "box",
+    gradient: {
+      type: "linear",
+      begin: { x: 0.0, y: -1.0 },
+      end: { x: 0.0, y: 1.0 },
+      colors: [ data.home.skin.bgTop, data.home.skin.bgMid, data.home.skin.bgBase ],
+      stops: [ 0.0, 0.45, 1.0 ],
+    },
+  },
+  duration: 700,
+  curve: "easeOutCubic",
+  child: CategoryBody(),
+);

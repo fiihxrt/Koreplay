@@ -171,6 +171,7 @@ object RfwHomeData {
                 "tmdbYear" to tmdbArt?.year.orEmpty(),
                 "tmdbType" to (tmdbArt?.let { if (it.isMovie) "电影" else "剧集" }.orEmpty()),
                 "rating" to tmdbArt?.rating.orEmpty(),
+                "ratingValue" to (tmdbArt?.rating?.toDoubleOrNull() ?: 0.0),
                 "genres" to tmdbArt?.genres.orEmpty(),
                 "runtime" to tmdbArt?.runtime.orEmpty(),
                 "tagline" to tmdbArt?.tagline.orEmpty(),
@@ -247,6 +248,8 @@ object RfwHomeData {
             "landscape" to landscapeView,
             // 竖版海报主视觉：竖屏铺满宽度、按 2:3 留出大半屏
             "posterHero" to posterHero,
+            // 固定海报背景形态：前景文案（剧名/多评分/简介）占首屏高度，上滑随列表走
+            "heroLead" to if (gridColumns == 3) height * 0.72 else backdropHero,
             // 横图主视觉：横屏 / 平板。以前占到屏高 82%，首屏几乎只剩轮播；留出下面第一排海报
             "backdropHero" to backdropHero,
             "transparentHero" to transparentHero,
@@ -292,6 +295,7 @@ object RfwHomeData {
                 "tmdbYear" to "",
                 "tmdbType" to "",
                 "rating" to "",
+                "ratingValue" to 0.0,
                 "genres" to "",
                 "runtime" to "",
                 "tagline" to "",

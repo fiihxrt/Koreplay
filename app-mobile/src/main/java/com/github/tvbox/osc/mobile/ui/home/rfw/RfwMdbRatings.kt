@@ -24,17 +24,18 @@ import org.json.JSONArray
 @Composable
 internal fun PeekMdbRatings(
     tmdbId: Int, isMovie: Boolean, color: Color, modifier: Modifier = Modifier, alignment: RAlign = RAlign.Center,
+    tmdbRating: Double? = null,
 ) {
     val apiKey = TmdbStore.mdbListKey
     if (tmdbId <= 0 || LocalRfwStatic.current) {
         Spacer(modifier.size(0.dp))
         return
     }
-    key(tmdbId, isMovie, apiKey) {
+    key(tmdbId, isMovie, apiKey, tmdbRating) {
         var ratings by remember {
             val warmMdb = if (apiKey.isNotBlank()) MdbListRatings.cachedAll(tmdbId, isMovie, apiKey) ?: JSONArray() else JSONArray()
             val warmDb = DoubanTmdbBridge.cachedRatingItem(tmdbId, isMovie)
-            mutableStateOf(DoubanTmdbBridge.mergeWithDouban(warmMdb, warmDb))
+            mutableStateOf(DoubanTmdbBridge.mergeWithDouban(warmMdb, warmDb, tmdbRating))
         }
         val active = LocalRfwPageActive.current
         // Pager composes adjacent pages ahead of time; read their cache before they become current.
@@ -42,7 +43,7 @@ internal fun PeekMdbRatings(
             coroutineScope {
                 val mdbJob = async { if (apiKey.isNotBlank()) MdbListRatings.loadAll(tmdbId, isMovie, apiKey) else JSONArray() }
                 val dbJob = async { DoubanTmdbBridge.ratingItem(tmdbId, isMovie) }
-                val merged = DoubanTmdbBridge.mergeWithDouban(mdbJob.await(), dbJob.await())
+                val merged = DoubanTmdbBridge.mergeWithDouban(mdbJob.await(), dbJob.await(), tmdbRating)
                 if (merged.length() > 0) ratings = merged
             }
         }

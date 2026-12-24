@@ -393,6 +393,16 @@ private fun RfwHomeViewport(
     }
     var paletteRequest by remember { mutableStateOf(0) }
 
+    // 轮播条目：有首页推荐用推荐；没有推荐时主题拿首分区前 6 部兜底轮播，
+    // 这批也要刮 TMDB 素材，否则兜底轮播永远没有简介/评分/多评分（五彩石真机实证）。
+    val heroItems = remember(state.recommend, state.sections, state.classes) {
+        if (state.recommend.isNotEmpty()) state.recommend else {
+            val first = state.classes.firstOrNull {
+                it.id != com.github.tvbox.osc.mobile.data.RECOMMEND_TYPE_ID && !it.name.startsWith("http")
+            }
+            first?.let { state.sections[it.id]?.items }.orEmpty().take(6)
+        }
+    }
     // 轮播的 TMDB 素材：TMDB 集成和自动刮削都开着、而且主题里用到了 TMDB 字段才去查
     val tmdbFlags = RfwTmdbFlags.read()
     val themeUsesTmdb = remember(compiled) { RfwTmdbFlags.usedBy(compiled.theme.source) }
@@ -400,8 +410,8 @@ private fun RfwHomeViewport(
     // 本地已有的素材在第一次组合时就带上：冷启动第一帧就是 TMDB 横图，不会先出站源海报再换
     // （素材文件在界面挂载时已经预读进内存，这里只是查表）
     var tmdbArt by remember(compiled, state.sourceKey, tmdbActive) {
-        val initial = if (tmdbActive && state.recommend.isNotEmpty()) {
-            state.recommend.mapNotNull { vod -> RfwTmdbArtStore.cached(vod, state.sourceKey)?.let { vod.id to it } }.toMap()
+        val initial = if (tmdbActive && heroItems.isNotEmpty()) {
+            heroItems.mapNotNull { vod -> RfwTmdbArtStore.cached(vod, state.sourceKey)?.let { vod.id to it } }.toMap()
         } else emptyMap()
         mutableStateOf(initial)
     }
@@ -409,7 +419,7 @@ private fun RfwHomeViewport(
         tmdbArt[vod.id]?.hero?.takeIf { it.isNotBlank() } ?: vod.pic
 
     fun setImmersiveIndex(index: Int, force: Boolean = false) {
-        val recommend = currentState.recommend
+        val recommend = heroItems
         if (recommend.isEmpty()) return
         val safe = index.coerceIn(0, recommend.size - 1)
         val url = heroImage(recommend[safe])
@@ -427,30 +437,30 @@ private fun RfwHomeViewport(
             }
         }
     }
-    LaunchedEffect(compiled, state.recommend) {
-        if (state.recommend.isEmpty()) {
+    LaunchedEffect(compiled, heroItems) {
+        if (heroItems.isEmpty()) {
             if (immersive.imageUrl.isNotEmpty()) {
                 paletteRequest++
                 immersive = immersive.copy(index = 0, imageUrl = "")
             }
         } else {
-            setImmersiveIndex(immersive.index.coerceIn(0, state.recommend.size - 1), force = true)
+            setImmersiveIndex(immersive.index.coerceIn(0, heroItems.size - 1), force = true)
         }
     }
     // 素材是异步到的：主视觉换成 TMDB 横图后重新取色
     LaunchedEffect(tmdbArt) {
-        val vod = state.recommend.getOrNull(immersive.index) ?: return@LaunchedEffect
+        val vod = heroItems.getOrNull(immersive.index) ?: return@LaunchedEffect
         val url = heroImage(vod)
         if (url.isNotBlank() && url != immersive.imageUrl) setImmersiveIndex(immersive.index, force = true)
     }
-    LaunchedEffect(compiled, state.recommend, state.sourceKey, tmdbActive) {
-        if (!tmdbActive || state.recommend.isEmpty()) {
+    LaunchedEffect(compiled, heroItems, state.sourceKey, tmdbActive) {
+        if (!tmdbActive || heroItems.isEmpty()) {
             tmdbArt = emptyMap()
             return@LaunchedEffect
         }
         val sourceKey = state.sourceKey
-        tmdbArt = state.recommend.mapNotNull { vod -> RfwTmdbArtStore.cached(vod, sourceKey)?.let { vod.id to it } }.toMap()
-        RfwTmdbArtStore.load(sourceKey, state.recommend) { vod, art -> tmdbArt = tmdbArt + (vod.id to art) }
+        tmdbArt = heroItems.mapNotNull { vod -> RfwTmdbArtStore.cached(vod, sourceKey)?.let { vod.id to it } }.toMap()
+        RfwTmdbArtStore.load(sourceKey, heroItems) { vod, art -> tmdbArt = tmdbArt + (vod.id to art) }
     }
 
     val schemeColors = RfwSchemeColors(
@@ -469,7 +479,7 @@ private fun RfwHomeViewport(
     // 系统栏图标
     // 多风格主题按当前风格的 bg 定系统栏图标深浅
     val topBackdrop = ((skin.skin["bg"] as? Long) ?: compiled.topBackdrop)?.let { Color(it.toInt()) }
-    val uiStyle = if (state.recommend.isEmpty()) {
+    val uiStyle = if (heroItems.isEmpty()) {
         SystemUiStyle(
             top = blendBackdrop(topBackdrop, scheme.primary.copy(alpha = 0.18f).compositeOver(scheme.surface)),
             // 主题根节点写了实色背景（比如奶油色）时，导航条图标也跟着它定深浅

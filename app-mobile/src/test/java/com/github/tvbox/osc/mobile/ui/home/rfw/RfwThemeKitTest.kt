@@ -157,6 +157,37 @@ class RfwThemeKitTest {
 
     // ------------------------------------------------------------ 百变 Emby
 
+    /** 五彩石融合版：竖版固定海报背景 + 文案随列表上滑，轮播带多评分与简介；无推荐走首分区兜底同样成立 */
+    @Test
+    fun wucaishiFixedHeroRatingsOverview() {
+        val name = "五彩石-媒体库-融合版"
+        val compiled = RfwCompiledTheme.compile(RfwTheme(name, name, true, RfwFixtures.theme(name)))
+        assertTrue("$name 解析失败", compiled != null)
+        val state = RfwFixtures.state(hasRecommend = true)
+        val art = RfwFixtures.tmdbArt(state)
+        val root = compiled!!.runtime.render(
+            data = RfwFixtures.data(state, 400.0, 890.0, art, RfwFixtures.tmdbOn, compiled = compiled),
+        )!!
+        val types = collectTypes(root)
+        assertTrue("竖版应当用固定背景轮播场景", "PeekCarouselScene" in types)
+        assertTrue("轮播应当带多评分行", "PeekMdbRatings" in types)
+        assertTrue("轮播应当有简介", art.values.first().overview in collectStrings(root))
+        val scene = findElements(root).first { it.type == "PeekCarouselScene" }
+        assertEquals(true, scene.bool("fixed"))
+
+        val fallback = RfwFixtures.state(hasRecommend = false)
+        val sectionArt = fallback.sections.getValue("tv").items.associate { vod ->
+            vod.id to RfwTmdbArt(isMovie = false, poster = "https://img.example.com/${vod.id}.jpg",
+                overview = "兜底简介 ${vod.name}", rating = "7.6", tmdbId = 42)
+        }
+        val fallbackRoot = compiled.runtime.render(
+            data = RfwFixtures.data(fallback, 400.0, 890.0, sectionArt, RfwFixtures.tmdbOn, compiled = compiled),
+        )!!
+        assertTrue("无推荐兜底也应当固定背景", "PeekCarouselScene" in collectTypes(fallbackRoot))
+        assertTrue("无推荐兜底也应当有多评分行", "PeekMdbRatings" in collectTypes(fallbackRoot))
+        assertTrue("无推荐兜底也应当有简介", sectionArt.values.first().overview in collectStrings(fallbackRoot))
+    }
+
     private val emby = "百变Emby-多风格分区"
 
     /** 分区首页：每个分类一行、只预览前 6 部；竖屏主视觉用竖版海报，横屏用横图 */
