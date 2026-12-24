@@ -1476,11 +1476,6 @@ private fun RelatedPage(drama: HuijingApi.Drama, onClose: () -> Unit, onPick: (H
                             ?: if (detail == null) "收藏人数加载中" else "收藏人数暂无",
                             color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
                     }
-                    Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("看5分钟参与评分", color = Color.White, fontSize = 13.sp)
-                        Row { repeat(5) { Icon(Icons.Rounded.Star, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(24.dp)) } }
-                    }
                 }
             }
             item { Text("相关作品", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
