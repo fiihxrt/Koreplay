@@ -9,5 +9,5 @@
     <files-path name="diagnostic_logs_internal" path="diagnostics/" />
     <cache-path name="diagnostic_logs_share" path="diagnostics_share/" />
     <cache-path name="market_apks" path="market-apks/" />
-    <files-path name="market_apks_internal" path="no_backup/market-apks/" />
+    <files-path name="market_apks_internal" path="market-apks/" />
 </paths>

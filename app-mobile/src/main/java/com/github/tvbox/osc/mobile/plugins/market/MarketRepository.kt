@@ -182,8 +182,10 @@ internal class MarketRepository(private val context: Context) {
             }
         }
         require(componentVersion == null || componentVersion == version.version) { "APK 本体版本与所选市场版本不符" }
-        val directory = File(context.noBackupFilesDir, "market-apks").apply { mkdirs() }
+        val directory = File(context.filesDir, "market-apks").apply { mkdirs() }
         // Only the complete verified APK is shared with the system package installer.
+        // Must live under filesDir: FileProvider has no root for noBackupFilesDir
+        // (files-path is filesDir, no_backup is its sibling) -> configured root error.
         val destination = File(directory, "koreplay-${version.sha256.take(16)}.apk")
         java.nio.file.Files.move(file.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         return destination
