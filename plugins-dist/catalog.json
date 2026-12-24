@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-24 22:10",
+  "updatedAt": "2026-12-24 22:18",
   "entries": [
     {
       "id": "host",
@@ -16,7 +16,7 @@
           "versionCode": 1006015,
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal.apk",
           "size": 16611595,
-          "sha256": "29a53390e8938dda34a25790fdb2854d6fd61ab81e5933bf2237aef94e45f04a"
+          "sha256": "658d29b007f5733d367998464ff2289ecbb9f60c6fc13751e84d18787ffe9f0c"
         }
       ]
     },
@@ -27,18 +27,18 @@
       "description": "首页、设置与播放界面",
       "versions": [
         {
-          "version": "1.0.6",
+          "version": "1.0.7",
           "abi": "arm64-v8a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a.koreplugin",
-          "size": 5414151,
-          "sha256": "10db190e23bc18e5d71c868230c42b3a671b9d43e6940423305cef4071b74a1f"
+          "size": 5415026,
+          "sha256": "fd013510aa31f779802404b4e06038bf84b72cff2b46618b6e477b91e7031bfd"
         },
         {
-          "version": "1.0.6",
+          "version": "1.0.7",
           "abi": "armeabi-v7a",
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a.koreplugin",
-          "size": 5413835,
-          "sha256": "6ea5b22277f2273bdd5dd88176db751cddda64141a329e6033e30df2e90e35de"
+          "size": 5414706,
+          "sha256": "0d15990db228d8b937c4b75cc60df40ea2a6bbb766a245380cd61999a6aa2b7c"
         }
       ]
     },
