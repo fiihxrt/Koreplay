@@ -1403,40 +1403,15 @@ private fun RelatedPage(drama: HuijingApi.Drama, onClose: () -> Unit, onPick: (H
     var detail by remember(drama.id) { mutableStateOf<HuijingApi.DramaDetail?>(null) }
     var related by remember(drama.id) { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
     var guess by remember(drama.id) { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
-    var reviews by remember(drama.id) { mutableStateOf<List<HuijingApi.HgReview>>(emptyList()) }
-    var reviewTotal by remember(drama.id) { mutableStateOf(0L) }
-    var reviewCursor by remember(drama.id) { mutableStateOf("") }
-    var reviewHasMore by remember(drama.id) { mutableStateOf(false) }
-    var reviewLoading by remember(drama.id) { mutableStateOf(true) }
-    val scope = rememberCoroutineScope()
-    fun loadReviews() {
-        if (reviewLoading && reviews.isNotEmpty()) return
-        reviewLoading = true
-        scope.launch {
-            runCatching { HuijingApi.hongguoReviews(drama.id, reviewCursor) }
-                .onSuccess { page ->
-                    reviews = (reviews + page.list).distinctBy { it.author + it.content }
-                    if (page.total > 0) reviewTotal = page.total
-                    reviewCursor = page.cursor; reviewHasMore = page.hasMore
-                }
-                .onFailure { HjLog.add("hongguo", "剧评加载失败 ${drama.name} ${it.message}") }
-            reviewLoading = false
-        }
-    }
     LaunchedEffect(drama.id) {
         runCatching { detail = HuijingApi.hongguoDetail(drama.id) }
             .onFailure { HjLog.add("hongguo", "相关页detail失败 ${drama.name} ${it.message}") }
-        if (reviews.isEmpty()) {
-            reviews = detail?.reviews ?: emptyList()
-            reviewTotal = detail?.reviewCount ?: 0
-        }
-        loadReviews()
         related = HuijingApi.hongguoRelated(drama)
         guess = HuijingApi.hongguoGuess(drama.id).filter { it.pic.isNotEmpty() }
     }
     val bg = Color(0xFF26224E); val card = Color(0xFF3A3670)
     Column(Modifier.fillMaxSize().background(bg)) {
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = Color.White, fontSize = 26.sp,
                 modifier = Modifier.clickable { onClose() }.padding(horizontal = 8.dp))
@@ -1453,7 +1428,6 @@ private fun RelatedPage(drama: HuijingApi.Drama, onClose: () -> Unit, onPick: (H
                         contentScale = ContentScale.Crop)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(drama.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         val subs = detail?.subTitles ?: emptyList()
                         if (subs.isNotEmpty()) Text(subs.joinToString(" · "),
                             color = Color(0xFFFFB84D), fontSize = 13.sp,
@@ -1508,44 +1482,6 @@ private fun RelatedPage(drama: HuijingApi.Drama, onClose: () -> Unit, onPick: (H
                         Row { repeat(5) { Icon(Icons.Rounded.Star, null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(24.dp)) } }
                     }
                 }
-            }
-            item {
-                Text("剧评 ${if (reviewTotal > 0) reviewTotal else reviews.size}",
-                    color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
-            if (reviews.isEmpty()) item {
-                Text(if (reviewLoading) "剧评加载中…" else "暂无剧评", color = Dim, fontSize = 13.sp)
-            }
-            items(reviews) { r ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (r.avatar.isNotEmpty()) AsyncImage(r.avatar, null,
-                            Modifier.size(28.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                        Spacer(Modifier.width(8.dp))
-                        Text(r.author, color = Color.White, fontSize = 14.sp, maxLines = 1)
-                        Spacer(Modifier.width(8.dp))
-                        if (r.score > 0) Row { repeat(5) { i ->
-                            Icon(Icons.Rounded.Star, null,
-                                tint = if (i < (r.score / 2).toInt()) Color(0xFFFACB2D) else Color.White.copy(alpha = 0.35f),
-                                modifier = Modifier.size(15.dp)) } }
-                        Spacer(Modifier.weight(1f))
-                        Icon(Icons.Rounded.FavoriteBorder, null, tint = Color.White, modifier = Modifier.size(17.dp))
-                        Text(" ${r.likes}", color = Color.White, fontSize = 13.sp)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(r.content, color = Color.White, fontSize = 14.sp)
-                    if (r.time.isNotEmpty() || r.replies > 0) Text(
-                        listOf(r.time, if (r.replies > 0) "回复 ${r.replies}" else "").filter { it.isNotEmpty() }
-                            .joinToString(" · "),
-                        color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-            if (reviewHasMore) item {
-                Text(if (reviewLoading) "加载中…" else "加载更多剧评", color = Color.White, fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(card)
-                        .clickable { loadReviews() }.padding(vertical = 12.dp))
             }
             item { Text("相关作品", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             item {
