@@ -1307,6 +1307,16 @@ private fun DramaEpisodeFeed(drama: HuijingApi.Drama, initialEp: Int, onClose: (
         }
         return
     }
+    DramaEpisodeFeedContent(drama, det, initialEp, onClose)
+}
+
+@Composable
+private fun DramaEpisodeFeedContent(
+    drama: HuijingApi.Drama,
+    det: HuijingApi.DramaDetail,
+    initialEp: Int,
+    onClose: (Int) -> Unit,
+) {
     val pager = rememberPagerState(
         initialPage = initialEp.coerceIn(0, det.episodes.lastIndex),
         pageCount = { det.episodes.size },
