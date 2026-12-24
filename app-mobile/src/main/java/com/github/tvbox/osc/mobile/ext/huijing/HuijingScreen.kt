@@ -1392,6 +1392,49 @@ private fun RelatedPage(drama: HuijingApi.Drama, onClose: () -> Unit, onPick: (H
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
+                // 原生详情头：海报+剧名+热度副标题+播放/热度/追剧数据条+剧情简介+演员
+                Row {
+                    if (drama.pic.isNotEmpty()) AsyncImage(drama.pic, drama.name,
+                        Modifier.width(110.dp).aspectRatio(0.72f).clip(RoundedCornerShape(10.dp)),
+                        contentScale = ContentScale.Crop)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(drama.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        val subs = detail?.subTitles ?: emptyList()
+                        if (subs.isNotEmpty()) Text(subs.joinToString(" · "),
+                            color = Color(0xFFFFB84D), fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 6.dp))
+                        val stats = detail?.stats ?: emptyList()
+                        if (stats.isNotEmpty()) Row(Modifier.padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            stats.forEach { (label, value) -> Column {
+                                Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text(label, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+                            } }
+                        }
+                    }
+                }
+                val intro = detail?.content ?: ""
+                if (intro.isNotEmpty()) Column(Modifier.padding(top = 14.dp)) {
+                    Text("剧情简介", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(intro, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
+                        maxLines = 4, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp))
+                }
+                val celebs = detail?.celebrities ?: emptyList()
+                if (celebs.isNotEmpty()) Column(Modifier.padding(top = 14.dp)) {
+                    Text("演员", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(celebs) { (name, avatar) -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (avatar.isNotEmpty()) AsyncImage(avatar, name,
+                                Modifier.size(52.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                            Text(name, color = Color.White, fontSize = 12.sp, maxLines = 1,
+                                modifier = Modifier.padding(top = 4.dp))
+                        } }
+                    }
+                }
+            }
+            item {
                 // 红果分卡：无评分字段显未开分，收藏人数=followed_cnt 真数
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card)
                     .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1411,6 +1454,9 @@ private fun RelatedPage(drama: HuijingApi.Drama, onClose: () -> Unit, onPick: (H
                 }
             }
             val reviews = detail?.reviews ?: emptyList()
+            if (reviews.isNotEmpty()) item {
+                Text("剧评 ${reviews.size}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
             if (reviews.isNotEmpty()) item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(reviews) { r ->

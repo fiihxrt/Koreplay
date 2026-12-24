@@ -155,6 +155,9 @@ object HuijingApi {
         val followedCnt: Long = 0, // 追剧/收藏人数 followed_cnt
         val score: String = "", // 红果分，无字段为空显未开分
         val reviews: List<HgReview> = emptyList(),
+        val stats: List<Pair<String, String>> = emptyList(), // 播放/热度/追剧
+        val celebrities: List<Pair<String, String>> = emptyList(), // 演员名 to 头像
+        val subTitles: List<String> = emptyList(),
     )
     data class HgReview(val author: String, val avatar: String, val content: String,
         val score: Double, val likes: Long)
@@ -232,6 +235,15 @@ object HuijingApi {
                     remarks, vod.optString("vod_content"), seasons,
                     likeByVid, commentByVid, vd.optLong("followed_cnt"),
                     vd.optString("score"), reviews,
+                    (vd.optJSONArray("stats")?.let { a -> List(a.length()) { i ->
+                        val o = a.optJSONObject(i) ?: JSONObject()
+                        o.optString("label") to o.optString("value") } } ?: emptyList()),
+                    (vd.optJSONArray("celebrities")?.let { a -> List(a.length()) { i ->
+                        val o = a.optJSONObject(i) ?: JSONObject()
+                        o.optString("name") to o.optString("avatar") } } ?: emptyList())
+                        .filter { it.first.isNotEmpty() },
+                    (vd.optJSONArray("sub_titles")?.let { a -> List(a.length()) { a.optString(it) } }
+                        ?: emptyList()),
                 )
                 detailCache[dramaId] = out
                 return out
