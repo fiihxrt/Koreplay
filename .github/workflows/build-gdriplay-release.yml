@@ -117,7 +117,7 @@ jobs:
                    'quickjs': 'JavaScript 爬虫运行时',
                    'zhuiju': '追剧推荐、追更周历与剧评',
                    'nodeprojects': '导入本地 Node 项目、装 npm 依赖、启停看日志',
-                   'gdmusic': '原生音乐：QQ/网易/酷我/酷狗/咪咕/汽水六平台，解析走猫包Apple Music音源，唱片播放页歌词队列收藏',
+                   'gdmusic': '猫源 web Apple Music HTML 源转插件，UI/数据/播放与 web 版一致',
                    'huijing': '抖推/剧场红果/阅漫/听书/音乐/我的'}
           # Files referenced by the previous catalog stay in plugins-dist so a
           # CDN-cached old catalog still downloads files matching its hashes.

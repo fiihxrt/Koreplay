@@ -11,9 +11,9 @@ import com.github.tvbox.osc.mobile.extension.NavTab
 import com.github.tvbox.osc.mobile.extension.SettingsEntry
 
 /**
- * GD音乐：照 MusicK 形态写的 GDriplay 原生音乐插件。
- * 底栏「音乐」整页：主页/资料库/统计/搜索/设置，播放页经典/沉浸/唱片（唱臂+唱盘+中间海报）。
- * 数据走各平台公开接口，播放走官方取链竞速；没装这个插件，界面里没有音乐入口。
+ * GD音乐：猫源 web Apple Music 的 HTML 源转插件源，不重写。
+ * 底栏「音乐」整页 WebView 打开打包的 web 版原件，UI/数据/播放与 web 版一致；
+ * 没装这个插件，界面里没有音乐入口。
  */
 class PluginEntry : MobileExtension {
     override fun register(registry: ExtensionRegistry) {
@@ -36,7 +36,7 @@ class PluginEntry : MobileExtension {
                 title = "GD音乐",
                 icon = Icons.Rounded.LibraryMusic,
                 iconColor = Color(0xFFE5484D),
-                value = { "QQ/网易/酷狗/酷我" },
+                value = { "web 版 Apple Music" },
                 onClick = { it.openPage(PAGE) },
             ),
         )
