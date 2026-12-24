@@ -215,7 +215,9 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         val controller = (context as? Activity)?.window?.insetsController
         fun hideBars() {
             controller?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsets.Type.statusBars())
+            // 状态栏+导航栏一起藏（照原生 ShortDramaPlayer hide systemBars）：
+            // 只藏状态栏时横屏底部留一条白色导航栏白横，画面贴不了底。
+            controller?.hide(WindowInsets.Type.systemBars())
         }
         hideBars()
         HjLog.add("ui", "隐藏状态栏 controller=${controller != null}")
@@ -225,14 +227,14 @@ fun HuijingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            controller?.show(WindowInsets.Type.statusBars())
+            controller?.show(WindowInsets.Type.systemBars())
             HjLog.add("ui", "恢复状态栏")
         }
     }
     LaunchedEffect(mode, tab) {
         val controller = (context as? Activity)?.window?.insetsController
         controller?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsets.Type.statusBars())
+        controller?.hide(WindowInsets.Type.systemBars())
     }
     if (mode == null) {
         // 欢迎页照原版 CSS：径向红光+三色光晕、标题34字距8渐变、模式卡22圆角玻璃、图标52渐变
