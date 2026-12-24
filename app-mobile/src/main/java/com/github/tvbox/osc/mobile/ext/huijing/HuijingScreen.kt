@@ -804,13 +804,17 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     LaunchedEffect(videos) {
         snapshotFlow { pager.currentPage }.collect { cur ->
             videos.getOrNull(cur)?.let { players[it.id]?.prepare() }
-            videos.getOrNull(cur + 1)?.let { players[it.id]?.prepare() }
         }
     }
     LaunchedEffect(videos) {
         snapshotFlow { pager.settledPage }.collect { settled ->
             val curId = videos.getOrNull(settled)?.id
             players.forEach { (id, pl) -> pl.setPlaying(id == curId) }
+            // 照聚多星 dyPreloadNext：当前播稳 1.2s 后才预备下一条，不抢当前带宽/解码
+            launch {
+                kotlinx.coroutines.delay(1200)
+                if (pager.settledPage == settled) videos.getOrNull(settled + 1)?.let { players[it.id]?.prepare() }
+            }
         }
     }
     // 当前条播放时：预取后面两条首段暖 CDN，快到底提前续拉 feed
@@ -843,7 +847,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height).also { players[v.id] = it } }
         DisposableEffect(v.id) {
             // 注册时兜底：当前/下一页立即预备，停稳页直接播（集中控制可能先于本页组合触发）
-            if (page == pager.currentPage || page == pager.currentPage + 1) player.prepare()
+            if (page == pager.currentPage) player.prepare()
             if (page == pager.settledPage) player.setPlaying(true)
             onDispose { players.remove(v.id); player.release() }
         }
@@ -915,7 +919,6 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                             HjLog.add("hongguo", "聚推取流失败 ${d.name} ${it.message}")
                         }
                 }
-                players[d.id]?.prepare()
             }
         }
     }
@@ -923,6 +926,10 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         snapshotFlow { pager.settledPage }.collect { settled ->
             val curId = dramas.getOrNull(settled)?.id
             players.forEach { (id, pl) -> pl.setPlaying(id == curId) }
+            launch {
+                kotlinx.coroutines.delay(1200)
+                if (pager.settledPage == settled) dramas.getOrNull(settled + 1)?.let { players[it.id]?.prepare() }
+            }
         }
     }
     VerticalPager(
@@ -950,7 +957,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
         }
         DisposableEffect(player) {
             // 流到手即预备（当前/下一页由集中控制触发 prepare，这里兜底当前页）
-            if (player != null && (page == pager.currentPage || page == pager.currentPage + 1)) player.prepare()
+            if (player != null && page == pager.currentPage) player.prepare()
             if (player != null && page == pager.settledPage) player.setPlaying(true)
             onDispose { if (player != null) players.remove(d.id); player?.release() }
         }
