@@ -838,11 +838,11 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         // 横竖以播放器真实尺寸为准，接口 width/height 可能为 0 或与旋转后不一致，
         // 只靠接口判会把横屏视频锁成竖屏（竖着点没事、横着不行根因）。
         val landscape = v?.let { players[it.id]?.isLandscape } ?: (v != null && v.width > v.height)
-        activity?.requestedOrientation = when {
-            !on -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+        // 全屏不强制旋转：感应方向，竖拿竖屏全屏、横拿自动横屏铺满（Kimura 定，
+        // 照原生 ShortDramaDetails FULL_SENSOR 写法）；退出交还系统。
+        activity?.requestedOrientation =
+            if (on) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         HjLog.add("dy", "全屏=$on 横屏=$landscape activity=${activity != null}")
     }
     DisposableEffect(Unit) {
@@ -983,14 +983,11 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     val activity = LocalContext.current.findHjActivity()
     fun setDramaFullscreen(on: Boolean, drama: HuijingApi.Drama? = null) {
         HuijingStore.dyFullscreen = on
-        // 红果多为横屏剧：照原生 ShortDrama 全屏锁横屏满屏，旧写法写死竖屏，
-        // 横屏剧全屏仍缩在竖屏中间上下黑边。竖屏剧保持竖屏。
+        // 全屏感应方向不强制旋转：横拿自动横屏铺满，旧写法写死竖屏横拿也不转。
         val landscape = drama?.let { players[it.id]?.isLandscape } ?: true
-        activity?.requestedOrientation = when {
-            !on -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+        activity?.requestedOrientation =
+            if (on) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         HjLog.add("hongguo", "全屏=$on 横屏=$landscape activity=${activity != null}")
     }
     DisposableEffect(Unit) {
