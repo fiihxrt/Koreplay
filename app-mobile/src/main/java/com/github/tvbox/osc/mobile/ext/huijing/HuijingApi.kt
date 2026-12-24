@@ -390,6 +390,7 @@ object HuijingApi {
     data class DyVideo(
         val id: String, val desc: String, val author: String, val avatar: String,
         val cover: String, val playUrl: String, val likeCount: Long, val commentCount: Long,
+        val collectCount: Long = 0,
         val width: Int = 0, val height: Int = 0,
     )
 
@@ -566,6 +567,7 @@ object HuijingApi {
                             play,
                             node.optJSONObject("statistics")?.optLong("digg_count") ?: 0,
                             node.optJSONObject("statistics")?.optLong("comment_count") ?: 0,
+                            node.optJSONObject("statistics")?.optLong("collect_count") ?: 0,
                             video?.optInt("width") ?: 0,
                             video?.optInt("height") ?: 0,
                         )

@@ -594,62 +594,6 @@ private fun CatManageSheet(onClose: () -> Unit) {
 }
 
 @Composable
-private fun DyRail(
-    avatar: String,
-    commentCount: Long,
-    favCount: Long,
-    speed: Float,
-    onSpeed: () -> Unit,
-    onComment: () -> Unit = {},
-    onFullscreen: () -> Unit = {},
-) {
-    // 间距以红果页为准（Kimura 纠正方向）：right:8 垂直居中 gap:11，图标35字12、全屏32字12，与红果 ActionRail 同间距
-    var fav by remember { mutableStateOf(false) }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(11.dp),
-    ) {
-        Box(
-            Modifier.size(50.dp).clip(CircleShape).background(Color(0xFF333333)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (avatar.isNotEmpty()) AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.clickable { onComment() },
-        ) {
-            Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
-            Text(if (commentCount > 0) formatCount(commentCount) else "评论", color = Color.White, fontSize = 12.sp)
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Icon(
-                Icons.Rounded.Star, "收藏",
-                tint = if (fav) Color(0xFFFACB2D) else Color.White,
-                modifier = Modifier.size(35.dp).clickable { fav = !fav },
-            )
-            Text(if (favCount > 0) formatCount(favCount) else "收藏", color = if (fav) Color(0xFFFACB2D) else Color.White, fontSize = 12.sp)
-        }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.clickable { onSpeed() },
-        ) {
-            Text("${speed}x", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-            Text("倍速", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
-        }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.clickable { onFullscreen() },
-        ) {
-            Icon(Icons.Rounded.Fullscreen, "全屏", tint = Color.White, modifier = Modifier.size(32.dp))
-            Text("全屏", color = Color.White, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
 private fun ActionRail(
     avatar: String,
     liked: Boolean,
@@ -961,6 +905,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
     ) { page ->
         val v = videos[page]
         val speed = HuijingStore.playSpeed
+        var liked by remember(v.id) { mutableStateOf(false) }
         var firstFrame by remember(v.id) { mutableStateOf(false) }
         val context = LocalContext.current
         val player = remember(v.id) { DyPlayer(context, v.playUrl, v.width, v.height).also { players[v.id] = it; it.setSpeed(HuijingStore.playSpeed) } }
@@ -972,6 +917,11 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
         }
         val isCurrent = pager.currentPage == page
         Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
+            // 黑边模糊填充与红果一致：封面模糊垫底，横屏视频上下不露纯黑
+            if (v.cover.isNotEmpty()) {
+                AsyncImage(v.cover, null, Modifier.fillMaxSize().blur(28.dp), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+            }
             AndroidView(
                 factory = {
                     player.onFirstFrame = { firstFrame = true }
@@ -989,8 +939,11 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
             }
             // 右栏原版：right:8px 垂直居中
             if (!HuijingStore.dyFullscreen && isCurrent) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                DyRail(
-                    v.avatar, v.commentCount, v.likeCount, speed,
+                // 抖音红果共用红果右栏组件（Kimura 定：共用组件用红果的），数据各自传入
+                ActionRail(
+                    avatar = v.avatar, liked = liked, speed = speed,
+                    onLike = { liked = !liked },
+                    commentCount = v.commentCount, likeCount = v.likeCount, favCount = v.collectCount,
                     onSpeed = {
                         val next = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
                         HuijingStore.updatePlaySpeed(next)
