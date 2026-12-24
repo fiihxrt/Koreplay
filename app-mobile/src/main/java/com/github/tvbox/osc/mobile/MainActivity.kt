@@ -226,13 +226,6 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
-        // 挖孔短边模式：横屏内容铺进挖孔侧，不留左边白边（全局，插件页同样受益）
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode =
-                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
         super.onCreate(savedInstanceState)
         hideStatusBarGlobally()
         ReleaseIntegrity.startupFailure?.let {
