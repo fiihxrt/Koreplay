@@ -13,6 +13,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -321,9 +323,14 @@ fun SharedNavigationBar(
         val plan = planNavigation(eligible.map { it.key }, config.overflow, slots)
         val direct = plan.direct.mapNotNull { key -> eligible.firstOrNull { it.key == key } }
         val menu = menuOf(plan, eligible, available)
-        val entries = if (plan.hasMore) direct + more else direct
+        // 滑动导航（分体导航与滑动导航布局）：主胶囊默认只露五个，其余不收进「更多」菜单，
+        // 全部入口排成一行向左滑动查看（短剧/汇璟/音乐/设置等都在后面）；
+        // 分体导航右边独立的搜索圆钮保持不变，滑动导航是整条胶囊滑动。
+        val splitScroll = (showSplit || config.layout == NavLayout.ISLANDS) && eligible.size > 5
+        val entries = if (splitScroll) eligible else if (plan.hasMore) direct + more else direct
         // 靠左、靠右时栏宽收到内容宽度
-        val naturalWidth = 44.dp * entries.size + config.itemGapDp.dp * (entries.size - 1).coerceAtLeast(0) + 8.dp
+        val naturalCount = if (splitScroll) 5 else entries.size
+        val naturalWidth = 44.dp * naturalCount + config.itemGapDp.dp * (naturalCount - 1).coerceAtLeast(0) + 8.dp
         val rowWidth = if (config.layout != NavLayout.DOCKED && config.alignment != NavAlignment.CENTER && config.widthPercent >= 100) {
             minOf(width, naturalWidth)
         } else {
@@ -341,25 +348,55 @@ fun SharedNavigationBar(
         val weights = animatedWeights.map { 1f + (it - 1f) * expansionScale }
         val alignment = when (config.alignment) { NavAlignment.START -> Alignment.CenterStart; NavAlignment.END -> Alignment.CenterEnd; NavAlignment.CENTER -> Alignment.Center }
         val extend = if (config.layout == NavLayout.DOCKED) dockedInset else 0.dp
-        Row(Modifier.align(alignment).padding(horizontal = margin).width(rowWidth).height(height + extend).then(swipeModifier),
+        Row(Modifier.align(alignment).padding(horizontal = margin).width(rowWidth).height(height + extend)
+            .then(if (splitScroll) Modifier else swipeModifier),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                val segmentation = if (config.layout == NavLayout.ISLANDS) Modifier.clip(IslandsShape(weights, config.itemGapDp.dp, config.cornerDp.dp)) else Modifier
                 NavGlassSurface(config, palette.glass, hazeState, palette.background, palette.gradientEnd,
-                    palette.border, palette.light, shape, Modifier.matchParentSize().then(segmentation), segmented = config.layout == NavLayout.ISLANDS)
+                    palette.border, palette.light, shape, Modifier.matchParentSize())
                 val selectedIndex = entries.indexOfFirst { it.key == selectedKey }.let { if (it < 0 && menu.any { e -> e.key == selectedKey }) entries.lastIndex else it }
-                if (config.indicator == NavIndicator.LENS && selectedIndex >= 0 && config.layout != NavLayout.ISLANDS) {
+                if (!splitScroll && config.indicator == NavIndicator.LENS && selectedIndex >= 0) {
                     SlidingLens(selectedIndex, weights, config, palette, animate, duration, Modifier.matchParentSize().padding(bottom = extend))
                 }
                 val innerVerticalPadding = ((height - 48.dp) / 2).coerceIn(0.dp, 4.dp)
-                Row(Modifier.fillMaxSize().padding(bottom = extend).padding(horizontal = if (config.layout == NavLayout.ISLANDS) 0.dp else 4.dp,
-                    vertical = if (config.layout == NavLayout.ISLANDS) 0.dp else innerVerticalPadding),
+                if (splitScroll) {
+                    // 每项宽度按「一屏正好五个」算：主胶囊内宽减左右 4dp 内边距和四道间距再除以五，
+                    // 第六个起在右侧外面，手指左滑整行滚动露出；选中指示由按钮自己画，随行一起滚。
+                    val scrollState = rememberScrollState()
+                    val density = LocalDensity.current
+                    val itemWidth = ((mainWidth - 8.dp - config.itemGapDp.dp * 4) / 5).coerceAtLeast(40.dp)
+                    LaunchedEffect(selectedKey, entries.size) {
+                        val idx = entries.indexOfFirst { it.key == selectedKey }
+                        if (idx >= 5) {
+                            val target = with(density) { ((itemWidth + config.itemGapDp.dp) * (idx - 4)).roundToPx() }
+                            if (animate) scrollState.animateScrollTo(target) else scrollState.scrollTo(target)
+                        } else if (idx in 0..4 && scrollState.value > 0) {
+                            // 选中回到前五个时滚回开头，恢复默认五项
+                            if (animate) scrollState.animateScrollTo(0) else scrollState.scrollTo(0)
+                        }
+                    }
+                    Row(Modifier.fillMaxSize().padding(bottom = extend)
+                        .horizontalScroll(scrollState)
+                        .padding(horizontal = 4.dp, vertical = innerVerticalPadding),
+                        horizontalArrangement = Arrangement.spacedBy(config.itemGapDp.dp)) {
+                        entries.forEach { item ->
+                            Box(Modifier.width(itemWidth).fillMaxHeight()) {
+                                NavButton(item, item.key == selectedKey, config, palette, animate, duration,
+                                    Modifier.fillMaxSize(), sharedLens = false,
+                                    onClick = { choose(item.key) },
+                                    onLongClick = onEdit)
+                            }
+                        }
+                    }
+                } else {
+                Row(Modifier.fillMaxSize().padding(bottom = extend).padding(horizontal = 4.dp,
+                    vertical = innerVerticalPadding),
                     horizontalArrangement = Arrangement.spacedBy(config.itemGapDp.dp)) {
                     entries.forEachIndexed { index, item ->
                         val isMore = item.key == more.key
                         Box(Modifier.weight(weights[index]).fillMaxHeight()) {
                             NavButton(item, index == selectedIndex, config, palette, animate, duration,
-                                Modifier.fillMaxSize(), sharedLens = config.indicator == NavIndicator.LENS && config.layout != NavLayout.ISLANDS,
+                                Modifier.fillMaxSize(), sharedLens = config.indicator == NavIndicator.LENS,
                                 onClick = { if (isMore) overflowOpen = true else choose(item.key) },
                                 onLongClick = onEdit)
                             if (isMore) NavigationOverflow(overflowOpen, menu, selectedKey, onDismiss = { overflowOpen = false },
@@ -368,6 +405,7 @@ fun SharedNavigationBar(
                                 onQuickAction = { overflowOpen = false; quick(it) })
                         }
                     }
+                }
                 }
             }
             if (showSplit) {
@@ -470,7 +508,7 @@ private fun resolveForeground(icon: Color, label: Color, backgrounds: List<Color
 }
 
 private fun navShape(config: NavigationConfig): RoundedCornerShape = when (config.layout) {
-    NavLayout.CAPSULE, NavLayout.SPLIT -> RoundedCornerShape(50)
+    NavLayout.CAPSULE, NavLayout.SPLIT, NavLayout.ISLANDS -> RoundedCornerShape(50)
     NavLayout.DOCKED -> RoundedCornerShape(topStart = config.cornerDp.dp, topEnd = config.cornerDp.dp)
     else -> RoundedCornerShape(config.cornerDp.dp)
 }
@@ -487,9 +525,7 @@ private fun NavButton(item: NavigationItem, selected: Boolean, config: Navigatio
     val showLabel = config.labels == NavLabels.ALWAYS || config.labels == NavLabels.SELECTED && selected
     val icon = when (config.iconStyle) { NavIconStyle.ADAPTIVE -> if (selected) item.activeIcon else item.icon; NavIconStyle.FILLED -> item.activeIcon; NavIconStyle.OUTLINED -> item.icon }
     val innerShape = RoundedCornerShape(config.cornerDp.dp.coerceAtLeast(8.dp))
-    val islandBorder = if (config.layout == NavLayout.ISLANDS && config.borderWidthDp > 0f)
-        Modifier.border(config.borderWidthDp.dp, palette.border, innerShape) else Modifier
-    Box(modifier.clip(innerShape).then(islandBorder).semantics { this.selected = selected; contentDescription = item.label }
+    Box(modifier.clip(innerShape).semantics { this.selected = selected; contentDescription = item.label }
         .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
             onClick = onClick, onLongClickLabel = "自定义导航栏", onLongClick = onLongClick), contentAlignment = Alignment.Center) {
         if (selected && !sharedLens && config.indicator != NavIndicator.NONE) {
@@ -584,22 +620,6 @@ private fun NavigationOverflow(expanded: Boolean, items: List<NavigationItem>, s
                 DropdownMenuItem(text = { Text(action.label) }, leadingIcon = { Icon(quickItem(action).icon, null) }, onClick = { onQuickAction(action) })
             }
         }
-    }
-}
-
-private class IslandsShape(private val weights: List<Float>, private val gap: Dp, private val corner: Dp) : Shape {
-    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) {
-        val path = Path()
-        val unit = (size.width - gap.toPx() * (weights.size - 1)).coerceAtLeast(0f) / weights.sum()
-        var x = 0f
-        weights.forEach { weight ->
-            val width = unit * weight
-            val left = if (layoutDirection == LayoutDirection.Rtl) size.width - x - width else x
-            val radius = minOf(corner.toPx(), width / 2f, size.height / 2f)
-            path.addRoundRect(RoundRect(Rect(left, 0f, left + width, size.height), CornerRadius(radius)))
-            x += width + gap.toPx()
-        }
-        Outline.Generic(path)
     }
 }
 

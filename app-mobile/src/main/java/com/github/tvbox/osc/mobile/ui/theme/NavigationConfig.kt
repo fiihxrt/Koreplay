@@ -1,6 +1,6 @@
 package com.github.tvbox.osc.mobile.ui.theme
 
-enum class NavLayout(val label: String) { FLOATING("悬浮圆角"), CAPSULE("悬浮胶囊"), DOCKED("贴底通栏"), ISLANDS("分离按钮"), SPLIT("分体导航") }
+enum class NavLayout(val label: String) { FLOATING("悬浮圆角"), CAPSULE("悬浮胶囊"), DOCKED("贴底通栏"), ISLANDS("滑动导航"), SPLIT("分体导航") }
 enum class NavMaterial(val label: String) { SOLID("纯色"), TRANSLUCENT("半透明"), FROSTED("磨砂"), LIQUID("液态玻璃"), GRADIENT("渐变") }
 enum class NavLabels(val label: String) { ALWAYS("始终显示"), SELECTED("仅选中显示"), NEVER("只显示图标") }
 enum class NavIconStyle(val label: String) { ADAPTIVE("选中实心"), OUTLINED("始终线框"), FILLED("始终实心") }
@@ -236,7 +236,7 @@ enum class NavigationPreset(val label: String, val description: String) {
     FLAT("简洁通栏", "干净底色，清晰直接"),
     COMPACT("紧凑悬浮", "轻巧图标，给内容更多空间"),
     EXPAND("标签展开", "选中时展开当前页面名称"),
-    ISLANDS("分离按钮", "各自独立的圆润入口"),
+    ISLANDS("滑动导航", "默认五个，左滑查看其他"),
     SPLIT("分体导航", "主导航与独立快捷操作"),
 }
 
@@ -255,7 +255,7 @@ fun NavigationConfig.withPreset(preset: NavigationPreset): NavigationConfig {
         NavigationPreset.EXPAND -> base.copy(labels = NavLabels.SELECTED, horizontalLabels = true,
             expandSelected = true, indicator = NavIndicator.PILL)
         NavigationPreset.ISLANDS -> base.copy(layout = NavLayout.ISLANDS, labels = NavLabels.NEVER,
-            heightDp = 56, itemGapDp = 8, indicator = NavIndicator.CIRCLE, material = NavMaterial.FROSTED)
+            heightDp = 56, itemGapDp = 2, indicator = NavIndicator.PILL, material = NavMaterial.LIQUID)
         NavigationPreset.SPLIT -> base.copy(layout = NavLayout.SPLIT, labels = NavLabels.NEVER,
             heightDp = 56, indicator = NavIndicator.PILL)
     }

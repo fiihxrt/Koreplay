@@ -249,9 +249,6 @@ internal fun NavigationGlassPanel(c: NavigationConfig, dark: Boolean, currentDar
         if (c.material == NavMaterial.LIQUID && Build.VERSION.SDK_INT < 33) {
             NavEmpty("当前设备使用磨砂与光影效果，折射和色散配置会保留供支持的设备使用。")
         }
-        if (c.material == NavMaterial.LIQUID && c.layout == NavLayout.ISLANDS) {
-            NavEmpty("分离按钮使用共享磨砂与光影，兼顾清晰度和流畅度。完整折射可搭配悬浮圆角、胶囊或分体导航。")
-        }
     }
     if (c.material == NavMaterial.SOLID || c.material == NavMaterial.GRADIENT) {
         NavSection("当前材质", subtitle = "背景颜色和渐变方向在“配色”里调。切到磨砂或液态玻璃后，可继续编辑已保存的玻璃参数。") {
