@@ -132,6 +132,16 @@ private fun createAmWebView(
     onHistoryChanged: (Boolean) -> Unit,
     onFileChooser: (ValueCallback<Array<Uri>>) -> Unit,
 ): WebView = WebView(context).apply {
+    // 照壳子原生 WebHome（NodeWebviewScreen.configure）：AndroidView 默认
+    // WRAP_CONTENT 会让 WebView 把 CSS 布局视口高度固定为 0，页面整屏白屏
+    // （1.0.9/1.0.10 真机白屏根因）。必须 MATCH_PARENT。
+    layoutParams = android.view.ViewGroup.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+    )
+    isNestedScrollingEnabled = true
+    isFocusable = true
+    isFocusableInTouchMode = true
     settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = true
@@ -148,7 +158,7 @@ private fun createAmWebView(
         builtInZoomControls = false
         displayZoomControls = false
         textZoom = 100
-        cacheMode = WebSettings.LOAD_DEFAULT
+        cacheMode = WebSettings.LOAD_NO_CACHE
         allowContentAccess = true
         setDefaultTextEncodingName("utf-8")
     }
@@ -170,6 +180,23 @@ private fun createAmWebView(
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
             onHistoryChanged(view.canGoBack())
         }
+
+        override fun onReceivedError(
+            view: WebView,
+            request: android.webkit.WebResourceRequest,
+            error: android.webkit.WebResourceError,
+        ) {
+            // 主框架失败别白屏：把错误摆出来能定位（照原生 WebHome 错误层）。
+            if (!request.isForMainFrame) return
+            val msg = "GD音乐加载失败 ${error.errorCode} ${error.description} ${request.url}"
+            android.util.Log.e("GDMusic", msg)
+            view.loadDataWithBaseURL(
+                null,
+                "<meta charset=utf-8><body style='font-family:sans-serif;padding:24px'>" +
+                    "<h3>GD音乐加载失败</h3><p>$msg</p></body>",
+                "text/html", "utf-8", null,
+            )
+        }
     }
     webChromeClient = object : WebChromeClient() {
         override fun onShowFileChooser(
@@ -183,7 +210,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.10"
+private const val PLUGIN_CACHE_VERSION = "1.0.11"
 
 /**
  * 播放页打开兜底。web 原逻辑是点 #mini -> openNowPlaying() 给 #np 加 .open；
