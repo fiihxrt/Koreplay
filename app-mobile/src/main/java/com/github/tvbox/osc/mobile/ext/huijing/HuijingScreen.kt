@@ -585,7 +585,7 @@ private fun DyRail(
     onComment: () -> Unit = {},
     onFullscreen: () -> Unit = {},
 ) {
-    // 原版 .dy-rail：right:8px 垂直居中 gap:11px；头像50白边2；按钮图标35字12；倍速 b15/span10
+    // 间距以红果页为准（Kimura 纠正方向）：right:8 垂直居中 gap:11，图标35字12、全屏32字12，与红果 ActionRail 同间距
     var fav by remember { mutableStateOf(false) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -625,8 +625,8 @@ private fun DyRail(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.clickable { onFullscreen() },
         ) {
-            Icon(Icons.Rounded.Fullscreen, "全屏", tint = Color.White, modifier = Modifier.size(30.dp))
-            Text("全屏", color = Color.White, fontSize = 10.sp)
+            Icon(Icons.Rounded.Fullscreen, "全屏", tint = Color.White, modifier = Modifier.size(32.dp))
+            Text("全屏", color = Color.White, fontSize = 12.sp)
         }
     }
 }
@@ -640,7 +640,7 @@ private fun ActionRail(
     onSpeed: () -> Unit,
     onFullscreen: () -> Unit,
 ) {
-    // 与抖音 DyRail 对齐：right:8 垂直居中 gap:11；头像50白边、图标35字12、倍速15/10、全屏30字10。
+    // 形态向抖音对齐补头像/倍速；间距以红果原页为准不改：right:8 垂直居中 gap:11、图标35字12、全屏32字12。
     // 红果接口无点赞/评论/收藏真数，保留文字不造假数，位置形态与抖音一致。
     var fav by remember { mutableStateOf(false) }
     Column(
@@ -681,8 +681,8 @@ private fun ActionRail(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.clickable { onFullscreen() },
         ) {
-            Icon(Icons.Rounded.Fullscreen, "全屏", tint = Color.White, modifier = Modifier.size(30.dp))
-            Text("全屏", color = Color.White, fontSize = 10.sp)
+            Icon(Icons.Rounded.Fullscreen, "全屏", tint = Color.White, modifier = Modifier.size(32.dp))
+            Text("全屏", color = Color.White, fontSize = 12.sp)
         }
     }
 }
@@ -970,7 +970,7 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
                     onFullscreen = { setFullscreen(true, v) },
                 )
             }
-            // 左下原版 .vmeta：padding 14px 62px，标题16/600，文案12.5 白78 两行
+            // 左下间距以红果页为准：padding start14/end62/bottom18，标题16/600，文案12 白78 两行，与红果标题/简介同位置
             if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
                 Text("@${v.author}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
