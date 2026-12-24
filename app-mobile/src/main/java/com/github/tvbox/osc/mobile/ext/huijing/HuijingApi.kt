@@ -112,9 +112,13 @@ object HuijingApi {
     data class Episode(val name: String, val vid: String)
 
     /** 红果详情：来源 key/线路 flag/集数列表，插件内选集播放用，不跳壳子详情。 */
+    data class Season(val flag: String, val episodes: List<Episode>)
+
     data class DramaDetail(
         val key: String, val flag: String, val episodes: List<Episode>,
         val name: String, val pic: String, val remark: String, val content: String,
+        // 全部季（头像点击看）：各季线路分组，排除全季连播聚合线；选集抽屉仍用当前季 episodes
+        val seasons: List<Season> = emptyList(),
     )
 
     // detail 缓存：实测单次 detail 约 1.7s/178KB，选集抽屉每次打开都重拉是卡顿主因之一。
@@ -164,9 +168,12 @@ object HuijingApi {
                     "$key detail id=$dramaId 线路=$flag 集数=${eps.size} 全部线=" +
                         candidates.joinToString("/") { "${it.first}:${it.third.size}" },
                 )
+                val seasons = candidates
+                    .filter { (f, _, _) -> !f.contains("全季") && !f.contains("连播") }
+                    .map { (f, _, e) -> Season(f.ifEmpty { "正片" }, e) }
                 val out = DramaDetail(
                     key, flag, eps, name, vod.optString("vod_pic"),
-                    remarks, vod.optString("vod_content"),
+                    remarks, vod.optString("vod_content"), seasons,
                 )
                 detailCache[dramaId] = out
                 return out

@@ -603,7 +603,7 @@ private fun DyRail(
             modifier = Modifier.clickable { onComment() },
         ) {
             Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
-            Text("评论", color = Color.White, fontSize = 12.sp)
+            Text(if (commentCount > 0) formatCount(commentCount) else "评论", color = Color.White, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(
@@ -637,6 +637,7 @@ private fun ActionRail(
     liked: Boolean,
     speed: Float,
     onLike: () -> Unit,
+    onAvatar: () -> Unit = {},
     onSpeed: () -> Unit,
     onFullscreen: () -> Unit,
 ) {
@@ -648,7 +649,7 @@ private fun ActionRail(
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         Box(
-            Modifier.size(50.dp).clip(CircleShape).background(Color(0xFF333333)),
+            Modifier.size(50.dp).clip(CircleShape).background(Color(0xFF333333)).clickable { onAvatar() },
             contentAlignment = Alignment.Center,
         ) {
             if (avatar.isNotEmpty()) AsyncImage(avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -998,6 +999,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     val streams = remember { mutableStateMapOf<String, String>() }
     val streamErrors = remember { mutableStateMapOf<String, String>() }
     var epSheetFor by remember { mutableStateOf<HuijingApi.Drama?>(null) }
+    var allSeasonsFor by remember { mutableStateOf<HuijingApi.Drama?>(null) }
     val activity = LocalContext.current as? Activity
     fun setDramaFullscreen(on: Boolean) {
         HuijingStore.dyFullscreen = on
@@ -1135,6 +1137,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                 ActionRail(
                     avatar = d.pic, liked = liked, speed = speed,
                     onLike = { liked = !liked },
+                    onAvatar = { HuijingStore.addHistory(d.name); allSeasonsFor = d },
                     onSpeed = {
                         speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
                         player.setSpeed(speed)
@@ -1183,8 +1186,108 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
             }
         }
     }
+    allSeasonsFor?.let { d ->
+        AllSeasonsSheet(d, epIndex[d.id] ?: 0, onClose = { allSeasonsFor = null }) { detail, idx ->
+            allSeasonsFor = null
+            epIndex[d.id] = idx
+            epLoading[d.id] = true
+            feedScope.launch {
+                runCatching {
+                    streams[d.id] = HuijingApi.hongguoEpisodePlayUrl(detail, detail.episodes[idx])
+                    streamErrors.remove(d.id)
+                }.onFailure {
+                    epLoading[d.id] = false
+                    streamErrors[d.id] = it.message ?: "取流失败"
+                    HjLog.add("hongguo", "全部季取流失败 ${d.name} ${detail.flag} 第${idx + 1}集 ${it.message}")
+                }
+            }
+        }
+    }
+    }
 }
 
+// ---------------- 头像点击：全部季分组集数（选集抽屉仍当前季） ----------------
+@Composable
+private fun AllSeasonsSheet(
+    drama: HuijingApi.Drama,
+    currentIndex: Int,
+    onClose: () -> Unit,
+    onPick: (HuijingApi.DramaDetail, Int) -> Unit,
+) {
+    var detail by remember(drama.id) { mutableStateOf<HuijingApi.DramaDetail?>(null) }
+    var loading by remember(drama.id) { mutableStateOf(true) }
+    var error by remember(drama.id) { mutableStateOf<String?>(null) }
+    var reload by remember(drama.id) { mutableStateOf(0) }
+    LaunchedEffect(drama.id, reload) {
+        loading = true; error = null
+        runCatching { detail = HuijingApi.hongguoDetail(drama.id) }
+            .onFailure { error = "全部季加载失败：${it.message ?: ""}"; HjLog.add("hongguo", "全部季失败 ${drama.name} ${it.message}") }
+        loading = false
+    }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { onClose() },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(0.78f)
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .background(Color(0xFF16161D)).clickable { }.padding(top = 14.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (drama.pic.isNotEmpty()) AsyncImage(
+                    drama.pic, null, Modifier.size(44.dp).clip(CircleShape), contentScale = ContentScale.Crop,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(drama.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(detail?.let { "全部 ${it.seasons.size} 季 · 共 ${it.seasons.sumOf { s -> s.episodes.size }} 集" } ?: drama.remark,
+                        color = Dim, fontSize = 12.sp)
+                }
+                Text("✕", color = Dim, fontSize = 17.sp, modifier = Modifier.clickable { onClose() }.padding(6.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            when {
+                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+                error != null -> Text("${error!!}\n\n点这里重试", color = Dim, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp).clickable { reload++ })
+                detail == null || detail!!.seasons.isEmpty() -> Text("暂无全部季集数", color = Dim, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
+                else -> LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    detail!!.seasons.forEach { season ->
+                        item(key = "h-${season.flag}") {
+                            Text("${season.flag} · ${season.episodes.size}集", color = Color.White,
+                                fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                        }
+                        items(season.episodes.chunked(5), key = { "r-${season.flag}-${it.first().vid}" }) { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { ep ->
+                                    val idx = season.episodes.indexOf(ep)
+                                    val cur = season.flag == detail!!.flag && idx == currentIndex
+                                    Box(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                                            .background(if (cur) Accent else Card)
+                                            .clickable { onPick(detail!!.copy(flag = season.flag, episodes = season.episodes), idx) }
+                                            .padding(vertical = 12.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(ep.name.removePrefix("第").removeSuffix("集").ifEmpty { "${idx + 1}" },
+                                            color = if (cur) Color.White else Dim, fontSize = 14.sp,
+                                            fontWeight = if (cur) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ---------------- 剧场：红果分类网格 ----------------
