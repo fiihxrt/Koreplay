@@ -203,6 +203,32 @@ object HuijingApi {
         return url
     }
 
+    data class HgComment(val id: String, val author: String, val avatar: String,
+        val content: String, val timeText: String, val likeCount: Long, val replyCount: Long)
+    data class HgCommentPage(val total: Long, val list: List<HgComment>, val hasMore: Boolean)
+
+    /**
+     * 红果逐集评论（猫包 hongguo_kore 扩展 comment，集级池 ct=4 游客可读）：
+     * 实测返回 total=真评论数、每条 likeCount=该评论点赞；集本身点赞总数接口不给，不造假。
+     */
+    suspend fun hongguoComments(sid: String, vid: String, page: Int = 1): HgCommentPage {
+        val r = postJson(
+            "http://127.0.0.1:36987/spider/hongguo_kore/3/comment",
+            JSONObject().put("ids", org.json.JSONArray().put(sid).put(vid)).put("page", page),
+        )
+        val arr = r.optJSONArray("list")
+        val list = if (arr == null) emptyList() else List(arr.length()) { i ->
+            val o = arr.optJSONObject(i) ?: JSONObject()
+            val au = o.optJSONObject("author") ?: JSONObject()
+            HgComment(o.optString("id"), au.optString("name"), au.optString("avatar"),
+                o.optString("content"), o.optString("timeText"),
+                o.optLong("likeCount"), o.optLong("replyCount"))
+        }.filter { it.content.isNotEmpty() }
+        val total = r.optLong("total")
+        HjLog.add("hongguo", "逐集评论 sid=$sid vid=$vid total=$total n=${list.size}")
+        return HgCommentPage(total, list, r.optBoolean("hasMore"))
+    }
+
     /** 聚推真播放：detail 首集 -> play 代理流。 */
     suspend fun hongguoFirstPlayUrl(dramaId: String): String {
         val detail = hongguoDetail(dramaId)

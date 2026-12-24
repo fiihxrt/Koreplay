@@ -637,7 +637,9 @@ private fun ActionRail(
     liked: Boolean,
     speed: Float,
     onLike: () -> Unit,
+    commentCount: Long = 0,
     onAvatar: () -> Unit = {},
+    onComment: () -> Unit = {},
     onSpeed: () -> Unit,
     onFullscreen: () -> Unit,
 ) {
@@ -661,9 +663,10 @@ private fun ActionRail(
             )
             Text("点赞", color = Color.White, fontSize = 12.sp)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.clickable { onComment() }) {
             Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
-            Text("评论", color = Color.White, fontSize = 12.sp)
+            Text(if (commentCount > 0) formatCount(commentCount) else "评论", color = Color.White, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(
@@ -1000,6 +1003,8 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
     val streamErrors = remember { mutableStateMapOf<String, String>() }
     var epSheetFor by remember { mutableStateOf<HuijingApi.Drama?>(null) }
     var allSeasonsFor by remember { mutableStateOf<HuijingApi.Drama?>(null) }
+    var commentFor by remember { mutableStateOf<HuijingApi.Drama?>(null) }
+    val commentTotals = remember { mutableStateMapOf<String, Long>() }
     val activity = LocalContext.current as? Activity
     fun setDramaFullscreen(on: Boolean) {
         HuijingStore.dyFullscreen = on
@@ -1096,6 +1101,14 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                 kotlinx.coroutines.delay(500)
             }
         }
+        val curEp = epIndex[d.id] ?: 0
+        LaunchedEffect(isCurrent, curEp) {
+            if (isCurrent) runCatching {
+                val detail = HuijingApi.hongguoDetail(d.id)
+                val vid = detail.episodes.getOrNull(curEp)?.vid ?: return@runCatching
+                commentTotals[d.id] = HuijingApi.hongguoComments(d.id, vid).total
+            }.onFailure { HjLog.add("hongguo", "评论数失败 ${d.name} ${it.message}") }
+        }
         Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
             // 横屏剧在竖屏完整显示不裁切；上下黑边改海报模糊填充，与抖音满屏形态对齐不拉伸。
             if (d.pic.isNotEmpty()) {
@@ -1137,7 +1150,9 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                 ActionRail(
                     avatar = d.pic, liked = liked, speed = speed,
                     onLike = { liked = !liked },
+                    commentCount = commentTotals[d.id] ?: 0,
                     onAvatar = { HuijingStore.addHistory(d.name); allSeasonsFor = d },
+                    onComment = { commentFor = d },
                     onSpeed = {
                         speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
                         player.setSpeed(speed)
@@ -1186,6 +1201,9 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
             }
         }
     }
+    commentFor?.let { d ->
+        HgCommentSheet(d, epIndex[d.id] ?: 0) { commentFor = null }
+    }
     allSeasonsFor?.let { d ->
         AllSeasonsSheet(d, epIndex[d.id] ?: 0, onClose = { allSeasonsFor = null }) { detail, idx ->
             allSeasonsFor = null
@@ -1203,6 +1221,61 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
             }
         }
     }
+    }
+}
+
+// ---------------- 红果逐集评论抽屉（只看不互动，猫包 comment 扩展） ----------------
+@Composable
+private fun HgCommentSheet(drama: HuijingApi.Drama, epIndex: Int, onClose: () -> Unit) {
+    var page by remember(drama.id, epIndex) { mutableStateOf<HuijingApi.HgCommentPage?>(null) }
+    var loading by remember(drama.id, epIndex) { mutableStateOf(true) }
+    var error by remember(drama.id, epIndex) { mutableStateOf<String?>(null) }
+    var reload by remember(drama.id, epIndex) { mutableStateOf(0) }
+    LaunchedEffect(drama.id, epIndex, reload) {
+        loading = true; error = null
+        runCatching {
+            val detail = HuijingApi.hongguoDetail(drama.id)
+            val vid = detail.episodes.getOrNull(epIndex)?.vid ?: error("无当前集")
+            page = HuijingApi.hongguoComments(drama.id, vid)
+        }.onFailure { error = "评论加载失败：${it.message ?: ""}" }
+        loading = false
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { onClose() },
+        contentAlignment = Alignment.BottomCenter) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.68f)
+            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .background(Color(0xFF16161D)).clickable { }.padding(top = 14.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(page?.let { "${formatCount(it.total)} 条评论 · 第${epIndex + 1}集" } ?: "评论",
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("✕", color = Dim, fontSize = 17.sp, modifier = Modifier.clickable { onClose() }.padding(6.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            when {
+                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+                error != null -> Text("${error!!}\n\n点这里重试", color = Dim, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp).clickable { reload++ })
+                page == null || page!!.list.isEmpty() -> Text("暂无评论", color = Dim, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
+                else -> LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(page!!.list, key = { it.id }) { c ->
+                        Row {
+                            if (c.avatar.isNotEmpty()) AsyncImage(c.avatar, null,
+                                Modifier.size(36.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(c.author, color = Dim, fontSize = 12.sp)
+                                Text(c.content, color = Color.White, fontSize = 14.sp)
+                                Text("${c.timeText} · 赞 ${formatCount(c.likeCount)}" +
+                                    if (c.replyCount > 0) " · 回复 ${formatCount(c.replyCount)}" else "",
+                                    color = Dim, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
