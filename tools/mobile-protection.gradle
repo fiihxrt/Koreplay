@@ -283,6 +283,10 @@ abstract class SealMobileApk extends DefaultTask {
     static String capability(String path) {
         if (path ==~ /lib\/[^\/]+\/libandroidx\.graphics\.path\.so/) return 'ui'
         if (path.startsWith('assets/dexopt/') || path.startsWith('assets/licenses/')) return 'host'
+        // Icon fonts must live in the host APK: theme icons are font glyphs, and
+        // dynamically mounted plugin assets can fail to resolve after a plugin
+        // update, leaving blank glyphs (section chevron, back/tune buttons).
+        if (path.startsWith('assets/fonts/')) return 'host'
         if (path.startsWith('assets/chaquopy/') || path ==~ /lib\/[^\/]+\/.*(python|chaquopy).*\.so/) return 'python'
         if (path.startsWith('assets/nodejs/') || path ==~ /lib\/[^\/]+\/libnode(\.so|_bridge\.so|_runner\.so|_project_bridge\.so)/) return 'node'
         if (path.startsWith('assets/js/')) return 'quickjs'

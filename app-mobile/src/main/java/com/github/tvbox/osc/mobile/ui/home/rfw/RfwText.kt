@@ -4,7 +4,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -190,9 +192,32 @@ internal fun RfwText(e: RfwElement, modifier: Modifier) {
 /** Material Icons 字体：直接用 Flutter SDK 里的 MaterialIcons-Regular.otf，码位与 PeekPro 完全一致 */
 @Composable
 internal fun rememberMaterialIconsFamily(): FontFamily {
-    // 正式包的 fonts 在 UI 插件里，只有 Application 的 assets 挂到了插件资源
+    // fonts 打进本体 APK（mobile-protection.gradle 把 assets/fonts/ 归 host），
+    // 不再只靠 UI 插件的动态挂载 assets：插件更新后挂载/字体解析缓存失效时
+    // 字形会整片空白（分区箭头、分类页返回/筛选图标），布局还在、图标没了。
     val assets = LocalContext.current.applicationContext.assets
     return remember(assets) { FontFamily(Font("fonts/MaterialIcons-Regular.otf", assets)) }
+}
+
+private var cachedMaterialTypeface: android.graphics.Typeface? = null
+
+/** 照 DmFontIcon 的写法直接拿 Typeface 画字形，不走 Compose 字体解析缓存 */
+private fun materialTypeface(context: android.content.Context): android.graphics.Typeface? {
+    cachedMaterialTypeface?.let { return it }
+    val candidates = listOfNotNull(
+        context.applicationContext.assets,
+        com.github.tvbox.osc.mobile.bootstrap.CapabilityBootstrap.assets(),
+    )
+    for (assets in candidates) {
+        val tf = runCatching {
+            android.graphics.Typeface.createFromAsset(assets, "fonts/MaterialIcons-Regular.otf")
+        }.getOrNull()
+        if (tf != null) {
+            cachedMaterialTypeface = tf
+            return tf
+        }
+    }
+    return null
 }
 
 /** Icon：SizedBox(size,size) + Center + 字形；不受系统字体缩放影响 */
@@ -208,27 +233,31 @@ internal fun RfwIconGlyph(
     val s = size ?: theme.size
     val baseColor = color ?: theme.color
     val c = theme.opacity?.let { baseColor.copy(alpha = baseColor.alpha * it) } ?: baseColor
-    val material = rememberMaterialIconsFamily()
-    val density = LocalDensity.current
     val glyph = codePoint?.let { runCatching { String(Character.toChars(it.toInt())) }.getOrNull() }
+    val context = LocalContext.current
+    val typeface = remember(context) { materialTypeface(context) }
     FConstrained(RBoxConstraints.tightFor(s, s), modifier) {
         FAlign(RAlign.Center) {
-            if (glyph != null) {
-                val fs = with(density) { s.dp.toSp() }
-                BasicText(
-                    text = glyph,
-                    style = TextStyle(
-                        color = c,
-                        fontSize = fs,
-                        lineHeight = fs,
-                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                        fontFamily = if (fontFamily == "MaterialIcons" || fontFamily == null) material else (family(fontFamily) ?: material),
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    softWrap = false,
-                    overflow = TextOverflow.Visible,
-                    maxLines = 1,
-                )
+            if (glyph != null && typeface != null) {
+                androidx.compose.foundation.Canvas(Modifier.size(s.dp)) {
+                    val px = s.dp.toPx()
+                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        textSize = px
+                        color = android.graphics.Color.argb(
+                            (c.alpha * 255).toInt(),
+                            (c.red * 255).toInt(),
+                            (c.green * 255).toInt(),
+                            (c.blue * 255).toInt(),
+                        )
+                        this.typeface = typeface
+                        textAlign = android.graphics.Paint.Align.CENTER
+                    }
+                    val metrics = paint.fontMetrics
+                    val baseline = this.size.height / 2f - (metrics.ascent + metrics.descent) / 2f
+                    with(drawContext.canvas.nativeCanvas) {
+                        drawText(glyph, this@Canvas.size.width / 2f, baseline, paint)
+                    }
+                }
             }
         }
     }
