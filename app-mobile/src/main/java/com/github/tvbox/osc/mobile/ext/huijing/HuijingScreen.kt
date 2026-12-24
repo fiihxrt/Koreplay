@@ -163,14 +163,14 @@ object HuijingStore {
 }
 
 private enum class HjMode(val label: String, val sub: String) {
-    DRAMA("刷剧", "抖音 · 聚推 · 剧场"),
+    DRAMA("刷剧", "抖音 · 红果 · 剧场"),
     READ("阅听", "阅读 · 漫画 · 听书"),
     MUSIC("音乐", "推荐 · 榜单 · 歌单 · 搜索"),
 }
 
 private enum class HjTab(val label: String, val icon: ImageVector) {
     DOUYIN("抖音", Icons.Outlined.Explore),
-    JUTUI("聚推", Icons.Outlined.Explore),
+    JUTUI("红果", Icons.Outlined.Explore),
     THEATRE("剧场", Icons.Outlined.GridView),
     READ("阅读", Icons.Outlined.Book),
     COMIC("漫画", Icons.Outlined.Book),
@@ -601,7 +601,7 @@ private fun DyRail(
             modifier = Modifier.clickable { onComment() },
         ) {
             Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
-            Text(formatCount(commentCount), color = Color.White, fontSize = 12.sp)
+            Text("评论", color = Color.White, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(
@@ -630,7 +630,7 @@ private fun DyRail(
 }
 
 @Composable
-private fun ActionRail(liked: Boolean, likeCount: Long, commentCount: Long, onLike: () -> Unit) {
+private fun ActionRail(liked: Boolean, onLike: () -> Unit, onFullscreen: () -> Unit) {
     var fav by remember { mutableStateOf(false) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -641,14 +641,14 @@ private fun ActionRail(liked: Boolean, likeCount: Long, commentCount: Long, onLi
                 if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "点赞",
                 tint = if (liked) Accent else Color.White, modifier = Modifier.size(35.dp).clickable { onLike() },
             )
-            Text(formatCount(likeCount), color = Color.White, fontSize = 12.sp)
+            Text("点赞", color = Color.White, fontSize = 12.sp)
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Icon(Icons.Rounded.ChatBubble, "评论", tint = Color.White, modifier = Modifier.size(35.dp))
-            Text(formatCount(commentCount), color = Color.White, fontSize = 12.sp)
+            Text("评论", color = Color.White, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Icon(
@@ -659,8 +659,11 @@ private fun ActionRail(liked: Boolean, likeCount: Long, commentCount: Long, onLi
             Text("收藏", color = Color.White, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Icon(Icons.Rounded.Share, "分享", tint = Color.White, modifier = Modifier.size(32.dp))
-            Text("分享", color = Color.White, fontSize = 12.sp)
+            Icon(
+                Icons.Rounded.Fullscreen, "全屏", tint = Color.White,
+                modifier = Modifier.size(32.dp).clickable { onFullscreen() },
+            )
+            Text("全屏", color = Color.White, fontSize = 12.sp)
         }
     }
 }
@@ -946,12 +949,25 @@ private fun DyFeed(videos: List<HuijingApi.DyVideo>, onNeedMore: () -> Unit) {
 
 @Composable
 private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
-    val nav = LocalExtensionNavigator.current
     val pager = rememberPagerState(pageCount = { dramas.size })
     // 与抖音同：集中控制播放/预备，页面不读滑动状态；提前取下一条流，滑到只剩本机 prepare
     val players = remember { mutableMapOf<String, DyPlayer>() }
     val streams = remember { mutableStateMapOf<String, String>() }
     val streamErrors = remember { mutableStateMapOf<String, String>() }
+    var epSheetFor by remember { mutableStateOf<HuijingApi.Drama?>(null) }
+    val activity = LocalContext.current as? Activity
+    fun setDramaFullscreen(on: Boolean) {
+        HuijingStore.dyFullscreen = on
+        activity?.requestedOrientation =
+            if (on) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        HjLog.add("hongguo", "全屏=$on")
+    }
+    DisposableEffect(Unit) {
+        onDispose { if (HuijingStore.dyFullscreen) setDramaFullscreen(false) }
+    }
+    val epIndex = remember { mutableStateMapOf<String, Int>() }
+    val feedScope = rememberCoroutineScope()
     LaunchedEffect(dramas) {
         snapshotFlow { pager.currentPage }.collect { cur ->
             listOfNotNull(dramas.getOrNull(cur), dramas.getOrNull(cur + 1)).forEach { d ->
@@ -975,6 +991,7 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
             }
         }
     }
+    Box(Modifier.fillMaxSize()) {
     VerticalPager(
         state = pager,
         modifier = Modifier.fillMaxSize().clipToBounds(),
@@ -1024,19 +1041,22 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                 ) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp)) }
             }
             if (playError != null) Text(
-                "取流失败：$playError\n点海报进详情播放，日志在我的→诊断日志",
+                "取流失败：$playError\n点这里选集重试，日志在我的→诊断日志",
                 color = Color.White, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 36.dp)
                     .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.55f))
                     .clickable {
                         HuijingStore.addHistory(d.name)
-                        nav.openVod("hongguo_kore", d.id, d.name, d.pic)
+                        epSheetFor = d
                     }.padding(14.dp),
             )
-            if (isCurrent) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                ActionRail(liked, 0, 0) { liked = !liked }
+            if (HuijingStore.dyFullscreen && isCurrent) {
+                Box(Modifier.fillMaxSize().clickable { setDramaFullscreen(false) })
             }
-            if (isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
+            if (!HuijingStore.dyFullscreen && isCurrent) Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+                ActionRail(liked, onLike = { liked = !liked }, onFullscreen = { setDramaFullscreen(true) })
+            }
+            if (!HuijingStore.dyFullscreen && isCurrent) Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
                 Text(d.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 if (d.remark.isNotEmpty()) {
                     Spacer(Modifier.height(5.dp))
@@ -1044,22 +1064,39 @@ private fun DramaFeed(dramas: List<HuijingApi.Drama>) {
                 }
                 Spacer(Modifier.height(9.dp))
                 Text(
-                    "选集 ›", color = Color.White, fontSize = 13.sp,
+                    "选集 · 第${(epIndex[d.id] ?: 0) + 1}集 ›", color = Color.White, fontSize = 13.sp,
                     modifier = Modifier.clip(RoundedCornerShape(14.dp))
                         .background(Color.White.copy(alpha = 0.16f)).clickable {
                             HuijingStore.addHistory(d.name)
-                            nav.openVod("hongguo_kore", d.id, d.name, d.pic)
+                            epSheetFor = d
                         }.padding(horizontal = 11.dp, vertical = 4.dp),
                 )
             }
         }
     }
+    epSheetFor?.let { d ->
+        EpisodeSheet(d, epIndex[d.id] ?: 0, onClose = { epSheetFor = null }) { detail, idx ->
+            epSheetFor = null
+            epIndex[d.id] = idx
+            feedScope.launch {
+                runCatching {
+                    streams[d.id] = HuijingApi.hongguoEpisodePlayUrl(detail, detail.episodes[idx])
+                    streamErrors.remove(d.id)
+                }.onFailure {
+                    streamErrors[d.id] = it.message ?: "取流失败"
+                    HjLog.add("hongguo", "选集取流失败 ${d.name} 第${idx + 1}集 ${it.message}")
+                }
+            }
+        }
+    }
+}
+
 }
 
 // ---------------- 剧场：红果分类网格 ----------------
 @Composable
 private fun TheatrePane() {
-    val nav = LocalExtensionNavigator.current
+    var playing by remember { mutableStateOf<HuijingApi.Drama?>(null) }
     var cats by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var list by remember { mutableStateOf<List<HuijingApi.Drama>>(emptyList()) }
     var cat by remember { mutableStateOf("") }
@@ -1078,6 +1115,7 @@ private fun TheatrePane() {
         if (list.isEmpty() && error == null) error = "剧场暂无短剧海报（猫包红果返回空）\n确认猫包已加载，日志在我的→诊断日志"
         loading = false
     }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         SearchBar("搜短剧") { kw ->
             scope.launch {
@@ -1123,7 +1161,7 @@ private fun TheatrePane() {
             items(list) { d ->
                 Column(Modifier.clickable {
                     HuijingStore.addHistory(d.name)
-                    nav.openVod("hongguo_kore", d.id, d.name, d.pic)
+                    playing = d
                 }) {
                     Box {
                         AsyncImage(
@@ -1144,6 +1182,8 @@ private fun TheatrePane() {
                 }
             }
         }
+    }
+    playing?.let { d -> TheatrePlayer(d) { playing = null } }
     }
 }
 
@@ -1695,6 +1735,175 @@ private fun DyCommentSheet(video: HuijingApi.DyVideo, onClose: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+// ---------------- 红果选集抽屉（照聚多星 cn-eps：深色抽屉+集数网格，插件内播放不跳详情） ----------------
+@Composable
+private fun EpisodeSheet(
+    drama: HuijingApi.Drama,
+    currentIndex: Int,
+    onClose: () -> Unit,
+    onPick: (HuijingApi.DramaDetail, Int) -> Unit,
+) {
+    var detail by remember(drama.id) { mutableStateOf<HuijingApi.DramaDetail?>(null) }
+    var loading by remember(drama.id) { mutableStateOf(true) }
+    var error by remember(drama.id) { mutableStateOf<String?>(null) }
+    var reload by remember(drama.id) { mutableStateOf(0) }
+    LaunchedEffect(drama.id, reload) {
+        loading = true; error = null
+        runCatching { detail = HuijingApi.hongguoDetail(drama.id) }
+            .onFailure {
+                error = "选集加载失败：${it.message ?: ""}\n确认猫包已加载、红果可用，日志在我的→诊断日志"
+                HjLog.add("hongguo", "选集失败 ${drama.name} ${it.message}")
+            }
+        loading = false
+    }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { onClose() },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(0.68f)
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .background(Color(0xFF16161D)).clickable { }.padding(top = 14.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        drama.name, color = Color.White, fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        detail?.let { "共 ${it.episodes.size} 集 · 正在播放第 ${currentIndex + 1} 集" }
+                            ?: drama.remark,
+                        color = Dim, fontSize = 12.sp,
+                    )
+                }
+                Text("✕", color = Dim, fontSize = 17.sp, modifier = Modifier.clickable { onClose() }.padding(6.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            when {
+                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Accent)
+                }
+                error != null -> Text(
+                    "${error!!}\n\n点这里重试", color = Dim, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)
+                        .clickable { reload++ },
+                )
+                detail == null || detail!!.episodes.isEmpty() -> Text(
+                    "暂无集数", color = Dim, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                )
+                else -> LazyVerticalGrid(
+                    GridCells.Fixed(5),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    itemsIndexed(detail!!.episodes) { idx, ep ->
+                        val cur = idx == currentIndex
+                        Box(
+                            Modifier.clip(RoundedCornerShape(10.dp))
+                                .background(if (cur) Accent else Card)
+                                .clickable { onPick(detail!!, idx) }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                ep.name.removePrefix("第").removeSuffix("集").ifEmpty { "${idx + 1}" },
+                                color = if (cur) Color.White else Dim,
+                                fontSize = 14.sp,
+                                fontWeight = if (cur) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------- 剧场插件内播放：点海报进播放页，选集抽屉切集，不跳壳子详情 ----------------
+@Composable
+private fun TheatrePlayer(drama: HuijingApi.Drama, onBack: () -> Unit) {
+    var detail by remember(drama.id) { mutableStateOf<HuijingApi.DramaDetail?>(null) }
+    var epIndex by remember(drama.id) { mutableStateOf(0) }
+    var stream by remember(drama.id) { mutableStateOf("") }
+    var error by remember(drama.id) { mutableStateOf<String?>(null) }
+    var showSheet by remember(drama.id) { mutableStateOf(false) }
+    var firstFrame by remember(drama.id, stream) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    fun playEp(idx: Int) {
+        val d = detail ?: return
+        epIndex = idx; stream = ""; error = null
+        scope.launch {
+            runCatching { stream = HuijingApi.hongguoEpisodePlayUrl(d, d.episodes[idx]) }
+                .onFailure { error = "取流失败：${it.message ?: ""}"; HjLog.add("hongguo", "剧场取流失败 ${drama.name} 第${idx + 1}集 ${it.message}") }
+        }
+    }
+    LaunchedEffect(drama.id) {
+        runCatching {
+            detail = HuijingApi.hongguoDetail(drama.id)
+            playEp(0)
+        }.onFailure { error = "详情加载失败：${it.message ?: ""}\n确认猫包已加载、红果可用" }
+    }
+    val player = remember(drama.id, stream) {
+        if (stream.isEmpty()) null else DyPlayer(context, stream, tag = "hongguo-theatre")
+    }
+    DisposableEffect(player) {
+        player?.prepare(); player?.setPlaying(true)
+        onDispose { player?.release() }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (player != null) AndroidView(
+            factory = { player.onFirstFrame = { firstFrame = true }; player.view },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (!firstFrame) {
+            AsyncImage(drama.pic, drama.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (error == null) Box(
+                Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp)) }
+        }
+        if (error != null) Text(
+            "$error\n点这里重试", color = Color.White, fontSize = 13.sp,
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 36.dp)
+                .clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.55f))
+                .clickable { if (detail == null) showSheet = false else playEp(epIndex) }.padding(14.dp),
+        )
+        Text(
+            "‹ 返回", color = Color.White, fontSize = 15.sp,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 18.dp)
+                .clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.35f))
+                .clickable { onBack() }.padding(horizontal = 11.dp, vertical = 5.dp),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 62.dp, bottom = 18.dp)) {
+            Text(drama.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(5.dp))
+            Text(
+                detail?.let { "第 ${epIndex + 1} 集 / 共 ${it.episodes.size} 集" } ?: drama.remark,
+                color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(9.dp))
+            Text(
+                "选集 ›", color = Color.White, fontSize = 13.sp,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.16f)).clickable { showSheet = true }
+                    .padding(horizontal = 11.dp, vertical = 4.dp),
+            )
+        }
+        if (showSheet) EpisodeSheet(drama, epIndex, onClose = { showSheet = false }) { d, idx ->
+            detail = d; showSheet = false; playEp(idx)
         }
     }
 }

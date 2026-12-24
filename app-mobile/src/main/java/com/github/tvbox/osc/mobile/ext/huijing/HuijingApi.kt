@@ -108,35 +108,52 @@ object HuijingApi {
         return out
     }
 
-    /** 聚推真播放：detail 取首集 vid -> play 拿代理流；kore 源失败自动试另一个红果源 hongguo。 */
-    suspend fun hongguoFirstPlayUrl(dramaId: String): String {
+    /** 红果一集：集名 + vid（detail vod_play_url 解析）。 */
+    data class Episode(val name: String, val vid: String)
+
+    /** 红果详情：来源 key/线路 flag/集数列表，插件内选集播放用，不跳壳子详情。 */
+    data class DramaDetail(
+        val key: String, val flag: String, val episodes: List<Episode>,
+        val name: String, val pic: String, val remark: String, val content: String,
+    )
+
+    /** detail 取集数：kore 源失败/空集自动试另一个红果源 hongguo（猫包 v300 游客重置在 spider 内）。 */
+    suspend fun hongguoDetail(dramaId: String): DramaDetail {
         var lastError: Exception? = null
         for (key in listOf("hongguo_kore", "hongguo")) {
             try {
-                return hongguoPlayFrom(key, dramaId)
+                val detail = postJson(
+                    "http://127.0.0.1:36987/spider/$key/3/detail",
+                    JSONObject().put("id", dramaId),
+                )
+                val vod = detail.optJSONArray("list")?.optJSONObject(0) ?: detail
+                val flag = vod.optString("vod_play_from").split("$$$").firstOrNull() ?: ""
+                val line = vod.optString("vod_play_url").split("$$$").firstOrNull() ?: ""
+                val eps = line.split("#").mapNotNull { part ->
+                    val vid = part.substringAfterLast("$").trim()
+                    if (vid.isEmpty()) null
+                    else Episode(part.substringBeforeLast("$").trim().ifEmpty { "第${vid}集" }, vid)
+                }
+                HjLog.add("hongguo", "$key detail id=$dramaId 线路=$flag 集数=${eps.size}")
+                check(eps.isNotEmpty()) { "红果详情无集数" }
+                return DramaDetail(
+                    key, flag, eps,
+                    vod.optString("vod_name"), vod.optString("vod_pic"),
+                    vod.optString("vod_remarks"), vod.optString("vod_content"),
+                )
             } catch (e: Exception) {
                 lastError = e
-                HjLog.add("hongguo", "$key 取流失败 ${e.javaClass.simpleName} ${e.message}")
+                HjLog.add("hongguo", "$key detail失败 ${e.javaClass.simpleName} ${e.message}")
             }
         }
-        throw lastError ?: IllegalStateException("红果取流失败")
+        throw lastError ?: IllegalStateException("红果详情失败")
     }
 
-    private suspend fun hongguoPlayFrom(key: String, dramaId: String): String {
-        val detail = postJson(
-            "http://127.0.0.1:36987/spider/$key/3/detail",
-            JSONObject().put("id", dramaId),
-        )
-        val vod = detail.optJSONArray("list")?.optJSONObject(0) ?: detail
-        val playUrl = vod.optString("vod_play_url")
-        val firstEp = playUrl.split("$$$").firstOrNull()?.split("#")?.firstOrNull() ?: ""
-        val vid = firstEp.substringAfterLast("$").trim()
-        HjLog.add("hongguo", "$key detail id=$dramaId 首集vid=${vid.take(32)} 线路=${vod.optString("vod_play_from")} 集数=${playUrl.split("#").size}")
-        check(vid.isNotEmpty()) { "红果详情无集地址" }
+    /** 点集取流：play 拿代理流，画质多档挑中间档首帧快。 */
+    suspend fun hongguoEpisodePlayUrl(detail: DramaDetail, ep: Episode): String {
         val play = postJson(
-            "http://127.0.0.1:36987/spider/$key/3/play",
-            JSONObject().put("flag", vod.optString("vod_play_from").split("$$$").firstOrNull() ?: "")
-                .put("id", vid),
+            "http://127.0.0.1:36987/spider/${detail.key}/3/play",
+            JSONObject().put("flag", detail.flag).put("id", ep.vid),
         )
         val urlNode = play.opt("url")
         val urls = when (urlNode) {
@@ -144,11 +161,16 @@ object HuijingApi {
                 .filter { it.isNotEmpty() }
             else -> listOf(play.optString("url")).filter { it.isNotEmpty() }
         }.map { if (it.startsWith("/")) "http://127.0.0.1:36987$it" else it }
-        // 画质档多档挑中间档，首帧快；只有一档就用它
         val url = urls.getOrNull(urls.size / 2) ?: ""
-        HjLog.add("hongguo", "$key play 档数=${urls.size} 流=${if (url.isEmpty()) "空" else url.substringBefore('?').takeLast(60)}")
+        HjLog.add("hongguo", "${detail.key} play ${ep.name} 档数=${urls.size} 流=${if (url.isEmpty()) "空" else url.substringBefore('?').takeLast(60)}")
         check(url.isNotEmpty()) { "红果 play 无流地址" }
         return url
+    }
+
+    /** 聚推真播放：detail 首集 -> play 代理流。 */
+    suspend fun hongguoFirstPlayUrl(dramaId: String): String {
+        val detail = hongguoDetail(dramaId)
+        return hongguoEpisodePlayUrl(detail, detail.episodes.first())
     }
 
     // ---------- 阅漫：鸭鸭漫画（光鸭「漫画」夹，猫包 gn-gy） ----------
