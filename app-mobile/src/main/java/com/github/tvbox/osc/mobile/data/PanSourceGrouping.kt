@@ -74,11 +74,22 @@ return null
 
 /**
 * 按网盘变体分组；不适合三排时返回 null，调用方保持原两排不回归：
-* 线路不足 2 条、或带网盘特征的线路不足 2 条（如单条夸克 + 一条官方线）都不分组。
+* 单条变体·纯名也分组出两排；带网盘特征不足 2 条的混合线（如单条夸克 + 一条官方线）不分组。
 * 分组时无网盘特征的线路归「其他」组，组序按各组首条线路的出现顺序。
 */
 internal fun panSourceGroups(sources: List<PlaySource>): List<PanSourceGroup>? {
-if (sources.size < 2) return null
+// 单变体单线路（夸克·正片）也出网盘+线路两排，不折叠成播放源一条
+// （Kimura 2026-12-25 真机《末路兼职》）；非网盘单线保持原显示。
+if (sources.size == 1) {
+val flag = sources[0].flag.trim()
+val group = panGroupName(flag)
+val dot = flag.indexOf('·')
+if (group != null && dot > 0 && flag.substring(dot + 1).trim().isNotEmpty()) {
+return listOf(PanSourceGroup(group, listOf(0)))
+}
+return null
+}
+if (sources.isEmpty()) return null
 val names = sources.map { panGroupName(it.flag)}
 if (names.count { it!= null} < 2) return null
 val grouped = LinkedHashMap<String, MutableList<Int>>()
