@@ -375,6 +375,13 @@ object NodeJsSpiderEngine : NodePlugin {
     // ── 启动流程 ─────────────────────────────────────────────────────────
     private suspend fun startLocked(context: Context, target: String, forceRefresh: Boolean) {
         val startAt = SystemClock.elapsedRealtime()
+        // Cat packages bind the same fixed ports (main/config/auxiliary), so
+        // two resident workers cannot coexist: the incoming package dies on
+        // EADDRINUSE and the recycle-retry path proved unreliable on device
+        // (switching between two local packages failed until one was
+        // deleted). Fully stop every other worker before starting/reusing
+        // the target; switching back restarts that package cleanly.
+        stopOtherWorkersLocked(target)
         runningInstances[target]?.let { existing ->
             // The manager may briefly report "starting"/no entry while a
             // resident worker is already listening (especially immediately

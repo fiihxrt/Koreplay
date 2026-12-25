@@ -27,7 +27,15 @@ try {
   if (fs.existsSync(managerLogPath)) managerLogBytes = fs.statSync(managerLogPath).size;
 } catch (_) {}
 function appendManagerLog(level, args) {
-  if (managerLogBytes > 192 * 1024) return;
+  if (managerLogBytes > 192 * 1024) {
+    // Rotate instead of going silent forever: a capped log left the
+    // switch-failure dialog showing days-old lines with no current error.
+    try {
+      const tail = fs.readFileSync(managerLogPath, 'utf8').split('\n').slice(-200).join('\n');
+      fs.writeFileSync(managerLogPath, tail + '\n', 'utf8');
+      managerLogBytes = Buffer.byteLength(tail);
+    } catch (_) { managerLogBytes = 0; }
+  }
   try {
     const text = args
       .map((value) => {

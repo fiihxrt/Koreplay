@@ -114,7 +114,13 @@ function redact(text) {
 }
 
 function appendServiceLog(text) {
-  if (logBytes > 256 * 1024) return;
+  if (logBytes > 256 * 1024) {
+    try {
+      const tail = fs.readFileSync(serviceLogPath, 'utf8').split('\n').slice(-200).join('\n');
+      fs.writeFileSync(serviceLogPath, tail + '\n', 'utf8');
+      logBytes = Buffer.byteLength(tail);
+    } catch (_) { logBytes = 0; }
+  }
   try {
     const line = `${new Date().toISOString()} ${redact(text)}\n`;
     fs.appendFileSync(serviceLogPath, line, 'utf8');
