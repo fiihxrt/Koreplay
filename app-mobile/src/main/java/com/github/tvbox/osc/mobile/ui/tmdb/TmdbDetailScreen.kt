@@ -119,8 +119,11 @@ internal fun TmdbDetailScreen(
     onInlineEpisodeClick: () -> Unit = {},
     hazeState: dev.chrisbanes.haze.HazeState? = null,
     previewPlayback: TmdbPreviewPlayback? = null,
+    // 推荐页自动绑定站源后 vodRef 才就位：VM key 用进页时的关联保持不变，
+    // 同一个 VM 只补绑内联站源（start 不重拉 TMDB 详情），页面不闪骨架重载。
+    stableBindingRef: TmdbVodRef? = vodRef,
 ) {
-    val binding = TmdbPlaybackBinding.from(tmdbId, isMovie, vodRef)
+    val binding = TmdbPlaybackBinding.from(tmdbId, isMovie, stableBindingRef)
     val vm: TmdbDetailViewModel = viewModel(key = binding.viewModelKey)
     // 沉浸海报整页深色底（样式一/二同语言），系统栏图标固定浅色
     SystemBarIconClaim(lightIcons = true)

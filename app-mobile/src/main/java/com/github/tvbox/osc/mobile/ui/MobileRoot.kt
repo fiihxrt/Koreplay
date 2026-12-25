@@ -167,6 +167,7 @@ import com.github.tvbox.osc.mobile.ui.tmdb.TmdbPlaybackBinding
 import com.github.tvbox.osc.mobile.ui.tmdb.TmdbSeasonScreen
 import com.github.tvbox.osc.mobile.ui.tmdb.TmdbSourceMatchScreen
 import com.github.tvbox.osc.mobile.ui.tmdb.TmdbVodRef
+import com.github.tvbox.osc.mobile.ui.tmdb.selectAutoBindCandidate
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -333,6 +334,7 @@ fun MobileRoot() {
     var tmdbPendingItem by remember { mutableStateOf<VodItem?>(null) }
     var tmdbNetworkError by remember { mutableStateOf<TmdbNavAction.NetworkError?>(null) }
     var tmdbEditMatchFor by remember { mutableStateOf<TmdbRoute.Detail?>(null) }
+    var tmdbEditMatchTitle by remember { mutableStateOf("") }
     var personSheet by remember { mutableStateOf<Pair<Int, String?>?>(null) }
     // 简介超链接的分类页：站源 + 链接
     var vodLinkCategory by remember { mutableStateOf<Pair<String, com.github.tvbox.osc.mobile.ui.detail.VodLinkSpan>?>(null) }
@@ -1769,7 +1771,7 @@ fun MobileRoot() {
                     navForward = true
                     tmdbStack = tmdbStack + TmdbRoute.Detail(id, isMovie, null)
                 },
-                onOpenEditMatch = { route -> tmdbEditMatchFor = route },
+                onOpenEditMatch = { route, title -> tmdbEditMatchFor = route; tmdbEditMatchTitle = title },
                 onSkipTmdb = { ref ->
                     // 元数据加载失败也能直接拉取站源详情，不再经过 TMDB 导航或播放流程。
                     val item = VodItem(
@@ -1817,6 +1819,17 @@ fun MobileRoot() {
                     }
                 },
                 onOpenPersonSheet = { personId, name -> personSheet = personId to name },
+                onAutoBindSource = { title, year ->
+                    // 推荐页详情自动绑定站源：与无站源播放同一绑定源快搜，
+                    // 只绑能确定是同一部的结果，绑上后与站源页详情同一套数据
+                    // （选集面板/线路正片/收藏/内联播放）。
+                    val boundKey = com.github.tvbox.osc.mobile.extension.MobileExtensions.registry
+                        .preferredPlaySource()?.sourceKey.orEmpty()
+                    if (boundKey.isEmpty() ||
+                        com.github.tvbox.osc.api.ApiConfig.get().getSource(boundKey) == null
+                    ) null else selectAutoBindCandidate(searchVm.quickSearch(title, boundKey), title, year)
+                        ?.let { TmdbVodRef(it.sourceKey, it.id, it.name, it.pic) }
+                },
                 onPlayWithoutSource = { meta ->
                     // 无关联站源：
                     // 有绑定站源→只在该源快搜，1 个结果直接进 VOD 详情播放、多个弹窗选、
@@ -2020,7 +2033,7 @@ fun MobileRoot() {
     // 编辑匹配弹窗（TMDB 详情页）
     tmdbEditMatchFor?.let { route ->
         TmdbEditMatchSheet(
-            defaultQuery = route.vodRef?.vodName ?: "",
+            defaultQuery = route.vodRef?.vodName ?: tmdbEditMatchTitle,
             sourceKey = route.vodRef?.sourceKey,
             vodId = route.vodRef?.vodId ?: "",
             onDismiss = { tmdbEditMatchFor = null },
@@ -2135,11 +2148,12 @@ private fun TmdbStackHost(
     onOpenPerson: (Int) -> Unit,
     onOpenSeason: (Int, Int) -> Unit,
     onOpenItem: (Int, Boolean) -> Unit,
-    onOpenEditMatch: (TmdbRoute.Detail) -> Unit,
+    onOpenEditMatch: (TmdbRoute.Detail, String) -> Unit,
     onPlayVod: (TmdbVodRef, TmdbPlayMeta) -> Unit,
     onOpenPersonSheet: (Int, String?) -> Unit,
     onPlayWithoutSource: (TmdbPlayMeta) -> Unit,
     onSkipTmdb: (TmdbVodRef) -> Unit,
+    onAutoBindSource: suspend (String, Int?) -> TmdbVodRef?,
 ) {
     when (top) {
         is TmdbRoute.Person -> WithUiStyle(UiStyle.CLASSIC) {
@@ -2170,6 +2184,7 @@ private fun TmdbStackHost(
             onOpenPersonSheet = onOpenPersonSheet,
             onPlayWithoutSource = onPlayWithoutSource,
             onSkipTmdb = onSkipTmdb,
+            onAutoBindSource = onAutoBindSource,
         )
     }
 }
@@ -2197,12 +2212,14 @@ internal fun TmdbDetailWithPlay(
     onOpenPerson: (Int) -> Unit,
     onOpenSeason: (Int, Int) -> Unit,
     onOpenItem: (Int, Boolean) -> Unit,
-    onOpenEditMatch: (TmdbRoute.Detail) -> Unit,
+    onOpenEditMatch: (TmdbRoute.Detail, String) -> Unit,
     onPlayVod: (TmdbVodRef, TmdbPlayMeta) -> Unit,
     onOpenPersonSheet: (Int, String?) -> Unit,
     onPlayWithoutSource: (TmdbPlayMeta) -> Unit,
     onSkipTmdb: (TmdbVodRef) -> Unit,
+    onAutoBindSource: suspend (String, Int?) -> TmdbVodRef?,
 ) {
+    // binding 只作 VM key：用进页时的关联，推荐页自动绑定后不换 VM、不重拉详情
     val binding = TmdbPlaybackBinding.from(route.tmdbId, route.isMovie, route.vodRef)
     val vm: TmdbDetailViewModel = viewModel(key = binding.viewModelKey)
     // Read both states during composition even before the inline binding is ready.
@@ -2212,7 +2229,20 @@ internal fun TmdbDetailWithPlay(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val inlineMode = TmdbStore.inlinePlaybackActive && route.vodRef != null
+    // 推荐页（route 无站源）详情加载后自动在绑定源快搜绑定同一部，
+    // 绑上后 effectiveRef 与站源页进来的 vodRef 完全同路：内联选集/线路正片/
+    // 收藏/播放都走同一套。绑不上保持无站源，图标排照常出（Style2 已去门控）。
+    var autoBoundRef by remember(route.tmdbId, route.isMovie, route.vodRef) { mutableStateOf<TmdbVodRef?>(null) }
+    var autoBindAttempted by remember(route.tmdbId, route.isMovie, route.vodRef) { mutableStateOf(false) }
+    val effectiveRef = route.vodRef ?: autoBoundRef
+    LaunchedEffect(route.tmdbId, route.isMovie, route.vodRef, state.loading, state.title) {
+        if (route.vodRef != null || autoBindAttempted || state.loading) return@LaunchedEffect
+        val title = state.title.takeIf { it.isNotBlank() && it != "未知" } ?: return@LaunchedEffect
+        autoBindAttempted = true
+        autoBoundRef = onAutoBindSource(title, state.date?.take(4)?.toIntOrNull())
+    }
+
+    val inlineMode = TmdbStore.inlinePlaybackActive && effectiveRef != null
     var previewSourceIndex by remember(binding, inlineMode) { mutableIntStateOf(inline.sourceIndex) }
     var episodeSheetOpen by remember(binding, inlineMode) { mutableStateOf(false) }
     // 选集面板两段式关闭：先收动画（统一 320ms）再卸载
@@ -2240,7 +2270,7 @@ internal fun TmdbDetailWithPlay(
     LaunchedEffect(vm, binding, inlineMode) {
         if (inlineMode) {
             // Bind before loading, including when inline mode is enabled on an existing page.
-            vm.start(route.tmdbId, route.isMovie, route.vodRef)
+            vm.start(route.tmdbId, route.isMovie, effectiveRef)
             vm.loadInlineVod()
         }
     }
@@ -2263,7 +2293,7 @@ internal fun TmdbDetailWithPlay(
 
     fun hasCurrentInlineBinding(): Boolean = inlineMode && inlinePlayback.active &&
         inlinePlayback.binding == binding &&
-        vm.isInlineBoundTo(route.tmdbId, route.isMovie, route.vodRef)
+        vm.isInlineBoundTo(route.tmdbId, route.isMovie, effectiveRef)
 
     val resume = route.historyResume
     fun playInlineEpisode(
@@ -2309,7 +2339,7 @@ internal fun TmdbDetailWithPlay(
                 vm.selectInlineQuality(payload.qualityIndex)
             }
             val meta = vm.state.value
-            val title = meta.tv?.name ?: meta.movie?.title ?: route.vodRef?.vodName.orEmpty().ifBlank { current.info?.name.orEmpty() }
+            val title = meta.tv?.name ?: meta.movie?.title ?: effectiveRef?.vodName.orEmpty().ifBlank { current.info?.name.orEmpty() }
             val full = payload.request.copy(
                 title = "$title · ${episode.name}",
                 requestId = requestId,
@@ -2328,7 +2358,7 @@ internal fun TmdbDetailWithPlay(
         if (inline.sources.isEmpty()) {
             if (inline.loadFailed) {
                 resume.consumed = true
-                route.vodRef?.let(onSkipTmdb)
+                effectiveRef?.let(onSkipTmdb)
             }
             return@LaunchedEffect
         }
@@ -2441,7 +2471,7 @@ internal fun TmdbDetailWithPlay(
     } else null
 
     fun doPlay() {
-        val ref = route.vodRef
+        val ref = effectiveRef
         val meta = TmdbPlayMeta(
             tmdbId = route.tmdbId,
             isMovie = route.isMovie,
@@ -2498,18 +2528,21 @@ internal fun TmdbDetailWithPlay(
                 TmdbDetailScreen(
                     tmdbId = route.tmdbId,
                     isMovie = route.isMovie,
-                    vodRef = route.vodRef,
+                    vodRef = effectiveRef,
+                    stableBindingRef = route.vodRef,
                     onBack = onBack,
                     onPlay = ::doPlay,
                     onOpenPerson = onOpenPerson,
                     onOpenSeason = onOpenSeason,
                     onOpenItem = onOpenItem,
-                    onOpenEditMatch = { onOpenEditMatch(route) },
-                    onSkipTmdb = route.vodRef?.let { ref -> { onSkipTmdb(ref) } },
+                    onOpenEditMatch = { onOpenEditMatch(route.copy(vodRef = effectiveRef), state.title) },
+                    onSkipTmdb = effectiveRef?.let { ref -> { onSkipTmdb(ref) } },
                     portraitArtwork = portraitArtwork,
                     inlineCanShowEpisodes = hasCurrentInlineBinding() && inline.sources.isNotEmpty(),
                     previewPlayback = preview,
-                    onInlineEpisodeClick = { episodeSheetOpen = true },
+                    onInlineEpisodeClick = {
+                        if (hasCurrentInlineBinding() && inline.sources.isNotEmpty()) episodeSheetOpen = true
+                    },
                     hazeState = hazeState,
                 )
             }

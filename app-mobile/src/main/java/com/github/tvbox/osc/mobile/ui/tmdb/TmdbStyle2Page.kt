@@ -197,6 +197,7 @@ internal fun TmdbStyle2Page(
     val pickerHaze = rememberHazeState()
     var picker by remember(tmdbId, isMovie) { mutableStateOf<Style2PickerRequest?>(null) }
     var pageOrigin by remember { mutableStateOf(IntOffset.Zero) }
+    var bodyWindowY by remember(tmdbId, isMovie) { mutableIntStateOf(0) }
     var rawMedia by remember(tmdbId, isMovie) { mutableStateOf<JSONObject?>(null) }
     var ratings by remember(tmdbId, isMovie) { mutableStateOf(JSONArray()) }
     var parentalGuide by remember(tmdbId, isMovie) { mutableStateOf(JSONArray()) }
@@ -375,8 +376,7 @@ internal fun TmdbStyle2Page(
     ) { loading ->
         if (loading) {
             TmdbStyle2Skeleton(landscape, screenWidth, screenHeight, showEpisodes = !isMovie,
-                secondaryActionCount = 1 + (if (vodRef != null) 1 else 0) + (if (canShowEpisodes) 1 else 0) +
-                    (if (canShowEpisodes || landscape) actions.size else 0), onBack = onBack,
+                secondaryActionCount = 1 + (if (!isMovie || canShowEpisodes) 1 else 0) + actions.size + 1, onBack = onBack,
                 title = state.title.takeUnless { it == "未知" } ?: vodRef?.vodName)
             return@AnimatedContent
         }
@@ -494,10 +494,18 @@ internal fun TmdbStyle2Page(
                         val infoWidth = (width * .4f).coerceIn(400.dp, 520.dp)
                         val infoAlignment = if (landscape) Alignment.Start else Alignment.CenterHorizontally
                         val infoTextAlignment = if (landscape) TextAlign.Start else TextAlign.Center
+                        // 推荐页与站源页同一套图标排：搜索(编辑匹配)/选集/追更/评论/刷新，
+                        // 不因无站源关联而藏图标。选集有内联站源时开选集面板（站源页同款），
+                        // 还没绑定到站源时滚到下方分集区选集，不做假图标。
                         val secondary = buildList {
-                            if (vodRef != null) add(Style2HeroAction(Style2MatchGlyph, "编辑匹配", onOpenEditMatch))
-                            if (canShowEpisodes) add(Style2HeroAction(Style2EpisodesGlyph, "选集", onEpisodes))
-                            if (canShowEpisodes || landscape) actions.forEach { action -> add(Style2HeroAction(when (action.id) {
+                            add(Style2HeroAction(Style2MatchGlyph, "编辑匹配", onOpenEditMatch))
+                            if (!isMovie || canShowEpisodes) add(Style2HeroAction(Style2EpisodesGlyph, "选集") {
+                                if (canShowEpisodes) onEpisodes()
+                                else scope.launch {
+                                    scroll.animateScrollTo((scroll.value + bodyWindowY - pageOrigin.y).coerceAtLeast(0))
+                                }
+                            })
+                            actions.forEach { action -> add(Style2HeroAction(when (action.id) {
                                 "zhuiju.follow" -> Style2FollowGlyph; "zhuiju.review" -> Style2ReviewGlyph; else -> action.icon
                             }, action.label) { onAction(action) }) }
                             add(Style2HeroAction(Style2RefreshGlyph, if (landscape) "切换剧照" else "切换海报", cycleArtwork))
@@ -576,6 +584,7 @@ internal fun TmdbStyle2Page(
                         }
                     }
 
+                    Column(Modifier.fillMaxWidth().onGloballyPositioned { bodyWindowY = it.positionInWindow().y.roundToInt() }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Style2DetailBody(
                         state = state.copy(images = pageImages), media = rawMedia, isMovie = isMovie, landscape = landscape,
                         screenWidth = screenWidth, metrics = metrics, parentalGuide = parentalGuide,
@@ -594,6 +603,7 @@ internal fun TmdbStyle2Page(
                         onLogoPreviewConsumed = { logoPreviewRequest = null },
                         pickerKind = picker?.kind, onPickerChange = { picker = it },
                     )
+                    }
                 }
             }
             val navGutter = metrics.navGutter
@@ -886,7 +896,7 @@ private fun Style2SeasonEpisodes(
             }.distinctUntilChanged().collect { selectedIndex = it.coerceIn(0, (episodes.size - 1).coerceAtLeast(0)) }
         }
         LaunchedEffect(selectedIndex / 10, episodes.size) {
-            if (episodes.size > 10) ranges.animateScrollToItem(selectedIndex / 10)
+            if (episodes.size > 1) ranges.animateScrollToItem(selectedIndex / 10)
         }
         Column {
             Row(Modifier.fillMaxWidth().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (landscape) 14.dp else 8.dp)) {
@@ -930,7 +940,8 @@ private fun Style2SeasonEpisodes(
                     }
                 }
             }
-            if (episodes.size > 10) LazyRow(state = ranges, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            // 集数分段按真实集数出（1-10/11-12 同款算法）：只要多于 1 集就出，不再 >10 才出
+            if (episodes.size > 1) LazyRow(state = ranges, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items((episodes.size + 9) / 10) { range ->
                     val start = range * 10
