@@ -463,7 +463,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             val client = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
             val req = Request.Builder().url(url)
                 .apply { if (ua.isNotBlank()) header("User-Agent", ua) }.build()
-            client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
+            client.newCall(req).execute().use { if (it.isSuccessful) it.body()?.string() else null }
         }.getOrNull()
     }
 
@@ -627,7 +627,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                     val finalUrl = url.ifBlank { liveLocalPath }
                     val text = if (url.isNotBlank()) fetchText(url, o.optString("ua").trim())
                         else withContext(Dispatchers.IO) { runCatching { File(liveLocalPath).readText() }.getOrNull() }
-                    val ch = text?.let { countChannels(it) } ?: 0
+                    val ch: Int = text?.let { countChannels(it) } ?: 0
                     val name = nameIn.ifBlank {
                         if (url.isNotBlank()) hostOf(url) else liveLocalName.substringBeforeLast('.')
                     }
@@ -792,5 +792,7 @@ private fun md5(value: String): String =
     MessageDigest.getInstance("MD5").digest(value.toByteArray())
         .joinToString("") { "%02x".format(it) }
 
-/** 站源类型选择器：T0 / T1 / T4（照接口配置自定义站源写法）。 */
-@Composable
+private fun normUrl(raw: String): String {
+    val u = raw.trim()
+    return if (u.isEmpty() || u.startsWith("http://") || u.startsWith("https://") || u.startsWith("/") || u.startsWith("file:")) u else "https://$u"
+}
