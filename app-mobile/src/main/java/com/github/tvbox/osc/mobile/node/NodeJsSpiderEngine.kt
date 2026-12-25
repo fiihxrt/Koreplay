@@ -373,8 +373,18 @@ object NodeJsSpiderEngine : NodePlugin {
     }
 
     // ── 启动流程 ─────────────────────────────────────────────────────────
-    private suspend fun startLocked(context: Context, target: String, forceRefresh: Boolean) {
+    private suspend fun startLocked(
+        context: Context,
+        target: String,
+        forceRefresh: Boolean,
+        cacheRetried: Boolean = false,
+    ) {
         val startAt = SystemClock.elapsedRealtime()
+        // Report progress before stopping the previous package: that stop
+        // used to run under the previous state, so a slow/stale stop left
+        // the dialog frozen on "正在启动 Node.js 服务..." with no step.
+        setState(NodePhase.Preparing, step = "正在停止上一个接口...", url = target,
+            port = 0, siteCount = 0, error = null, perf = emptyMap())
         // Cat packages bind the same fixed ports (main/config/auxiliary), so
         // two resident workers cannot coexist: the incoming package dies on
         // EADDRINUSE and the recycle-retry path proved unreliable on device
@@ -558,6 +568,21 @@ object NodeJsSpiderEngine : NodePlugin {
                 if (configUrl == target) clearActiveBinding()
             }
             File(dir, "server_port.txt").delete()
+            if (!cacheRetried && error !is CancellationException &&
+                NodeJsApiStore.activeUrl() == target
+            ) {
+                // Self-heal stale regenerable cache (compile cache, startup
+                // HTTP cache, stale port files from a previous host build)
+                // and retry once instead of leaving the user to clear the
+                // interface cache by hand.
+                Log.w(TAG, "start failed, clearing regenerable cache and retrying once: ${error.message}")
+                setState(NodePhase.Preparing, step = "启动失败，正在清理旧缓存并重试...", url = target,
+                    port = 0, siteCount = 0, error = null, perf = perf)
+                NodeRuntimeFiles.clearRegenerableCache(dir)
+                killPackageChildProcesses()
+                startLocked(context, target, forceRefresh = true, cacheRetried = true)
+                return
+            }
             setState(
                 NodePhase.Error,
                 step = "",
@@ -588,6 +613,9 @@ object NodeJsSpiderEngine : NodePlugin {
             }
             round++
             for (port in candidates) {
+                // Probing many stale auxiliary ports sequentially must not
+                // stretch the ready timeout into minutes of "启动中".
+                if (SystemClock.elapsedRealtime() >= deadline) break
                 try {
                     return port to getConfigAt(port)
                 } catch (error: Exception) {
@@ -696,11 +724,15 @@ object NodeJsSpiderEngine : NodePlugin {
             }
         NodeServiceManager.stopOtherServices(serviceId(target))
         if (occupiedBefore.isNotEmpty()) {
-            var still = waitPortsFree(occupiedBefore, 5_000L)
+            // Auxiliary ports held by leftover child processes (sing-box /
+            // PanSou) must not burn the full wait on every switch: brief
+            // grace, kill children, brief wait, then start anyway — the
+            // worker tolerates an auxiliary bind failure once main is up.
+            var still = waitPortsFree(occupiedBefore, 1_500L)
             if (still.isNotEmpty()) {
                 Log.w(TAG, "ports still occupied after stopping other workers: $still, killing package child processes")
                 killPackageChildProcesses()
-                still = waitPortsFree(still.toSet(), 3_000L)
+                still = waitPortsFree(still.toSet(), 2_000L)
                 if (still.isNotEmpty()) Log.w(TAG, "ports still occupied after killing children: $still")
             }
         }

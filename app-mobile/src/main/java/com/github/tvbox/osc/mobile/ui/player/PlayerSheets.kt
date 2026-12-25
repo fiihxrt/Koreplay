@@ -359,7 +359,7 @@ internal fun PlayerSheets(
         }
 
         PlayerSheet.AiCompanion -> PlayerPanel(
-            title = "AI伴看",
+            title = "伴看",
             subtitle = "防剧透 · 只聊当前集及之前",
             anchorTop = sheetAnchorTop,
             visible = visible,

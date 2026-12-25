@@ -35,7 +35,7 @@ private val CompanionQuickQuestions = listOf(
 )
 
 /**
- * AI伴看面板：播放页「更多设置 → AI伴看」。
+ * 伴看面板：播放页「更多设置 → 伴看」。
  * 只把片名、集数和问题发给大模型，防剧透在系统提示里锁死（见 hubAiCompanionAsk）。
  */
 @Composable
@@ -88,7 +88,7 @@ internal fun AiCompanionSheetContent(title: String, episode: String = "") {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             !HubAiStore.companionEnabled -> Text(
-                "AI伴看关着。去设置 → 播放 → AI 大模型打开「AI 伴看 · 防剧透」。",
+                "伴看关着。去设置 → 播放 → AI 大模型打开「伴看 · 防剧透」。",
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -114,7 +114,7 @@ internal fun AiCompanionSheetContent(title: String, episode: String = "") {
                     OutlinedTextField(
                         value = question,
                         onValueChange = { question = it },
-                        label = { Text("问AI伴看") },
+                        label = { Text("问伴看") },
                         placeholder = { Text("比如：这个角色是谁") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),

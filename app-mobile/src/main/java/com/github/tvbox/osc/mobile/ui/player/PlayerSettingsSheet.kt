@@ -113,7 +113,7 @@ internal fun PlayerSettingsPanel(
             ) { page = SettingsPage.Style }
             PanelDivider()
             PanelRow(
-                title = "AI伴看",
+                title = "伴看",
                 detail = "防剧透",
                 icon = Icons.Rounded.AutoAwesome,
             ) {

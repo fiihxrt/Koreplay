@@ -148,7 +148,10 @@ object NodeServiceManager {
             .url("$controlBase/start")
             .post(RequestBody.create(jsonMedia, payload.toString()))
             .build()
-        controlClient.newCall(request).execute().use { response ->
+        // Hard cap: a wedged manager/queue must surface as an error the
+        // engine can self-heal from, not an endless "正在启动" dialog.
+        controlClient.newBuilder().callTimeout(40, TimeUnit.SECONDS).build()
+            .newCall(request).execute().use { response ->
             val text = response.body()?.string().orEmpty()
             val json = runCatching { JsonParser.parseString(text).asJsonObject }.getOrNull()
             if (!response.isSuccessful || json?.get("success")?.asBoolean != true) {
@@ -199,7 +202,8 @@ object NodeServiceManager {
         if (controlPort <= 0) return emptyList()
         return runCatching {
             val request = Request.Builder().url("$controlBase/list").get().build()
-            localClient.newCall(request).execute().use { response ->
+            localClient.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+                .newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return emptyList()
                 val root = JsonParser.parseString(response.body()?.string()).asJsonObject
                 val array = root.getAsJsonArray("services") ?: return emptyList()
@@ -286,15 +290,18 @@ object NodeServiceManager {
 
     suspend fun waitForWorkerStop(id: String = SERVICE_ID) {
         // 'shutdown' only means termination was requested; the worker may
-        // still hold its ports. Wait for a terminal status (or removal).
-        repeat(60) {
+        // still hold its ports. Wait for a terminal status (or removal),
+        // bounded by a total deadline: 60 polls each able to block on a
+        // wedged manager stretched switching into minutes.
+        val deadline = android.os.SystemClock.elapsedRealtime() + 8_000L
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
             val info = serviceStatus(id)
             if (info == null || info.status == "stopped" || info.status == "error" ||
                 info.status == "not-running"
             ) return
             delay(100)
         }
-        Log.w(TAG, "waitForWorkerStop $id timed out, status=${serviceStatus(id)?.status}")
+        Log.w(TAG, "waitForWorkerStop $id timed out")
     }
 
     fun isConnectionRefused(error: Throwable): Boolean =

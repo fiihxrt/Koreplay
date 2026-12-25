@@ -42,7 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -68,19 +67,12 @@ fun SubtitleStyleCalibrator(onDone: () -> Unit) {
     val store = SubtitleStyleStore
     val density = LocalDensity.current
     var showNumeric by remember { mutableStateOf(false) }
+    var sliderDragging by remember { mutableStateOf(false) }
     val centered = store.offsetXDp == 0
-    // 全屏拦截：根层消费所有未被子控件消费的指针事件（Final pass），
-    // 滑杆/按钮先收到，空白处拖动也不穿透到底层播放器触发 seek。
-    BoxWithConstraints(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Final)
-                    event.changes.forEach { it.consume() }
-                }
-            }
-        },
-    ) {
+    // 不在根层消费指针：Final pass 全消费会抢断 Slider 的拖动（只能点击跳值、
+    // 拖不动）。调校期间播放器 GestureLayer 已停用、控件已隐藏，空白拖动
+    // 不会穿透触发 seek，不需要根层拦截。
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         // 中轴虚线（用细条近似）
         Box(
             Modifier.align(Alignment.TopCenter).fillMaxSize().padding(horizontal = 0.dp),
@@ -93,7 +85,8 @@ fun SubtitleStyleCalibrator(onDone: () -> Unit) {
                 .width(if (maxWidth > maxHeight) (maxWidth * 0.46f).coerceAtMost(460.dp) else (maxWidth * 0.92f).coerceAtMost(380.dp))
                 .heightIn(max = maxHeight * 0.62f)
                 .clip(RoundedCornerShape(20.dp)).background(CalPanel)
-                .verticalScroll(rememberScrollState())
+                // 拖滑杆时禁面板滚动，滚动不抢拖动
+                .verticalScroll(rememberScrollState(), enabled = !sliderDragging)
                 .padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -114,10 +107,12 @@ fun SubtitleStyleCalibrator(onDone: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = CalOrange),
                 ) { Text("完成", color = Color.Black, fontWeight = FontWeight.Bold) }
             }
-            CalSlider("字号", store.size.toFloat(), 12f..72f) {
+            CalSlider("字号", store.size.toFloat(), 12f..72f,
+                onDragging = { sliderDragging = it }) {
                 store.size = it.roundToInt()
             }
-            CalSlider("粗细", store.weight.toFloat(), 0f..100f) {
+            CalSlider("粗细", store.weight.toFloat(), 0f..100f,
+                onDragging = { sliderDragging = it }) {
                 store.weight = it.roundToInt()
             }
             Row(
@@ -235,13 +230,19 @@ store.bottomDp = store.bottomDp - dyDp
 }
 
 @Composable
-private fun CalSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+private fun CalSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onDragging: (Boolean) -> Unit = {},
+    onChange: (Float) -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(34.dp)) {
         Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.width(40.dp))
-        // 原生 Slider：自绘 Canvas 拖动会被面板 verticalScroll 抢走，数值不动
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onChange,
+            onValueChange = { onDragging(true); onChange(it) },
+            onValueChangeFinished = { onDragging(false) },
             valueRange = range,
             modifier = Modifier.weight(1f),
             colors = SliderDefaults.colors(

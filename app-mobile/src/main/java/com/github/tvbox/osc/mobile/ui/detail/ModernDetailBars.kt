@@ -10,17 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import com.github.tvbox.osc.mobile.ui.modern.horizontalFadingEdges
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -82,14 +78,9 @@ internal fun ModernDetailTabRow(
             .padding(start = 8.dp, end = 16.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        // 页签多时横滑，右端渐隐，不会被右侧胶囊硬切
-        // 默认只露原前五页签，AI伴看在末尾向左滑才出（15sp/字 + 左右内边距 16）
-        val tabRowCap = tabs.take(5).sumOf { it.length * 15 + 16 }.dp
-        LazyRow(
-            Modifier.weight(1f, fill = false).widthIn(max = tabRowCap).horizontalFadingEdges(start = 0.dp, end = 18.dp),
-            contentPadding = PaddingValues(end = 14.dp),
-        ) {
-            items(tabs.size) { index ->
+        // 页签排不滑动、全部露全（简介/追更/剧评/推荐/快搜/伴看挤排可见）
+        Row(Modifier.weight(1f, fill = false)) {
+            tabs.indices.forEach { index ->
                 val on = index == selected
                 val color by animateColorAsState(if (on) active else idle, tween(180), label = "detailTabColor")
                 val bar by animateDpAsState(
@@ -101,11 +92,11 @@ internal fun ModernDetailTabRow(
                     Modifier
                         .testTag("detailTab$index")
                         .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) })
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.height(TabTextRow), contentAlignment = Alignment.Center) {
-                        Text(tabs[index], color = color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(tabs[index], color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     }
                     Box(
                         Modifier

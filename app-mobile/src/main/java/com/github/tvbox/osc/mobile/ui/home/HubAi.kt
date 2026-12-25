@@ -76,12 +76,12 @@ object HubAiStore {
         get() = runCatching { Hawk.get<String>(KEY_PROVIDER, "custom") }.getOrNull().orEmpty().ifBlank { "custom" }
         set(value) { runCatching { Hawk.put(KEY_PROVIDER, value) } }
 
-    /** AI 总开关：关了AI伴看与 AI 字幕翻译都不调大模型（字幕回退免费翻译） */
+    /** AI 总开关：关了伴看与 AI 字幕翻译都不调大模型（字幕回退免费翻译） */
     var enabled: Boolean
         get() = runCatching { Hawk.get<Boolean>(KEY_ENABLED, true) }.getOrNull() ?: true
         set(value) { runCatching { Hawk.put(KEY_ENABLED, value) } }
 
-    /** 观影助手（AI 伴看 · 防剧透）开关 */
+    /** 观影助手（伴看 · 防剧透）开关 */
     var companionEnabled: Boolean
         get() = runCatching { Hawk.get<Boolean>(KEY_COMPANION, true) }.getOrNull() ?: true
         set(value) { runCatching { Hawk.put(KEY_COMPANION, value) } }

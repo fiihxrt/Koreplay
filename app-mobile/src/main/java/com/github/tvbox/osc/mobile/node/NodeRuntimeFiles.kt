@@ -2,6 +2,7 @@ package com.github.tvbox.osc.mobile.node
 
 import android.content.Context
 import android.util.Log
+import com.github.tvbox.osc.mobile.BuildConfig
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.File
@@ -23,6 +24,50 @@ object NodeRuntimeFiles {
 
     data class Prepared(val expectedMd5: String)
 
+    /**
+     * Regenerable per-interface caches. A host update can leave these from
+     * the previous build (V8 compile cache, startup HTTP cache, stale
+     * port/error files, copied runtime scripts); a stale set wedged
+     * package switching on "正在启动 Node.js 服务..." until the user
+     * cleared the interface cache by hand. User data (index.js,
+     * index.config.js, databases, downloaded helpers) is never touched.
+     */
+    private val regenerableFiles = listOf(
+        "startup-http-cache.json", "server_port.txt", "server_ports.json",
+        "startup_error.log", "message_queue.jsonl", "config_cache.json",
+        "run-bundle.cjs", "bundle-code-cache.cjs", "startup-http-cache.cjs",
+        "index.js.tmp", "index.config.cjs",
+    )
+
+    fun clearRegenerableCache(dir: File) {
+        runCatching { File(dir, ".compile_cache").deleteRecursively() }
+        regenerableFiles.forEach { name -> runCatching { File(dir, name).delete() } }
+    }
+
+    /**
+     * First Node start after a host update drops every interface's
+     * regenerable cache automatically, so switching works without the
+     * user clearing cache manually. No stamp (pre-fix installs) counts
+     * as stale and clears once.
+     */
+    fun invalidateStaleHostCache(context: Context) {
+        val root = File(context.filesDir, "nodejs_cache").apply { mkdirs() }
+        val stamp = "${BuildConfig.HOST_COMPONENT_VERSION_CODE}:${BuildConfig.VERSION_CODE}"
+        val stampFile = File(root, ".host_stamp")
+        val previous = runCatching { stampFile.readText().trim() }.getOrDefault("")
+        if (previous == stamp) return
+        Log.i(TAG, "host updated ($previous -> $stamp), clearing regenerable node caches")
+        root.listFiles().orEmpty().filter { it.isDirectory }
+            .forEach { clearRegenerableCache(it) }
+        // Manager scripts are content-checked on copy; its stale port/log
+        // files from the previous build must not be trusted either.
+        val managerDir = File(context.filesDir, "node_service_manager")
+        listOf("service_manager_port.txt", "manager.log").forEach { name ->
+            runCatching { File(managerDir, name).delete() }
+        }
+        runCatching { atomicWrite(stampFile, stamp) }
+    }
+
     suspend fun prepare(
         context: Context,
         url: String,
@@ -30,6 +75,7 @@ object NodeRuntimeFiles {
         forceCheck: Boolean = false,
         onProgress: (String) -> Unit = {},
     ): Prepared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        invalidateStaleHostCache(context)
         dir.mkdirs()
         NodeProfileStore.restoreDatabaseIfMissing(context, url, dir)
         if (NodeJsApiStore.isLocal(url)) {
