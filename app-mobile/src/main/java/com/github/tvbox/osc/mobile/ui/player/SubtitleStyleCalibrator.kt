@@ -1,18 +1,22 @@
 package com.github.tvbox.osc.mobile.ui.player
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -23,8 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,7 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -64,7 +68,7 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
     val centered = session.subtitleOffsetXDp == 0
     // 全屏拦截：根层消费所有未被子控件消费的指针事件（Final pass），
     // 滑杆/按钮先收到，空白处拖动也不穿透到底层播放器触发 seek。
-    Box(
+    BoxWithConstraints(
         Modifier.fillMaxSize().pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
@@ -82,21 +86,22 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
             Box(Modifier.width(1.dp).fillMaxSize().background(Color(0x662ECC71)))
         }
         Column(
-            Modifier.align(Alignment.TopCenter).padding(top = 24.dp, start = 16.dp, end = 16.dp)
-                .fillMaxWidth().widthIn(max = 560.dp)
-                .clip(RoundedCornerShape(24.dp)).background(CalPanel)
+            Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
+                .width(if (maxWidth > maxHeight) (maxWidth * 0.46f).coerceAtMost(460.dp) else (maxWidth * 0.92f).coerceAtMost(380.dp))
+                .heightIn(max = maxHeight * 0.62f)
+                .clip(RoundedCornerShape(20.dp)).background(CalPanel)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("字幕调校", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("字幕调校", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "高度 ${session.subtitleBottomDp}dp · " +
                             if (centered) "中轴线居中 ✓" else "水平 ${if (session.subtitleOffsetXDp > 0) "+" else ""}${session.subtitleOffsetXDp}",
-                        color = Color(0xFF9AA0A6), fontSize = 13.sp,
+                        color = Color(0xFF9AA0A6), fontSize = 11.sp,
                     )
-                    Text("单指拖拽位置(中轴吸附) · 双指捏合字号", color = Color(0xFF9AA0A6), fontSize = 13.sp)
+                    Text("单指拖拽位置(中轴吸附) · 双指捏合字号", color = Color(0xFF9AA0A6), fontSize = 11.sp)
                 }
                 TextButton(onClick = { session.resetSubtitleStyle() }) {
                     Text("重置", color = Color.White)
@@ -114,10 +119,10 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
             }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF242424)).padding(horizontal = 16.dp, vertical = 14.dp),
+                    .background(Color(0xFF242424)).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("直接输入数值", color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Text("直接输入数值", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = { showNumeric = !showNumeric }) {
                     Text("字号 · 距底 · 偏移 · 粗细  ▸", color = Color(0xFF9AA0A6))
                 }
@@ -139,7 +144,7 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -160,14 +165,14 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                                 if (selected) CalOrange else Color.Transparent,
                                 RoundedCornerShape(50),
                             ),
-                    ) { Text(label, color = color, fontSize = 14.sp) }
+                    ) { Text(label, color = color, fontSize = 12.sp) }
                 }
             }
         }
         // 状态胶囊 + 双语预览（可拖/可捏）
         Column(
             Modifier.align(Alignment.BottomCenter)
-                .padding(bottom = (session.subtitleBottomDp + 72).dp),
+                .padding(bottom = (16 + session.subtitleBottomDp).coerceAtMost(56).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -176,12 +181,12 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                 } else {
                     "高度 ${session.subtitleBottomDp}dp · 水平 ${session.subtitleOffsetXDp} · 字号 ${session.subtitleSize} · 粗细 ${session.subtitleWeight}"
                 },
-                color = CalGreen, fontSize = 14.sp,
+                color = CalGreen, fontSize = 12.sp,
                 modifier = Modifier.clip(RoundedCornerShape(50))
                     .border(1.dp, CalGreen, RoundedCornerShape(50))
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             val previewColor = when (session.subtitleColor) {
                 1 -> Color(0xFFFFE873)
                 2 -> Color(0xFF7FDBFF)
@@ -192,7 +197,7 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                     .offset { IntOffset((session.subtitleOffsetXDp * density.density).roundToInt(), 0) }
                     .clip(RoundedCornerShape(16.dp))
                     .border(1.dp, CalGreen, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .padding(horizontal = 18.dp, vertical = 6.dp)
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             if (zoom != 1f) {
@@ -232,19 +237,31 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
 
 @Composable
 private fun CalSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, color = Color.White, fontSize = 16.sp, modifier = Modifier.width(48.dp))
-        Slider(
-            value = value, onValueChange = onChange, valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White, activeTrackColor = CalOrange,
-                inactiveTrackColor = Color(0xFF444444),
-            ),
-            modifier = Modifier.weight(1f),
-        )
-        Text("${value.roundToInt()}", color = CalOrange, fontSize = 16.sp, modifier = Modifier.width(40.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(34.dp)) {
+        Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.width(40.dp))
+        val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+        Canvas(
+            Modifier.weight(1f).height(28.dp)
+                .pointerInput(range) {
+                    fun emit(x: Float) {
+                        val f = (x / size.width).coerceIn(0f, 1f)
+                        onChange(range.start + f * (range.endInclusive - range.start))
+                    }
+                    detectDragGestures(
+                        onDragStart = { emit(it.x) },
+                        onDrag = { change, _ -> change.consume(); emit(change.position.x) },
+                    )
+                }
+        ) {
+            val cy = size.height / 2f
+            drawLine(Color(0xFF444444), Offset(0f, cy), Offset(size.width, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(CalOrange, Offset(0f, cy), Offset(size.width * fraction, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(Color.White, radius = 8.dp.toPx(), center = Offset(size.width * fraction, cy))
+        }
+        Text("${value.roundToInt()}", color = CalOrange, fontSize = 14.sp, modifier = Modifier.width(36.dp), textAlign = TextAlign.End)
     }
 }
+
 
 @Composable
 private fun CalNumber(label: String, value: Int, modifier: Modifier, onCommit: (Int) -> Unit) {
