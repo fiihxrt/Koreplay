@@ -261,7 +261,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.19"
+private const val PLUGIN_CACHE_VERSION = "1.0.20"
 
 /**
  * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
@@ -356,11 +356,18 @@ private const val DOCK_TOGGLE_JS = """
   if (window.__gdMusicDockToggle) return;
   window.__gdMusicDockToggle = true;
   var style = document.createElement('style');
+  // 白色圆角底是 #dock::after 伪元素画的（.tabbar 本身透明），
+  // 只藏 .tabbar 会留白条，必须连 ::after 一起藏；淡出后加
+  // gd-dock-gone 把 tabbar/侧钮/伪元素 display:none 整排去掉，
+  // 不占位、迷你条自动贴底、内容铺满到底。
   style.textContent =
-    'html.gd-dock-hidden .tabbar,html.gd-dock-hidden .dock-side{' +
+    'html.gd-dock-hidden .tabbar,html.gd-dock-hidden .dock-side,' +
+    'html.gd-dock-hidden #dock::after{' +
     'opacity:0 !important;transform:translateY(24px) scale(.96) !important;' +
     'pointer-events:none !important;visibility:hidden !important;' +
-    'transition:opacity .32s ease,transform .32s ease,visibility 0s linear .32s !important;}';
+    'transition:opacity .32s ease,transform .32s ease,visibility 0s linear .32s !important;}' +
+    'html.gd-dock-gone .tabbar,html.gd-dock-gone .dock-side{display:none !important;}' +
+    'html.gd-dock-gone #dock::after{display:none !important;content:none !important;}';
   document.head.appendChild(style);
   var startX = 0, startY = 0, startT = 0;
   var pending = null; // {target,x,y,timer}
@@ -390,7 +397,18 @@ private const val DOCK_TOGGLE_JS = """
     if (pending) {
       clearTimeout(pending.timer);
       pending = null;
-      document.documentElement.classList.toggle('gd-dock-hidden');
+      var root = document.documentElement;
+      if (root.classList.contains('gd-dock-hidden')) {
+        root.classList.remove('gd-dock-gone');
+        root.classList.remove('gd-dock-hidden');
+      } else {
+        root.classList.add('gd-dock-hidden');
+        setTimeout(function () {
+          if (root.classList.contains('gd-dock-hidden')) {
+            root.classList.add('gd-dock-gone');
+          }
+        }, 340);
+      }
       return;
     }
     var target = e.target;
