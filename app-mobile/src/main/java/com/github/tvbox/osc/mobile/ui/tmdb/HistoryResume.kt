@@ -13,7 +13,7 @@ internal class HistoryResume(val historyApi: String, info: VodInfo) {
     private val episodeName = info.watchedEpisodeName.orEmpty().ifBlank { info.playNote.orEmpty() }.trim()
 
     fun target(sources: List<PlaySource>): Pair<Int, Int>? {
-        val line = if (flag.isNullOrBlank() && sources.size == 1) 0 else sources.indexOfFirst { it.flag == flag }
+        val line = if (flag.isNullOrBlank() && sources.size == 1) 0 else sources.indexOfFirst { it.playFlag == flag || it.flag == flag }
         val episodes = sources.getOrNull(line)?.episodes ?: return null
         val originalIndex = if (reversed) episodes.lastIndex - index else index
         if (originalIndex in episodes.indices && (episodeName.isEmpty() || episodes[originalIndex].name.trim() == episodeName)) {

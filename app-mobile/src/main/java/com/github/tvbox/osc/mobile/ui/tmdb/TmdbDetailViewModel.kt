@@ -22,6 +22,9 @@ import com.github.tvbox.osc.mobile.data.SeamlessQueueDriver
 import com.github.tvbox.osc.mobile.data.awaitNext
 import com.github.tvbox.osc.mobile.data.playbackHistoryInfo
 import com.github.tvbox.osc.mobile.data.recordEpisode
+import com.github.tvbox.osc.mobile.data.VodItem
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.tmdb.TmdbStore
 import com.github.tvbox.osc.mobile.tmdb.DoubanDetailFallbackStore
@@ -120,6 +123,17 @@ data class InlineVodState(
     /** 当前集的多画质列表（DetailViewModel.play 同款 url 成对数组解析） */
     val qualities: List<com.github.tvbox.osc.mobile.data.QualityItem> = emptyList(),
     val qualityIndex: Int = 0,
+    /** 推荐聚合搜进行中（第一排站源还在补） */
+    val aggSearching: Boolean = false,
+    /** 推荐聚合搜已命中的站源数 */
+    val aggSiteCount: Int = 0,
+)
+
+/** 推荐聚合搜命中的一个站源及其同名影片 */
+data class AggregateSite(
+    val sourceKey: String,
+    val sourceName: String,
+    val ref: TmdbVodRef,
 )
 
 class TmdbDetailViewModel : ViewModel() {
@@ -143,6 +157,11 @@ class TmdbDetailViewModel : ViewModel() {
         val vodId: String,
     )
     private var inlineOwner: InlineVodOwner? = null
+    /** 推荐聚合搜命中的站源（route 无站源时填充；站源页进来为空） */
+    private var aggregateSites: List<AggregateSite> = emptyList()
+    private var aggregateJob: Job? = null
+    private var aggregateKey: String = ""
+    private val mergedSiteKeys = HashSet<String>()
     private var inlineGeneration = 0L
     private var inlineDetailJob: Job? = null
     private val preloader = NextEpisodePreloader(viewModelScope)
@@ -189,7 +208,14 @@ class TmdbDetailViewModel : ViewModel() {
             _inline.value = InlineVodState()
             lastInlineRequest = null
         }
-        if (metadataChanged) load()
+        if (metadataChanged) {
+            aggregateJob?.cancel()
+            aggregateJob = null
+            aggregateSites = emptyList()
+            aggregateKey = ""
+            mergedSiteKeys.clear()
+            load()
+        }
         // 内联拉源必须挂在 start 的生命周期上：vodRef 就位后再调，
         // 原先由页面层 LaunchedEffect 触发，先于 start 跑、读到 null 静默空回
         if (vodRef != null && TmdbStore.inlinePlaybackActive) loadInlineVod()
@@ -580,6 +606,169 @@ class TmdbDetailViewModel : ViewModel() {
         job.start()
     }
 
+
+    // ---------- 推荐聚合搜：全部站源并发搜同名，第一排站源/第二排线路/第三排画质 ----------
+    // 照旧豆瓣聚合机制（并发 8、单站 6 秒、总上限 18 秒、缓存 6 小时），
+    // 每站只绑能确定是同一部的结果（selectAutoBindCandidate），搜不到的站不显示。
+    fun startAggregate(title: String, year: Int?, onFirst: (TmdbVodRef) -> Unit) {
+        val word = title.trim()
+        if (word.isEmpty() || word == "未知") return
+        val key = "$tmdbId|$isMovie|$word|${year ?: 0}"
+        if (key == aggregateKey && (aggregateJob?.isActive == true || aggregateSites.isNotEmpty())) {
+            aggregateSites.firstOrNull()?.let { onFirst(it.ref) }
+            return
+        }
+        aggregateKey = key
+        aggregateJob?.cancel()
+        aggregateSites = emptyList()
+        mergedSiteKeys.clear()
+        val cached = synchronized(aggregateCache) {
+            aggregateCache[key]?.takeIf { System.currentTimeMillis() - it.first < AGG_CACHE_MS }?.second
+        }
+        if (cached != null) {
+            aggregateSites = cached
+            _inline.update { it.copy(aggSearching = false, aggSiteCount = cached.size) }
+            cached.firstOrNull()?.let { onFirst(it.ref) }
+            return
+        }
+        _inline.update { it.copy(aggSearching = true, aggSiteCount = 0) }
+        aggregateJob = viewModelScope.launch {
+            val beans = runCatching {
+                ApiConfig.get().sourceBeanList.orEmpty().filter { it.isSearchable() }
+            }.getOrDefault(emptyList())
+            val preferredKey = runCatching {
+                MobileExtensions.registry.preferredPlaySource()?.sourceKey.orEmpty()
+            }.getOrDefault("")
+            val homeKey = runCatching { ApiConfig.get().homeSourceBean?.key.orEmpty() }.getOrDefault("")
+            val ordered = beans.sortedByDescending { it.key == preferredKey || it.key == homeKey }
+            val semaphore = Semaphore(8)
+            val found = java.util.Collections.synchronizedList(mutableListOf<AggregateSite>())
+            var firstFired = false
+            val jobs = ordered.map { bean ->
+                launch {
+                    semaphore.withPermit {
+                        val items = aggregateSearchSource(bean.key, word)
+                        val hit = selectAutoBindCandidate(items, word, year) ?: return@withPermit
+                        val site = AggregateSite(
+                            sourceKey = bean.key,
+                            sourceName = bean.name.orEmpty().ifBlank { bean.key },
+                            ref = TmdbVodRef(hit.sourceKey, hit.id, hit.name, hit.pic),
+                        )
+                        synchronized(found) {
+                            if (found.none { it.sourceKey == site.sourceKey }) found += site
+                        }
+                        if (key != aggregateKey) return@withPermit
+                        aggregateSites = synchronized(found) { found.toList() }
+                        _inline.update { it.copy(aggSiteCount = aggregateSites.size) }
+                        if (!firstFired) {
+                            firstFired = true
+                            onFirst(site.ref)
+                        }
+                    }
+                }
+            }
+            withTimeoutOrNull(18_000L) { jobs.forEach { it.join() } }
+            jobs.forEach { it.cancel() }
+            if (key != aggregateKey) return@launch
+            // 绑定源/首页源排第一，其余按命中顺序
+            val sites = synchronized(found) { found.toList() }
+                .sortedByDescending { it.sourceKey == preferredKey || it.sourceKey == homeKey }
+            aggregateSites = sites
+            synchronized(aggregateCache) {
+                aggregateCache[key] = System.currentTimeMillis() to sites
+            }
+            _inline.update { it.copy(aggSearching = false, aggSiteCount = sites.size) }
+            android.util.Log.i("TmdbAgg", "aggregate done title=$word sites=${sites.size}")
+        }
+    }
+
+    private suspend fun aggregateSearchSource(sourceKey: String, word: String): List<VodItem> = try {
+        val source = SourceViewModel()
+        val xml = source.detailFallbackSearchResult.request(6_000L) {
+            withContext(Dispatchers.IO) { source.getDetailFallbackSearch(sourceKey, word, "agg${System.currentTimeMillis()}") }
+        }
+        xml?.movie?.videoList.orEmpty()
+            .filter { !it.id.isNullOrBlank() && it.tag != "folder" }
+            .distinctBy { it.id }
+            .map { video ->
+                VodItem(
+                    id = video.id.orEmpty(), name = video.name.orEmpty(), pic = video.pic.orEmpty(),
+                    note = video.note.orEmpty(), year = video.year, type = video.type.orEmpty(),
+                    area = video.area.orEmpty(), sourceKey = sourceKey, tag = video.tag.orEmpty(),
+                    action = video.action, des = video.des.orEmpty(), score = video.score.orEmpty(),
+                )
+            }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** 主站源详情加载后，把其余命中站源的线路并进来（并发 4，晚到晚补，不动当前选中） */
+    private fun mergeAggregateSites(owner: InlineVodOwner, generation: Long) {
+        if (aggregateKey.isEmpty()) return
+        viewModelScope.launch {
+            aggregateJob?.join()
+            if (!isCurrentInlineRequest(owner, generation)) return@launch
+            val primaryKey = vodRef?.sourceKey.orEmpty()
+            val others = aggregateSites.filter { it.sourceKey != primaryKey && it.sourceKey !in mergedSiteKeys }
+            if (others.isEmpty()) return@launch
+            val semaphore = Semaphore(4)
+            others.map { site ->
+                async {
+                    semaphore.withPermit {
+                        val lines = loadSiteLines(site)
+                        if (lines.isEmpty() || !isCurrentInlineRequest(owner, generation)) return@withPermit
+                        mergedSiteKeys += site.sourceKey
+                        _inline.update { st ->
+                            if (st.sources.any { it.siteKey == site.sourceKey }) st
+                            else st.copy(
+                                sources = st.sources + lines,
+                                loadFailed = false,
+                                aggSiteCount = aggregateSites.size,
+                            )
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    private suspend fun loadSiteLines(site: AggregateSite): List<PlaySource> = try {
+        val source = SourceViewModel()
+        val xml = source.detailResult.request(15_000L) {
+            withContext(Dispatchers.IO) { source.getDetail(site.sourceKey, site.ref.vodId) }
+        }
+        val video = xml?.movie?.videoList?.firstOrNull()
+        video?.urlBean?.infoList.orEmpty().map { urlInfo ->
+            val orig = urlInfo.flag.orEmpty()
+            PlaySource(
+                flag = if (orig.isBlank()) site.sourceName else "${site.sourceName}·$orig",
+                linkedDetailId = urlInfo.linkedDetailId.orEmpty(),
+                episodes = urlInfo.beanList.orEmpty().map { bean ->
+                    Episode(
+                        name = bean.name.orEmpty(), url = bean.url.orEmpty(),
+                        subtitle = bean.subtitle.orEmpty(), desc = bean.desc.orEmpty(),
+                        pic = bean.pic.orEmpty(), cover = bean.cover.orEmpty(),
+                    )
+                },
+                siteName = site.sourceName,
+                siteKey = site.sourceKey,
+                siteVodId = site.ref.vodId,
+                origFlag = orig,
+            )
+        }.filter { it.episodes.isNotEmpty() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    companion object {
+        private const val AGG_CACHE_MS = 6L * 60 * 60 * 1000
+        private val aggregateCache = HashMap<String, Pair<Long, List<AggregateSite>>>()
+    }
+
     // ---------- 内联播放：后台拉取 VOD 详情 ----------
 
     fun loadInlineVod() {
@@ -605,6 +794,7 @@ class TmdbDetailViewModel : ViewModel() {
                         "inline detail empty source=${ref.sourceKey} id=${ref.vodId} xmlNull=${xml == null}",
                     )
                     _inline.update { it.copy(loading = false, loadFailed = true) }
+                    mergeAggregateSites(owner, generation)
                     return@launch
                 }
                 val visualMeta = parseEpisodeVisualMetadata(video.episodeMetaJson)
@@ -627,16 +817,32 @@ class TmdbDetailViewModel : ViewModel() {
                         )
                     }
                     .filter { it.episodes.isNotEmpty() }
+                // 聚合模式：主站源线路也打站源标，第一排才出站源名
+                val primarySite = aggregateSites.firstOrNull { it.sourceKey == ref.sourceKey }
+                val tagged = if (primarySite == null) playSources else playSources.map { line ->
+                    line.copy(
+                        flag = if (line.flag.isBlank()) primarySite.sourceName
+                        else "${primarySite.sourceName}·${line.flag}",
+                        siteName = primarySite.sourceName,
+                        siteKey = primarySite.sourceKey,
+                        siteVodId = primarySite.ref.vodId,
+                        origFlag = line.flag,
+                    )
+                }
+                if (primarySite != null) mergedSiteKeys += primarySite.sourceKey
                 _inline.update {
                     InlineVodState(
                         loading = false,
                         info = video,
-                        loadFailed = playSources.isEmpty(),
-                        sources = playSources,
+                        loadFailed = tagged.isEmpty(),
+                        sources = tagged,
                         sourceIndex = 0,
                         episodeIndex = 0,
+                        aggSearching = aggregateJob?.isActive == true,
+                        aggSiteCount = aggregateSites.size,
                     )
                 }
+                mergeAggregateSites(owner, generation)
             } catch (error: CancellationException) {
                 throw error
             } catch (e: Exception) {
@@ -689,11 +895,12 @@ class TmdbDetailViewModel : ViewModel() {
 
     fun onPreloadProgress(context: Context, snapshot: PreloadProgressSnapshot) {
         val ref = vodRef ?: return
-        val sourceKey = ref.sourceKey?.takeIf { it.isNotBlank() } ?: return
         val current = _inline.value
         val playingSourceIdx = current.playingSourceIndex
         val playingEpIdx = current.playingEpisodeIndex
         val playingSource = current.sources.getOrNull(playingSourceIdx) ?: return
+        val sourceKey = playingSource.siteKey.ifBlank { ref.sourceKey.orEmpty() }
+            .takeIf { it.isNotBlank() } ?: return
         val preferredName = if (current.sourceIndex == playingSourceIdx) {
             current.qualities.getOrNull(current.qualityIndex)?.name
         } else null
@@ -702,7 +909,7 @@ class TmdbDetailViewModel : ViewModel() {
             context = context,
             epCtx = PreloadEpisodeContext(
                 sourceKey = sourceKey,
-                flag = playingSource.flag,
+                flag = playingSource.playFlag,
                 sourceIndex = playingSourceIdx,
                 playingEpisodeIndex = playingEpIdx,
                 episodes = playingSource.episodes,
@@ -714,11 +921,11 @@ class TmdbDetailViewModel : ViewModel() {
         ) { target ->
             val src = _inline.value.sources.getOrNull(target.sourceIndex) ?: return@onProgressTick null
             val ep = src.episodes.getOrNull(target.episodeIndex) ?: return@onProgressTick null
-            if (src.flag != target.flag || ep.url != target.episodeUrl) return@onProgressTick null
+            if (src.playFlag != target.flag || ep.url != target.episodeUrl) return@onProgressTick null
             resolvePlayPayload(
-                sourceKey = sourceKey,
+                sourceKey = src.siteKey.ifBlank { sourceKey },
                 sourceIndex = target.sourceIndex,
-                flag = src.flag,
+                flag = src.playFlag,
                 episodeIndex = target.episodeIndex,
                 episode = ep,
                 preferredQualityName = target.preferredQualityName,
@@ -735,9 +942,10 @@ class TmdbDetailViewModel : ViewModel() {
         episodeIndex: Int,
         bypassPreload: Boolean = false,
     ): ResolvedEpisodePayload? {
-        val sourceKey = vodRef?.sourceKey?.takeIf { it.isNotBlank() } ?: return null
         val current = _inline.value
         val source = current.sources.getOrNull(sourceIndex) ?: return null
+        val sourceKey = source.siteKey.ifBlank { vodRef?.sourceKey.orEmpty() }
+            .takeIf { it.isNotBlank() } ?: return null
         val episode = source.episodes.getOrNull(episodeIndex) ?: return null
         val preferredName = if (sourceIndex == current.playingSourceIndex) {
             current.qualities.getOrNull(current.qualityIndex)?.name
@@ -745,7 +953,7 @@ class TmdbDetailViewModel : ViewModel() {
         val preferredIdx = if (sourceIndex == current.playingSourceIndex) current.qualityIndex else 0
         val target = NextEpisodePreloader.TargetKey(
             sourceKey = sourceKey,
-            flag = source.flag,
+            flag = source.playFlag,
             sourceIndex = sourceIndex,
             episodeIndex = episodeIndex,
             episodeUrl = episode.url,
@@ -763,7 +971,7 @@ class TmdbDetailViewModel : ViewModel() {
         val payload = resolvePlayPayload(
             sourceKey = sourceKey,
             sourceIndex = sourceIndex,
-            flag = source.flag,
+            flag = source.playFlag,
             episodeIndex = episodeIndex,
             episode = episode,
             preferredQualityName = preferredName,
@@ -792,18 +1000,22 @@ class TmdbDetailViewModel : ViewModel() {
     }
 
     fun recordInlinePreloadFailure(context: Context, failed: PlayRequest) {
-        val sourceKey = vodRef?.sourceKey?.takeIf { it.isNotBlank() } ?: return
         val current = _inline.value
         val srcIdx = current.playingSourceIndex.takeIf { it >= 0 } ?: current.sourceIndex
-        val flag = current.sources.getOrNull(srcIdx)?.flag ?: return
+        val src = current.sources.getOrNull(srcIdx) ?: return
+        val sourceKey = src.siteKey.ifBlank { vodRef?.sourceKey.orEmpty() }
+            .takeIf { it.isNotBlank() } ?: return
+        val flag = src.playFlag
         preloader.recordPreloadFailure(context, sourceKey, flag, failed.preloadCacheKey)
     }
 
     fun onEpisodePlaybackReady() {
-        val sourceKey = vodRef?.sourceKey?.takeIf { it.isNotBlank() } ?: return
         val current = _inline.value
         val srcIdx = current.playingSourceIndex.takeIf { it >= 0 } ?: current.sourceIndex
-        val flag = current.sources.getOrNull(srcIdx)?.flag ?: return
+        val src = current.sources.getOrNull(srcIdx) ?: return
+        val sourceKey = src.siteKey.ifBlank { vodRef?.sourceKey.orEmpty() }
+            .takeIf { it.isNotBlank() } ?: return
+        val flag = src.playFlag
         preloader.markRouteHealthy(sourceKey, flag)
     }
 
@@ -833,13 +1045,14 @@ class TmdbDetailViewModel : ViewModel() {
 
     private fun historyEntry(sourceIndex: Int, episodeIndex: Int): VodInfo? {
         val ref = vodRef ?: return null
-        val key = ref.sourceKey?.takeIf { it.isNotBlank() } ?: return null
         val current = _inline.value
         val video = current.info ?: return null
         val source = current.sources.getOrNull(sourceIndex) ?: return null
+        val key = source.siteKey.ifBlank { ref.sourceKey.orEmpty() }
+            .takeIf { it.isNotBlank() } ?: return null
         if (episodeIndex !in source.episodes.indices) return null
         return playbackHistoryInfo(
-            video, key, ref.vodId,
+            video, key, source.siteVodId.ifBlank { ref.vodId },
             ref.vodName.orEmpty().ifBlank { _state.value.title }, ref.pic.orEmpty(),
         ).apply { recordEpisode(source, episodeIndex) }
     }
@@ -1052,9 +1265,9 @@ class TmdbDetailViewModel : ViewModel() {
     }
 
     /** 详情页 LiveData 观察包装（先注册再请求），同 DetailViewModel.request */
-    private suspend fun <T> LiveData<T>.request(start: suspend () -> Unit): T? =
+    private suspend fun <T> LiveData<T>.request(timeoutMillis: Long = 30_000L, start: suspend () -> Unit): T? =
         withContext(Dispatchers.Main.immediate) {
-            withTimeoutOrNull(30_000L) {
+            withTimeoutOrNull(timeoutMillis) {
                 coroutineScope {
                     val result = async(start = CoroutineStart.UNDISPATCHED) { awaitNext() }
                     start()

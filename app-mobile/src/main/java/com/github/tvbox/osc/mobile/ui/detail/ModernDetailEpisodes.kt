@@ -100,7 +100,7 @@ internal fun ModernSourceSelector(
     }
     val groupIndex = panGroupIndex(groups, selected)
     Column(modifier) {
-        ChipSection("网盘", "${groups.size} 个", Modifier) {
+        ChipSection(if (groups.firstOrNull()?.aggregate == true) "站源" else "网盘", "${groups.size} 个", Modifier) {
             items(groups.size) { index ->
                 val group = groups[index]
                 ModernChip(
@@ -124,7 +124,7 @@ internal fun ModernSourceSelector(
 private fun ModernSourceChip(sources: List<PlaySource>, index: Int, selected: Int, onSelect: (Int) -> Unit, pureLabel: Boolean = false) {
     val source = sources[index]
     ModernChip(
-        label = if (pureLabel) panLineLabel(source.flag).ifBlank { "线路${index + 1}" } else source.flag.ifBlank { "线路${index + 1}" },
+        label = if (pureLabel) panLineLabel(source).ifBlank { "线路${index + 1}" } else source.flag.ifBlank { "线路${index + 1}" },
         selected = index == selected,
         onClick = { onSelect(index) },
         height = 34.dp,

@@ -23,7 +23,7 @@ internal fun playbackHistoryInfo(
 }
 
 internal fun VodInfo.recordEpisode(source: PlaySource, index: Int) {
-    playFlag = source.flag
+    playFlag = source.playFlag
     playIndex = index
     watchedEpisodeName = source.episodes.getOrNull(index)?.name.orEmpty()
     watchedEpisodeIndex = index

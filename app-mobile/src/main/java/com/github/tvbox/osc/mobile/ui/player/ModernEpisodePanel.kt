@@ -233,7 +233,7 @@ internal fun ModernEpisodePanel(
 private fun ModernPanelSourceChip(sources: List<PlaySource>, index: Int, sourceIndex: Int, onSelectSource: (Int) -> Unit, pureLabel: Boolean = false) {
     val source = sources[index]
     ModernChip(
-        if (pureLabel) panLineLabel(source.flag).ifBlank { "线路${index + 1}" } else source.flag.ifBlank { "线路${index + 1}" },
+        if (pureLabel) panLineLabel(source).ifBlank { "线路${index + 1}" } else source.flag.ifBlank { "线路${index + 1}" },
         index == sourceIndex,
         onClick = { onSelectSource(index) },
         trailing = if (source.episodes.isEmpty()) ({

@@ -234,7 +234,7 @@ internal fun EpisodePanel(
             } else {
                 val groupIndex = panGroupIndex(panGroups, sourceIndex)
                 PanelChipRow(
-                    label = "网盘",
+                    label = if (panGroups.firstOrNull()?.aggregate == true) "站源" else "网盘",
                     chips = panGroups.mapIndexed { index, group -> PanelChip(group.name, index == groupIndex) },
                     onPick = { index ->
                         val group = panGroups[index]
@@ -247,7 +247,7 @@ internal fun EpisodePanel(
                     label = "线路",
                     chips = indices.map { index ->
                         val source = sources[index]
-                        PanelChip(panLineLabel(source.flag).ifBlank { "线路${index + 1}" }, index == sourceIndex, source.episodes.isEmpty())
+                        PanelChip(panLineLabel(source).ifBlank { "线路${index + 1}" }, index == sourceIndex, source.episodes.isEmpty())
                     },
                     onPick = { position -> onSelectSource(indices[position]) },
                 )
@@ -497,7 +497,7 @@ private fun CompactEpisodeOptions(
             }
         } else if (groups != null) {
             val groupIndex = panGroupIndex(groups, sourceIndex)
-            add(CompactEpisodeOption("pan-label", "网盘"))
+            add(CompactEpisodeOption("pan-label", if (groups.firstOrNull()?.aggregate == true) "站源" else "网盘"))
             groups.forEachIndexed { index, group ->
                 add(CompactEpisodeOption("pan-" + index, group.name,
                     selected = index == groupIndex,
@@ -509,7 +509,7 @@ private fun CompactEpisodeOptions(
             add(CompactEpisodeOption("sources-label", "线路"))
             groups[groupIndex].sourceIndices.forEach { index ->
                 val source = sources[index]
-                add(CompactEpisodeOption("source-" + index, panLineLabel(source.flag).ifBlank { "线路" + (index + 1) },
+                add(CompactEpisodeOption("source-" + index, panLineLabel(source).ifBlank { "线路" + (index + 1) },
                     selected = index == sourceIndex, warning = source.episodes.isEmpty(),
                     onClick = { onSelectSource(index) }))
             }

@@ -167,7 +167,6 @@ import com.github.tvbox.osc.mobile.ui.tmdb.TmdbPlaybackBinding
 import com.github.tvbox.osc.mobile.ui.tmdb.TmdbSeasonScreen
 import com.github.tvbox.osc.mobile.ui.tmdb.TmdbSourceMatchScreen
 import com.github.tvbox.osc.mobile.ui.tmdb.TmdbVodRef
-import com.github.tvbox.osc.mobile.ui.tmdb.selectAutoBindCandidate
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1863,17 +1862,6 @@ fun MobileRoot() {
                     }
                 },
                 onOpenPersonSheet = { personId, name -> personSheet = personId to name },
-                onAutoBindSource = { title, year ->
-                    // 推荐页详情自动绑定站源：与无站源播放同一绑定源快搜，
-                    // 只绑能确定是同一部的结果，绑上后与站源页详情同一套数据
-                    // （选集面板/线路正片/收藏/内联播放）。
-                    val boundKey = com.github.tvbox.osc.mobile.extension.MobileExtensions.registry
-                        .preferredPlaySource()?.sourceKey.orEmpty()
-                    if (boundKey.isEmpty() ||
-                        com.github.tvbox.osc.api.ApiConfig.get().getSource(boundKey) == null
-                    ) null else selectAutoBindCandidate(searchVm.quickSearch(title, boundKey), title, year)
-                        ?.let { TmdbVodRef(it.sourceKey, it.id, it.name, it.pic) }
-                },
                 onPlayWithoutSource = { meta ->
                     // 无关联站源：
                     // 有绑定站源→只在该源快搜，1 个结果直接进 VOD 详情播放、多个弹窗选、
@@ -2220,7 +2208,6 @@ private fun TmdbStackHost(
     onOpenPersonSheet: (Int, String?) -> Unit,
     onPlayWithoutSource: (TmdbPlayMeta) -> Unit,
     onSkipTmdb: (TmdbVodRef) -> Unit,
-    onAutoBindSource: suspend (String, Int?) -> TmdbVodRef?,
 ) {
     when (top) {
         is TmdbRoute.Person -> WithUiStyle(UiStyle.CLASSIC) {
@@ -2251,7 +2238,6 @@ private fun TmdbStackHost(
             onOpenPersonSheet = onOpenPersonSheet,
             onPlayWithoutSource = onPlayWithoutSource,
             onSkipTmdb = onSkipTmdb,
-            onAutoBindSource = onAutoBindSource,
         )
     }
 }
@@ -2284,7 +2270,6 @@ internal fun TmdbDetailWithPlay(
     onOpenPersonSheet: (Int, String?) -> Unit,
     onPlayWithoutSource: (TmdbPlayMeta) -> Unit,
     onSkipTmdb: (TmdbVodRef) -> Unit,
-    onAutoBindSource: suspend (String, Int?) -> TmdbVodRef?,
 ) {
     // binding 只作 VM key：用进页时的关联，推荐页自动绑定后不换 VM、不重拉详情
     val binding = TmdbPlaybackBinding.from(route.tmdbId, route.isMovie, route.vodRef)
@@ -2296,9 +2281,10 @@ internal fun TmdbDetailWithPlay(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // 推荐页（route 无站源）详情加载后自动在绑定源快搜绑定同一部，
-    // 绑上后 effectiveRef 与站源页进来的 vodRef 完全同路：内联选集/线路正片/
-    // 收藏/播放都走同一套。绑不上保持无站源，图标排照常出（Style2 已去门控）。
+    // 推荐页（route 无站源）详情加载后聚合搜全部站源同名剧：
+    // 第一排站源、第二排该站源线路、第三排画质。首个命中站作主站源走原内联路，
+    // 其余站线路后台并入。搜不到保持无站源，图标排照常出（Style2 已去门控）。
+    // 站源页进来的详情（route.vodRef 非空）不聚合，豆瓣不动。
     var autoBoundRef by remember(route.tmdbId, route.isMovie, route.vodRef) { mutableStateOf<TmdbVodRef?>(null) }
     var autoBindAttempted by remember(route.tmdbId, route.isMovie, route.vodRef) { mutableStateOf(false) }
     val effectiveRef = route.vodRef ?: autoBoundRef
@@ -2306,7 +2292,10 @@ internal fun TmdbDetailWithPlay(
         if (route.vodRef != null || autoBindAttempted || state.loading) return@LaunchedEffect
         val title = state.title.takeIf { it.isNotBlank() && it != "未知" } ?: return@LaunchedEffect
         autoBindAttempted = true
-        autoBoundRef = onAutoBindSource(title, state.date?.take(4)?.toIntOrNull())
+        vm.start(route.tmdbId, route.isMovie, null)
+        vm.startAggregate(title, state.date?.take(4)?.toIntOrNull()) { ref ->
+            if (autoBoundRef == null) autoBoundRef = ref
+        }
     }
 
     val inlineMode = TmdbStore.inlinePlaybackActive && effectiveRef != null

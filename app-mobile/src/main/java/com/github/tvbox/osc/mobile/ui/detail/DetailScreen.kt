@@ -2201,7 +2201,7 @@ private fun SourceSelector(
             }
         } else {
             val groupIndex = panGroupIndex(groups, selected)
-            SelectorTitle("网盘", immersive)
+            SelectorTitle(if (groups.firstOrNull()?.aggregate == true) "站源" else "网盘", immersive)
             Spacer(Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(groups.size) { index ->
@@ -2224,7 +2224,7 @@ private fun SourceSelector(
                     val index = indices[position]
                     val source = sources[index]
                     SourceChip(
-                        label = panLineLabel(source.flag).ifBlank { "线路${index + 1}" },
+                        label = panLineLabel(source).ifBlank { "线路${index + 1}" },
                         isSelected = index == selected,
                         warning = source.episodes.isEmpty(),
                         onClick = { onSelect(index) },

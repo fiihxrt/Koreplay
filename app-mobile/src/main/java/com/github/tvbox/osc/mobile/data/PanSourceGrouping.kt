@@ -12,6 +12,8 @@ internal data class PanSourceGroup(
 val name: String,
 /** 组内原子线路在 sources 里的原始下标，顺序与源一致 */
 val sourceIndices: List<Int>,
+/** true = 推荐聚合搜的站源组（第一排标题「站源」）；false = 网盘组（标题「网盘」） */
+val aggregate: Boolean = false,
 )
 
 /** 前缀 → 组名；长前缀在前，夸克免登/百度无限/UC免登与普通版分开成组 */
@@ -78,6 +80,15 @@ return null
 * 分组时无网盘特征的线路归「其他」组，组序按各组首条线路的出现顺序。
 */
 internal fun panSourceGroups(sources: List<PlaySource>): List<PanSourceGroup>? {
+// 推荐聚合搜：线路带站源名时按站源分组，第一排站源、第二排该站源线路、第三排画质。
+// 单站源也出站源+线路两排，与聚合形态一致；无站源名的线路归「其他」不丢。
+if (sources.any { it.siteName.isNotBlank() }) {
+val grouped = LinkedHashMap<String, MutableList<Int>>()
+sources.forEachIndexed { index, source ->
+grouped.getOrPut(source.siteName.ifBlank { "其他" }) { mutableListOf() } += index
+}
+return grouped.map { (name, indices) -> PanSourceGroup(name, indices, aggregate = true) }
+}
 // 单变体单线路（夸克·正片）也出网盘+线路两排，不折叠成播放源一条
 // （Kimura 2026-12-25 真机《末路兼职》）；非网盘单线保持原显示。
 if (sources.size == 1) {
@@ -109,6 +120,10 @@ groups.indexOfFirst { sourceIndex in it.sourceIndices}.takeIf { it >= 0}?: 0
  * 夸克免登 → 正片，光鸭云磁 → 云磁）。非网盘线原样返回。
  * 第一排已显示网盘组，第二排再带变体名是重复（Kimura 2026-12-25 真机）。
  */
+/** 聚合线路第二排显示原线路名（flag 是「站源名·原线路」）；普通线路走纯名剥离 */
+internal fun panLineLabel(source: PlaySource): String =
+if (source.siteName.isNotBlank()) source.origFlag.ifBlank { source.flag } else panLineLabel(source.flag)
+
 internal fun panLineLabel(flag: String): String {
 val t = flag.trim()
 if (t.isEmpty()) return t

@@ -22,7 +22,18 @@ data class PlaySource(
     val episodes: List<Episode>,
     /** vod_play_detail 关联的展示详情 ID；切线路时简介区会动态切换。 */
     val linkedDetailId: String = "",
-)
+    /** 推荐聚合搜：这条线路所属站源（第一排站源名）；空 = 普通单站源详情 */
+    val siteName: String = "",
+    /** 推荐聚合搜：所属站源 key，播放转发原站源 */
+    val siteKey: String = "",
+    /** 推荐聚合搜：该站在该站源的影片 ID（历史记录用） */
+    val siteVodId: String = "",
+    /** 推荐聚合搜：原线路 flag（flag 是「站源名·原线路」展示名，播放必须用原 flag） */
+    val origFlag: String = "",
+) {
+    /** 播放转发用的原 flag */
+    val playFlag: String get() = origFlag.ifBlank { flag }
+}
 
 /** 一个画质档，由 playerContent 返回的 url 成对数组拆出 */
 data class QualityItem(val name: String, val url: String)
