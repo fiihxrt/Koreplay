@@ -1245,7 +1245,10 @@ widget RecommendOnly = switch data.home.sectionCount {
         child: Text(text: "正在载入…", style: { color: 0xB3FFFFFF, fontSize: 14.0 }),
       ),
       // 无分区无推荐但有条目（Cfg 配置这类只有一个网址名分类、被壳子排除出分区的源）：
-      // 首页直接出当前分类条目行，复用分类页 GridCard（openItem），不用先点全部分类。
+      // 首页直接出当前分类条目三列网格（照分类页 PeekStickyGrid 的列数/边距/间距/卡比，
+      // 复用 GridCard openItem），八个二维码一屏全显示，不横滑、不用先点全部分类。
+      // GridView 嵌纵向 ListView 高度会塌，用 Wrap：每格占 1/列数宽，格内左右各留半个列间距，
+      // 外层边距 = 分类页边距 - 半间距，算下来卡宽/列间距/左右边距和分类页一致。
       default: switch data.home.total {
         0: SizedBoxShrink(),
         default: Column(
@@ -1256,18 +1259,33 @@ widget RecommendOnly = switch data.home.sectionCount {
               padding: [ data.home.metrics.rowPadding, 26.0, data.home.metrics.rowPadding, 14.0 ],
               child: Text(text: data.home.source.name, style: { color: 0xFFFFFFFF, fontSize: data.home.skin.sectionSize, fontWeight: data.home.skin.sectionWeight, letterSpacing: data.home.skin.sectionSpacing }),
             ),
-            SizedBox(
-              height: data.home.metrics.rowHeight,
-              child: ListView(
-                scrollDirection: "horizontal",
-                padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+            Padding(
+              padding: switch data.home.gridColumns {
+                3: [ 16.0, 0.0, 16.0, 32.0 ],
+                default: [ 20.0, 0.0, 20.0, 32.0 ],
+              },
+              child: Wrap(
+                spacing: 0.0,
+                runSpacing: 30.0,
                 children: [
                   ...for item in data.home.items:
-                    Padding(
-                      padding: [ 0.0, 0.0, data.home.metrics.rowGap, 0.0 ],
-                      child: SizedBox(
-                        width: data.home.metrics.rowCardWidth,
-                        child: GridCard(item: item),
+                    FractionallySizedBox(
+                      widthFactor: switch data.home.gridColumns {
+                        3: 0.3333,
+                        4: 0.25,
+                        5: 0.1666,
+                        6: 0.1428,
+                        default: 0.3333,
+                      },
+                      child: Padding(
+                        padding: [ 8.0, 0.0, 8.0, 0.0 ],
+                        child: AspectRatio(
+                          aspectRatio: switch data.home.gridColumns {
+                            3: 0.66,
+                            default: data.home.metrics.gridRatio,
+                          },
+                          child: GridCard(item: item),
+                        ),
                       ),
                     ),
                 ],
@@ -1949,7 +1967,7 @@ widget LibCard = GestureDetector(
 // 当前源各 8 个），站源有多少分类就有多少张卡、不设上限，顺序与分类一致。
 
 // 无分区（Cfg 配置这类网址名分类被排除出分区）时媒体库整块收起，不留空标题；
-// 条目由 RecommendOnly 的无分区兜底行直接出。正常源 sectionCount>0 形态不变。
+// 条目由 RecommendOnly 的无分区兜底网格直接出。正常源 sectionCount>0 形态不变。
 widget MediaLibrary = switch data.home.sectionCount {
   0: SizedBoxShrink(),
   default: Column(
