@@ -840,7 +840,6 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     }
 }
 
-private fun SettingsTint.Amber: Color = SettingsTint.Amber
 
 private fun editItem(
     item: ResItem,
