@@ -436,7 +436,7 @@ fun HubAiConfigDialog(onDismiss: () -> Unit) {
     )
 }
 
-/** 今天看什么：真调配置好的接口推荐，点片名去本地多源搜索；没配置先去配置 */
+/** 今天看什么：真调配置好的接口推荐，点片名进详情聚合搜索（查不到退搜索页）；没配置先去配置 */
 @Composable
 fun HubAiTodayDialog(
     historyTitles: List<String>,
@@ -449,6 +449,7 @@ fun HubAiTodayDialog(
     var loading by remember { mutableStateOf(false) }
     var picks by remember { mutableStateOf<List<HubAiPick>>(emptyList()) }
     var error by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf("") }
     val configured = HubAiStore.configured
     LaunchedEffect(attempt, configured) {
         if (!configured) return@LaunchedEffect
@@ -484,10 +485,13 @@ fun HubAiTodayDialog(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable { onPick(pick.title) }
+                                .clickable(enabled = picking.isEmpty()) {
+                                    picking = pick.title
+                                    onPick(pick.title)
+                                }
                                 .padding(vertical = 6.dp),
                         ) {
-                            Text(pick.title)
+                            Text(if (picking == pick.title) "${pick.title}（正在找…）" else pick.title)
                             if (pick.reason.isNotEmpty()) Text(pick.reason)
                         }
                     }

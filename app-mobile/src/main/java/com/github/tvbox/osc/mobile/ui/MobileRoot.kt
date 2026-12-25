@@ -2080,11 +2080,34 @@ fun MobileRoot() {
             historyTitles = libraryState.history.take(20).map { it.vodInfo.name.orEmpty() }.filter { it.isNotBlank() },
             favoriteTitles = libraryState.favorites.take(20).map { it.name }.filter { it.isNotBlank() },
             onPick = { title ->
-                showAiToday = false
-                searchVm.onInput(title)
-                searchVm.search(title)
-                navForward = true
-                page = Page.Search
+                // 点片名走详情聚合搜索：先按片名查 TMDB 同名条目（名称归一完全一致才进，
+                // 多个同名拿不准不进、绝不挂错剧），无站源进详情自动聚合全部站源四排；
+                // 查不到/超时退回原来的搜索页，不空白。
+                scope.launch {
+                    val wanted = com.github.tvbox.osc.mobile.ui.tmdb.normalizeAutoBindName(title)
+                    val base = wanted.replace(Regex("""(第[一二三四五六七八九十0-9]+季|s[0-9]+)$"""), "")
+                    val hit = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                        runCatching { TmdbApi.searchMulti(title) }.getOrNull()
+                    }?.results.orEmpty()
+                        .filter { it.id > 0 && (it.mediaType == "movie" || it.mediaType == "tv") }
+                        .distinctBy { it.mediaType to it.id }
+                        .filter { item ->
+                            listOfNotNull(item.title, item.name, item.originalTitle, item.originalName)
+                                .map { com.github.tvbox.osc.mobile.ui.tmdb.normalizeAutoBindName(it) }
+                                .any { it == wanted || (base.isNotEmpty() && base != wanted && it == base) }
+                        }
+                        .singleOrNull()
+                    showAiToday = false
+                    if (hit != null) {
+                        navForward = true
+                        tmdbStack = tmdbStack + TmdbRoute.Detail(hit.id, hit.mediaType == "movie", null)
+                    } else {
+                        searchVm.onInput(title)
+                        searchVm.search(title)
+                        navForward = true
+                        page = Page.Search
+                    }
+                }
             },
             onOpenConfig = {
                 showAiToday = false

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -78,8 +77,8 @@ internal fun ModernDetailTabRow(
             .padding(start = 8.dp, end = 16.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        // 页签排不滑动、全部露全（简介/追更/剧评/推荐/快搜/伴看挤排可见）
-        Row(Modifier.weight(1f, fill = false)) {
+        // 页签排不滑动、全部露全：退回加横滑前写法再加伴看，每个页签等宽挤排
+        Row(Modifier.weight(1f)) {
             tabs.indices.forEach { index ->
                 val on = index == selected
                 val color by animateColorAsState(if (on) active else idle, tween(180), label = "detailTabColor")
@@ -90,9 +89,10 @@ internal fun ModernDetailTabRow(
                 )
                 Column(
                     Modifier
+                        .weight(1f)
                         .testTag("detailTab$index")
                         .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) })
-                        .padding(horizontal = 5.dp),
+                        .padding(horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.height(TabTextRow), contentAlignment = Alignment.Center) {
@@ -108,7 +108,6 @@ internal fun ModernDetailTabRow(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
         // 胶囊中心对齐页签文字中心（文字行 36 高），而不是整条 44
         Box(Modifier.height(TabTextRow), contentAlignment = Alignment.Center) {
             Row(

@@ -1650,15 +1650,14 @@ private fun DetailTabRow(
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        // 页签排不滑动、全部露全（简介/追更/剧评/推荐/快搜/伴看挤排可见）
-        Row(
-            Modifier.weight(1f, fill = false),
-            horizontalArrangement = Arrangement.spacedBy(if (tabs.size > 6) 10.dp else 16.dp),
-        ) {
+        // 页签排不滑动、全部露全：退回加横滑前写法再加伴看，
+        // 每个页签等宽挤排（简介/剧情/追更/剧评/推荐/快搜/伴看全露）
+        Row(Modifier.weight(1f)) {
             tabs.indices.forEach { index ->
                 val isSelected = index == selected
                 Column(
                     Modifier
+                        .weight(1f)
                         .testTag("detailTab$index")
                         .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(index) }),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1688,7 +1687,6 @@ private fun DetailTabRow(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
         // 详情页 bar：弹幕搜索在左，弹幕开关在右（dm_on/dm_off 字体图标）。
         // 图标中心对齐页签文字中心（36dp 行），而不是整个 44dp bar
         Box(Modifier.height(36.dp)) {

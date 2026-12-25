@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -514,7 +513,7 @@ internal fun TmdbStyle2Page(
                                 "zhuiju.follow" -> Style2FollowGlyph; "zhuiju.review" -> Style2ReviewGlyph; else -> action.icon
                             }, action.label) { onAction(action) }) }
                             add(Style2HeroAction(Style2RefreshGlyph, if (landscape) "切换剧照" else "切换海报", cycleArtwork))
-                            // 第 6 个：伴看。图标排默认只露前 5 个，向左滑才解锁它。
+                            // 第 6 个：伴看。图标排全部露全挤排，不滑动。
                             add(Style2HeroAction(Style2AiGlyph, "伴看") { aiCompanionOpen = true })
                         }
                         val heroActions: @Composable () -> Unit = {
@@ -664,8 +663,8 @@ internal fun TmdbStyle2Page(
 @Composable
 private fun Style2HeroActions(actions: List<Style2HeroAction>, playLabel: String, onPlay: () -> Unit, landscape: Boolean, margin: Dp) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = margin)) {
-        // 默认显示 5 个图标，第 6 个（伴看）向左滑动解锁，不挤播放钮
-        val secondaryWidth = minOf((minOf(actions.size, 5) * 39).dp, (maxWidth - 100.dp).coerceAtLeast(40.dp))
+        // 图标全部露全挤排（含第 6 个伴看），不滑动；窄屏时每格等宽收窄
+        val secondaryWidth = minOf((actions.size * 39).dp, (maxWidth - 100.dp).coerceAtLeast(40.dp))
         val playWidth = (maxWidth - secondaryWidth - 12.dp).coerceIn(88.dp, 180.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (landscape) Arrangement.Start else Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.width(playWidth).height(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .125f))
@@ -677,9 +676,9 @@ private fun Style2HeroActions(actions: List<Style2HeroAction>, playLabel: String
             if (actions.isNotEmpty()) {
                 Spacer(Modifier.width(12.dp))
                 Row(Modifier.width(secondaryWidth).height(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .125f))
-                    .border(1.dp, Color.White.copy(alpha = .125f), CircleShape).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    .border(1.dp, Color.White.copy(alpha = .125f), CircleShape), verticalAlignment = Alignment.CenterVertically) {
                     actions.forEachIndexed { index, action ->
-                        Box(Modifier.width(39.dp).height(44.dp).clickable(onClick = action.onClick), Alignment.Center) {
+                        Box(Modifier.weight(1f).height(44.dp).clickable(onClick = action.onClick), Alignment.Center) {
                             if (index > 0) Box(Modifier.align(Alignment.CenterStart).width(1.dp).height(17.dp).background(Color.White.copy(alpha = .11f)))
                             Icon(action.icon, action.label, tint = Color.White.copy(alpha = .95f), modifier = Modifier.size(18.dp))
                         }
