@@ -169,7 +169,7 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.8"
+private const val PLUGIN_CACHE_VERSION = "1.0.9"
 
 private object ShuaWebServer {
     @Volatile private var port = 0
@@ -260,7 +260,6 @@ private object ShuaWebServer {
                 ok(out, JSONObject().put("saved", true))
             }
             "/api/img" -> apiImage(out, query["u"] ?: "")
-            "/api/prefetch" -> apiPrefetch(out, body)
             else -> respond(out, 404, "text/plain", "not found".toByteArray())
         }
     }
@@ -339,40 +338,6 @@ private object ShuaWebServer {
         fail(out, lastError ?: IllegalStateException("猫源接口没响应，先打开猫源"))
     }
 
-
-    // 后端预取（照聚多星 Go 后端 prewarm 自写同功能）：后台线程 Range 拉
-    // 下一条流头 256KB 热 CDN 连接/边缘缓存，不带 Referer（抖音 CDN
-    // 防盗链 403 实测），立即回包不阻塞前端，重复 url 去重。
-    private val prefetched = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-    private fun apiPrefetch(out: OutputStream, body: ByteArray) {
-        val target = runCatching {
-            JSONObject(String(body, Charsets.UTF_8)).optString("u")
-        }.getOrDefault("")
-        if (target.startsWith("http") && prefetched.add(target)) {
-            if (prefetched.size > 64) prefetched.clear()
-            pool.execute {
-                runCatching {
-                    val conn = URL(target).openConnection() as HttpURLConnection
-                    conn.connectTimeout = 10_000
-                    conn.readTimeout = 20_000
-                    conn.instanceFollowRedirects = true
-                    conn.setRequestProperty("User-Agent", "okhttp/3.12.1")
-                    conn.setRequestProperty("Range", "bytes=0-262143")
-                    conn.inputStream.use { input ->
-                        val buf = ByteArray(64 * 1024)
-                        var total = 0
-                        while (total < 262144) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            total += n
-                        }
-                    }
-                    conn.disconnect()
-                }
-            }
-        }
-        ok(out, JSONObject().put("prefetch", true))
-    }
 
     /** 封面代理：带 Referer 防盗链（照 GD漫画 /api/img）。 */
     private fun apiImage(out: OutputStream, target: String) {
