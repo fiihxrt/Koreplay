@@ -194,6 +194,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.gridRows(
     children: List<RfwElement>,
     g: GridGeometry,
     rowModifier: (Int) -> Modifier = { Modifier },
+    cellModifier: ((Int) -> Modifier)? = null,
 ) {
     if (children.isEmpty()) return
     val rows = (children.size + g.columns - 1) / g.columns
@@ -201,13 +202,31 @@ private fun androidx.compose.foundation.lazy.LazyListScope.gridRows(
         val from = row * g.columns
         val to = minOf(children.size, from + g.columns)
         val cells = children.subList(from, to)
-        GridRow(cells, g, isLast = row == rows - 1, rowModifier(row))
+        GridRow(
+            cells, g, isLast = row == rows - 1, rowModifier(row),
+            cellModifier?.let { m -> cells.indices.map { m(from + it) } },
+        )
     }
 }
 
 @Composable
-private fun GridRow(cells: List<RfwElement>, g: GridGeometry, isLast: Boolean, modifier: Modifier = Modifier) {
-    Layout(contents = cells.map { c -> @Composable { RfwNode(c) } }, modifier = modifier) { groups, c ->
+private fun GridRow(
+    cells: List<RfwElement>,
+    g: GridGeometry,
+    isLast: Boolean,
+    modifier: Modifier = Modifier,
+    cellModifiers: List<Modifier>? = null,
+) {
+    Layout(
+        contents = cells.mapIndexed { i, c ->
+            @Composable {
+                val cellModifier = cellModifiers?.getOrNull(i)
+                if (cellModifier == null) RfwNode(c)
+                else androidx.compose.foundation.layout.Box(cellModifier, propagateMinConstraints = true) { RfwNode(c) }
+            }
+        },
+        modifier = modifier,
+    ) { groups, c ->
         val d = density
         val width = c.maxWidth
         val crossExtent = width / d - g.paddingLeft - g.paddingRight
@@ -260,6 +279,8 @@ internal fun PeekStickyGrid(e: RfwElement, modifier: Modifier) {
     val dispatchEvent = rememberUpdatedState(LocalRfwEvents.current)
     val refreshEnabled = refreshEvent != null && !LocalRfwStatic.current && LocalRfwInspector.current == null
     val refreshPulse = LocalRfwRefreshPulse.current
+    // 分类页飞牌展开：宿主只在二级分类页提供进度，首页网格为 null 不播
+    val cardDeal = LocalRfwCardDeal.current
     val hero = e.child("hero")
     val pinned = e.child("pinnedHeader")
     val section = e.child("sectionHeader")
@@ -287,6 +308,7 @@ internal fun PeekStickyGrid(e: RfwElement, modifier: Modifier) {
     FPadding(REdges(0f, view.top + topExtra, 0f, view.bottom), modifier) {
         BoxWithConstraints(propagateMinConstraints = true) {
             val viewportH = constraints.maxHeight
+            val viewportWidthDp = constraints.maxWidth / density.density
             RefreshWrap(refreshEnabled, refreshing, refreshColor, refreshBackground, { refreshEvent?.let(dispatchEvent.value) }) {
             LazyColumn(Modifier.viewportFill(), state = state, userScrollEnabled = !LocalRfwStatic.current) {
                 if (heroHeight != 0f) {
@@ -323,10 +345,18 @@ internal fun PeekStickyGrid(e: RfwElement, modifier: Modifier) {
                     }
                     // 网格第一行在 LazyColumn 里的下标：hero、吸顶栏、分节栏、顶部间隙排在前面
                     val gridOffset = (if (heroHeight != 0f) 1 else 0) + 1 + (if (sectionHeight > 0f) 1 else 0) + 1
-                    gridRows(children, geometry) { row ->
-                        if (refreshPulse == null) Modifier
-                        else Modifier.refreshEntrance(refreshPulse, gridOffset + row, state)
-                    }
+                    gridRows(
+                        children, geometry,
+                        rowModifier = { row ->
+                            if (refreshPulse == null) Modifier
+                            else Modifier.refreshEntrance(refreshPulse, gridOffset + row, state)
+                        },
+                        cellModifier = cardDeal?.let { deal ->
+                            { index: Int ->
+                                Modifier.rfwCardDeal(deal, index, columns, viewportWidthDp, hPad, crossSpacing, mainSpacing, aspect)
+                            }
+                        },
+                    )
                     item(key = "gridBottom", contentType = "gap") {
                         FForce(transform = { c -> Constraints.fixed(c.maxWidth, px(bottomPad)) }) {}
                     }
