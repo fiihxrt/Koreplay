@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-25 15:14",
+  "updatedAt": "2026-12-25 16:05",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.23",
           "abi": "universal",
           "versionCode": 1006023,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.23-aa1db275c636.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.23-08ab6a9dcd7c.apk",
           "size": 17181293,
-          "sha256": "aa1db275c636c9b3eb5e51841a9f512e76862a55108036ce3a2e797d5641f40b"
+          "sha256": "08ab6a9dcd7ca6bcd1d448b741576fba1e092467fa1c59a7e6932965cf49702d"
         }
       ]
     },
@@ -29,17 +29,17 @@
         {
           "version": "1.0.21",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.21-dfd3a559bfcd.koreplugin",
-          "size": 4937768,
-          "sha256": "dfd3a559bfcda452dbdb11d00e6a8008065492dd8122cab7792fc30062383ada",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.21-7f240fe5ab9c.koreplugin",
+          "size": 4937822,
+          "sha256": "7f240fe5ab9c5c276299cfbb00c319c25cd23e4cfce57e24cf34e0c36455f4e5",
           "minHostVersion": "1.0.23"
         },
         {
           "version": "1.0.21",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.21-e5d26fe0a9bc.koreplugin",
-          "size": 4937453,
-          "sha256": "e5d26fe0a9bccf3562e8542404a02a67a90cc8ab1e8c234a91a165c271d51a21",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.21-c4ec62a76046.koreplugin",
+          "size": 4937501,
+          "sha256": "c4ec62a760466f08293def22af6cb6838fd8f05ee271a02b9fd821eb122ca857",
           "minHostVersion": "1.0.23"
         }
       ]
@@ -227,19 +227,19 @@
       "description": "猫源 web Apple Music HTML 源转插件，UI/数据/播放与 web 版一致",
       "versions": [
         {
-          "version": "1.0.17",
+          "version": "1.0.18",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-arm64-v8a-1.0.17-c26d42a7dbae.koreplugin",
-          "size": 750374,
-          "sha256": "c26d42a7dbae24990357211ccc27c6b905a24c2d92b7b59d072a13b435ea2674",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-arm64-v8a-1.0.18-b060074f7605.koreplugin",
+          "size": 753131,
+          "sha256": "b060074f760559199540701e45b9bb73f8fe1a9b2cea9d674fcbde7db3a9a9d2",
           "minHostVersion": "1.0.23"
         },
         {
-          "version": "1.0.17",
+          "version": "1.0.18",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-armeabi-v7a-1.0.17-9f30d930333e.koreplugin",
-          "size": 750379,
-          "sha256": "9f30d930333e45d2c3875f90862fe595c79488ec24d93d7080fde3ac95fe2d48",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-armeabi-v7a-1.0.18-6ad48aca509c.koreplugin",
+          "size": 753131,
+          "sha256": "6ad48aca509cdbd3facc5491b45eb9101e42f54ef6e76eca8e05c2260e3f0737",
           "minHostVersion": "1.0.23"
         }
       ]
