@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,13 +57,38 @@ fun ShuaScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val port = remember { ShuaWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
-    BackHandler(enabled = canGoBack || onBack != null) {
-        val view = webView
-        if (view != null && view.canGoBack()) {
-            view.goBack()
+    // 页面层级（抽屉/详情/子页/全集/全屏）是否打开：pushState 不保证触发
+    // doUpdateVisitedHistory，canGoBack 会一直 false，BackHandler 没启用
+    // 返回被壳子接走直退主页（照 GD音乐 1.0.17 修法轮询页面真实层级）。
+    var layerOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(webView) {
+        val view = webView ?: return@LaunchedEffect
+        while (true) {
             canGoBack = view.canGoBack()
-        } else {
+            view.evaluateJavascript(
+                "(window.__shuaLayerOpen ? window.__shuaLayerOpen() : '0')",
+            ) { raw -> layerOpen = raw?.contains("1") == true }
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    // 返回逐级：抽屉/详情/子页/全集/全屏先关，只有推荐主页才交壳子。
+    BackHandler(enabled = layerOpen || canGoBack || onBack != null) {
+        val view = webView
+        if (view == null) {
             onBack?.invoke()
+            return@BackHandler
+        }
+        view.evaluateJavascript(
+            "(window.__shuaBack ? window.__shuaBack() : 'none')",
+        ) { raw ->
+            if (raw?.contains("handled") == true) {
+                canGoBack = view.canGoBack()
+            } else if (view.canGoBack()) {
+                view.goBack()
+                canGoBack = view.canGoBack()
+            } else {
+                onBack?.invoke()
+            }
         }
     }
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF000000))) {
@@ -143,7 +169,7 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.2"
+private const val PLUGIN_CACHE_VERSION = "1.0.3"
 
 private object ShuaWebServer {
     @Volatile private var port = 0
@@ -221,6 +247,18 @@ private object ShuaWebServer {
             "/api/post" -> apiPost(out, query, body)
             "/api/prefs" -> ok(out, JSONObject().put("btmProgress",
                 runCatching { com.orhanobut.hawk.Hawk.get<Int>("mobile_btm_progress", 0) }.getOrDefault(0)))
+            // 历史/关注/进度持久化存 Hawk：本地服务端口会变 localStorage 会丢，
+            // Hawk 升版不清缓存也不丢。GET 回存的字符串，POST 存 body 原文。
+            "/api/state" -> if (body.isEmpty()) {
+                ok(out, JSONObject().put("state",
+                    runCatching { com.orhanobut.hawk.Hawk.get<String>("gdshua_state", "") }
+                        .getOrDefault("")))
+            } else {
+                runCatching {
+                    com.orhanobut.hawk.Hawk.put("gdshua_state", String(body, Charsets.UTF_8))
+                }
+                ok(out, JSONObject().put("saved", true))
+            }
             "/api/img" -> apiImage(out, query["u"] ?: "")
             else -> respond(out, 404, "text/plain", "not found".toByteArray())
         }
