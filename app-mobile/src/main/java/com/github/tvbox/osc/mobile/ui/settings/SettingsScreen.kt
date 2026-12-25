@@ -118,6 +118,8 @@ fun SettingsScreen(
         .collectAsStateWithLifecycle()
     var cacheSize by remember { mutableStateOf<String?>(null) }
     var showDisclaimer by remember { mutableStateOf(false) }
+    var showOnlineSubCredential by remember { mutableStateOf(false) }
+    var onlineSubTick by remember { mutableIntStateOf(0) }
     val tmdbConfigured = remember { com.github.tvbox.osc.mobile.tmdb.TmdbApi.isConfigured }
     var installedPluginCount by remember { mutableStateOf<Int?>(null) }
 
@@ -259,6 +261,16 @@ fun SettingsScreen(
                     subtitle = "给字幕加描边，亮背景下更清楚",
                     checked = subtitleStyle.stroke,
                     onCheckedChange = { on -> updateSubtitleStyle { Hawk.put("mobile_sub_stroke", on) } },
+                )
+                SettingsRow(
+                    icon = Icons.Rounded.Subtitles,
+                    iconColor = SettingsTint.Blue,
+                    title = "在线字幕搜刮凭据",
+                    value = onlineSubTick.let {
+                        if (com.github.tvbox.osc.mobile.ui.player.OnlineSubtitleStore.configured)
+                            "已配置" else "未配置"
+                    },
+                    onClick = { showOnlineSubCredential = true },
                     divider = hasTrailing("字幕"),
                 )
                 ExtensionRows("字幕", before = false)
@@ -355,6 +367,12 @@ fun SettingsScreen(
 
     if (showDisclaimer) {
         DisclaimerDialog(onDismiss = { showDisclaimer = false })
+    }
+    if (showOnlineSubCredential) {
+        com.github.tvbox.osc.mobile.ui.player.OnlineSubtitleCredentialSheet(
+            onDismiss = { showOnlineSubCredential = false },
+            onSaved = { onlineSubTick++ },
+        )
     }
 }
 

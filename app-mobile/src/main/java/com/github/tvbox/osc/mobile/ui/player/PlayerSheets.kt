@@ -488,6 +488,8 @@ private fun SubtitleSheetContent(session: PlayerSession, onDismiss: () -> Unit) 
         listOf(-1000 to "-1s", -500 to "-0.5s", 500 to "+0.5s", 1000 to "+1s")
             .forEach { (ms, label) -> PanelChip(label, selected = false) { session.shiftSubtitle(ms.toLong()) } }
     }
+    PanelSection("在线搜刮")
+    OnlineSubtitleSearchSection(session, onPicked = onDismiss)
     PanelSection("翻译")
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         ProSwitchRow(
