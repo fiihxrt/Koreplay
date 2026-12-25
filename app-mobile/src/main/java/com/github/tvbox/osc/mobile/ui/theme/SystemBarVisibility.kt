@@ -52,12 +52,14 @@ private object SystemBarVisibilityRequests {
             owners.controller.hide(WindowInsetsCompat.Type.systemBars())
             return
         }
-        owners.controller.systemBarsBehavior = owners.behavior
+        owners.controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         with(owners.controller) {
-            if (transparent || owners.statusVisible) show(WindowInsetsCompat.Type.statusBars())
+            // 全局藏栏：释放全屏/透明请求后不恢复导航栏（底部手势白横），
+            // 状态栏仅透明详情页保留，其余页面保持隐藏。
+            if (transparent) show(WindowInsetsCompat.Type.statusBars())
             else hide(WindowInsetsCompat.Type.statusBars())
-            if (owners.navigationVisible) show(WindowInsetsCompat.Type.navigationBars())
-            else hide(WindowInsetsCompat.Type.navigationBars())
+            hide(WindowInsetsCompat.Type.navigationBars())
         }
     }
 }

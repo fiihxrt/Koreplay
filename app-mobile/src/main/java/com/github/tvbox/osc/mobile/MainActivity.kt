@@ -635,12 +635,16 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
         if (hasFocus) hideStatusBarGlobally()
     }
 
-    /** 全局藏通知栏：下滑边缘临时出现（transient），系统自动收回。 */
+    /**
+     * 全局藏通知栏+导航栏（底部手势白横）：边缘滑动临时出现（transient），
+     * 系统自动收回。所有页面一致，横竖屏都藏；底栏 dock 用
+     * navigationBarsIgnoringVisibility 留白，藏栏不跳位。
+     */
     private fun hideStatusBarGlobally() {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.statusBars())
+        controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     /**
@@ -655,7 +659,12 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
         val content = findViewById<android.view.View>(android.R.id.content) ?: return
         statusBarGuardInstalled = true
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
-            if (insets.isVisible(WindowInsetsCompat.Type.statusBars())) {
+            val barsVisible = insets.isVisible(WindowInsetsCompat.Type.statusBars()) ||
+                insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+            // 键盘弹出时系统会带出导航栏，此时不抢藏，避免挡输入/闪烁；
+            // 键盘收起后 insets 再变，导航栏仍可见则延时重藏。
+            val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (barsVisible && !imeVisible) {
                 view.removeCallbacks(statusBarRehide)
                 view.postDelayed(statusBarRehide, 2500)
             } else {
