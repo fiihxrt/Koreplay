@@ -23,8 +23,9 @@ jobs:
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '21.0.13+9.0.LTS'
+          # Adoptium API temporarily offline (2026-12-25); Zulu avoids api.adoptium.net
+          distribution: zulu
+          java-version: '21'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
