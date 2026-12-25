@@ -1,0 +1,135 @@
+package com.github.tvbox.osc.mobile.ext.gdcomic
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * 漫画源归类跳过来的 JS 猫源数据层：照汇璟调猫包 spider 的写法，
+ * POST 127.0.0.1:36987/spider/{key}/3/detail|play。
+ * detail 章节取 vod_play_from/vod_play_url（集名$集id，# 分隔，多线 $$$ 分隔，
+ * 取第一条有集的线，flag 编进章节 id）；play 页图按字段优先级解析：
+ * pics/images/pages 数组 > url 数组 > url 字符串（分隔符拼接/单图）。
+ * 拿不到页图抛明确错误，不假装有图。
+ */
+object JsComicApi {
+
+    private fun postJson(url: String, body: JSONObject): JSONObject {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 8_000
+        conn.readTimeout = 60_000
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+        if (code !in 200..299) throw IllegalStateException("JS源请求失败 HTTP $code")
+        return JSONObject(text)
+    }
+
+    data class JsDetail(
+        val title: String, val cover: String, val author: String,
+        val intro: String, val chapters: List<Pair<String, String>>,
+    )
+
+    fun detail(sourceKey: String, vodId: String): JsDetail {
+        val json = try {
+            postJson(
+                "http://127.0.0.1:36987/spider/$sourceKey/3/detail",
+                JSONObject().put("id", vodId),
+            )
+        } catch (e: Exception) {
+            throw IllegalStateException("JS漫画源详情失败（猫源未运行？）：${e.message}")
+        }
+        val vod = json.optJSONArray("list")?.optJSONObject(0) ?: json
+        val title = vod.optString("vod_name")
+        if (title.isEmpty()) throw IllegalStateException("JS漫画源详情无标题")
+        val flags = vod.optString("vod_play_from").split("$$$")
+        val lines = vod.optString("vod_play_url").split("$$$")
+        var chapters: List<Pair<String, String>> = emptyList()
+        for (i in lines.indices) {
+            val flag = flags.getOrElse(i) { "" }.trim()
+            val eps = lines[i].split('#').mapNotNull { part ->
+                val entry = part.trim()
+                if (entry.isEmpty()) return@mapNotNull null
+                val sep = entry.lastIndexOf('$')
+                val name = if (sep >= 0) entry.substring(0, sep).trim() else ""
+                val epId = if (sep >= 0) entry.substring(sep + 1).trim() else entry
+                if (epId.isEmpty()) null
+                else (flag + "\u0001" + epId) to name.ifEmpty { "第${epId}话" }
+            }
+            if (eps.isNotEmpty()) { chapters = eps; break }
+        }
+        if (chapters.isEmpty()) throw IllegalStateException("JS漫画源详情无章节")
+        return JsDetail(
+            title = title,
+            cover = vod.optString("vod_pic"),
+            author = vod.optString("vod_actor").ifEmpty { vod.optString("vod_director") },
+            intro = vod.optString("vod_content"),
+            chapters = chapters,
+        )
+    }
+
+    fun pages(sourceKey: String, chapterId: String): List<String> {
+        val flag = chapterId.substringBefore("\u0001", "")
+        val epId = chapterId.substringAfter("\u0001", chapterId)
+        val json = try {
+            postJson(
+                "http://127.0.0.1:36987/spider/$sourceKey/3/play",
+                JSONObject().put("flag", flag).put("id", epId),
+            )
+        } catch (e: Exception) {
+            throw IllegalStateException("JS漫画源取页图失败（猫源未运行？）：${e.message}")
+        }
+        val images = parseImages(json)
+        if (images.isEmpty()) {
+            throw IllegalStateException("JS漫画源 play 未返回页图（url/pics/images/pages 都没有可用图片）")
+        }
+        return images
+    }
+
+    private fun parseImages(json: JSONObject): List<String> {
+        for (field in listOf("pics", "images", "pages", "pic", "img")) {
+            val node = json.opt(field) ?: continue
+            val list = when (node) {
+                is JSONArray -> (0 until node.length()).mapNotNull { i ->
+                    val item = node.opt(i)
+                    when (item) {
+                        is String -> item
+                        is JSONObject -> item.optString("url").ifEmpty { item.optString("src") }
+                        else -> null
+                    }?.trim()?.takeIf { it.isNotEmpty() }
+                }
+                is String -> splitUrls(node)
+                else -> emptyList()
+            }
+            val imgs = list.filter(::looksLikeImage)
+            if (imgs.isNotEmpty()) return imgs.map(::absCat)
+        }
+        val urlNode = json.opt("url")
+        val urls = when (urlNode) {
+            is JSONArray -> (0 until urlNode.length()).map { urlNode.optString(it).trim() }
+                .filter { it.isNotEmpty() }
+            is String -> splitUrls(urlNode)
+            else -> emptyList()
+        }
+        // TVBox 多档 url 数组是标签/地址交错；漫画页图数组则全是图片。
+        val imgs = urls.filter(::looksLikeImage)
+        return imgs.map(::absCat)
+    }
+
+    private fun splitUrls(s: String): List<String> =
+        s.split(Regex("[#|\\n]")).map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun looksLikeImage(u: String): Boolean =
+        u.startsWith("http") && Regex(
+            "\\.(webp|jpg|jpeg|png|gif)(\\?|$)|/img|image",
+            RegexOption.IGNORE_CASE,
+        ).containsMatchIn(u)
+
+    private fun absCat(u: String): String =
+        if (u.startsWith("/")) "http://127.0.0.1:36987$u" else u
+}

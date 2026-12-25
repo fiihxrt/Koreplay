@@ -5,8 +5,8 @@
     "ui": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.13",
-        "armeabi-v7a": "1.0.13"
+        "arm64-v8a": "1.0.14",
+        "armeabi-v7a": "1.0.14"
       }
     },
     "java": {
@@ -74,14 +74,20 @@
     },
     "gdmusic": {
       "versions": {
-        "arm64-v8a": "1.0.11",
-        "armeabi-v7a": "1.0.11"
+        "arm64-v8a": "1.0.12",
+        "armeabi-v7a": "1.0.12"
       }
     },
     "huijing": {
       "versions": {
         "arm64-v8a": "1.0.41",
         "armeabi-v7a": "1.0.41"
+      }
+    },
+    "gdcomic": {
+      "versions": {
+        "arm64-v8a": "1.0.0",
+        "armeabi-v7a": "1.0.0"
       }
     }
   }

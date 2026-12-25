@@ -227,7 +227,7 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 /** TMDB 页面栈：Detail 可叠加 Person/Season/新 Detail */
 internal sealed interface TmdbRoute {
@@ -516,6 +516,22 @@ fun MobileRoot() {
     }
 
     val openVodDetail: (VodItem) -> Unit = { item ->
+        // 漫画/音乐源归类：勾选归类的 JS 源点详情直接跳 GD漫画/GD音乐，
+        // 没归类保持影视详情原样；插件没装时不拦截、走原详情。
+        val assignedKind = com.github.tvbox.osc.mobile.data.assignments.SourceAssignments
+            .kindOf(item.sourceKey)
+        if (assignedKind != null &&
+            com.github.tvbox.osc.mobile.extension.MobileExtensions.registry
+                .page(assignedKind.pluginPageId) != null
+        ) {
+            searchVm.pauseSearch()
+            com.github.tvbox.osc.mobile.data.assignments.SourceAssignments.putPending(
+                assignedKind, item.sourceKey, item.id, item.name, item.pic,
+            )
+            extensionPage = assignedKind.pluginPageId
+            navForward = true
+            page = Page.Extension
+        } else {
         // 进详情先让搜索让路，详情才有车道
         searchVm.pauseSearch()
         // 秒进：立刻进详情页（页面自身显示加载态），数据到了再填
@@ -527,6 +543,7 @@ fun MobileRoot() {
             onReady = {},
             onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
         )
+        }
     }
 
     fun openPlaybackItem(item: VodItem) {
@@ -916,7 +933,7 @@ fun MobileRoot() {
             page == Page.TmdbConfig || page == Page.TmdbSourceMatch || page == Page.ApiList ||
                 page == Page.LiveConfig ||
                 page == Page.Extension ||
-                page == Page.WallpaperSetting || page == Page.ShortDramaSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
+                page == Page.WallpaperSetting || page == Page.ShortDramaSources || page == Page.ComicSources || page == Page.MusicSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
                 page == Page.Changelog || page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
@@ -1180,6 +1197,14 @@ fun MobileRoot() {
                                 onShortDramaSources = {
                                     navForward = true
                                     page = Page.ShortDramaSources
+                                },
+                                onComicSources = {
+                                    navForward = true
+                                    page = Page.ComicSources
+                                },
+                                onMusicSources = {
+                                    navForward = true
+                                    page = Page.MusicSources
                                 },
                                 onThemeSetting = {
                                     navForward = true
@@ -1521,6 +1546,26 @@ fun MobileRoot() {
                     navForward = false
                     page = Page.Tabs
                 })
+            }
+
+            Page.ComicSources -> WallpaperBackground(Modifier.fillMaxSize()) {
+                com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
+                    kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.COMIC,
+                    onBack = {
+                        navForward = false
+                        page = Page.Tabs
+                    },
+                )
+            }
+
+            Page.MusicSources -> WallpaperBackground(Modifier.fillMaxSize()) {
+                com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
+                    kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.MUSIC,
+                    onBack = {
+                        navForward = false
+                        page = Page.Tabs
+                    },
+                )
             }
 
             // 主题页不铺壁纸，底色直接展示当前主题

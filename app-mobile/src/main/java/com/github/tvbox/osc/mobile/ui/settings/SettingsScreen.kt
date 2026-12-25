@@ -13,6 +13,8 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -78,6 +80,8 @@ fun SettingsScreen(
     onExtensionEntry: (com.github.tvbox.osc.mobile.extension.SettingsEntry) -> Unit = {},
     onWallpaperSetting: () -> Unit = {},
     onShortDramaSources: () -> Unit = {},
+    onComicSources: () -> Unit = {},
+    onMusicSources: () -> Unit = {},
     onThemeSetting: () -> Unit = {},
     onRfwTheme: () -> Unit = {},
     onNavigationSetting: () -> Unit = {},
@@ -184,6 +188,8 @@ fun SettingsScreen(
                 SettingsRow(icon = Icons.Rounded.Link, iconColor = SettingsTint.Blue, title = "接口配置", onClick = onEditApi)
                 SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", onClick = onLiveConfig)
                 SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "短剧源归类", onClick = onShortDramaSources)
+                SettingsRow(icon = Icons.Outlined.Book, iconColor = SettingsTint.Purple, title = "漫画源归类", onClick = onComicSources)
+                SettingsRow(icon = Icons.Rounded.LibraryMusic, iconColor = SettingsTint.Pink, title = "音乐源归类", onClick = onMusicSources)
                 SettingsRow(icon = Icons.Rounded.Movie, iconColor = SettingsTint.Teal, title = "TMDB 配置",
                     value = if (tmdbConfigured) "已配置" else "未配置",
                     onClick = onTmdbConfig,

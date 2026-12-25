@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.orhanobut.hawk.Hawk
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -343,10 +345,13 @@ private object AmWebServer {
             path == "/Music/" || path == "/Music/index.html" ->
                 respond(out, 200, "text/html; charset=utf-8", indexWithSettings())
             path.endsWith("/assets/app.js") ->
-                respond(out, 200, "application/javascript; charset=utf-8", appJsBytes)
+                respond(out, 200, "application/javascript; charset=utf-8", appJsWithPending())
             path.endsWith("/assets/style.css") ->
                 respond(out, 200, "text/css; charset=utf-8", styleCssBytes)
             path == "/Music/settings" -> settings(out, method, body)
+            path == "/Music/pending" -> jsPending(out)
+            path == "/Music/jsdetail" -> jsDetail(out, rawPath)
+            path == "/Music/jsplay" -> jsPlay(out, rawPath)
             path.startsWith("/website/guangyapan/") -> forwardOrDirect(out, rawPath)
             // 网盘歌单/歌词缓存/封面预取都在猫包本地服务上，原样转发。
             path.startsWith("/spider/panpl/") -> forwardCat(out, method, rawPath, headers, body)
@@ -396,6 +401,107 @@ private object AmWebServer {
         }
         val json = JSONObject().put("ok", true).put("values", settingsValues())
         respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
+    }
+
+    /**
+     * 音乐源归类入参：app.js 原件不动，尾部追加一小段——读 pending，
+     * 拉 JS 源歌单，逐首经 /Music/jsplay 拿真实播放地址后用 AQ.play
+     * 进原播放页（UI 定版形态不变）。失败在页面标题提示，不假播放。
+     */
+    private fun appJsWithPending(): ByteArray {
+        val extra = """
+            ;(function () {
+              function get(u) { return fetch(u).then(function (r) { return r.json(); })
+                .then(function (j) { if (!j.ok) throw new Error(j.error || "请求失败"); return j.data; }); }
+              setTimeout(function () {
+                get("/Music/pending").then(function (p) {
+                  if (!p || !p.sourceKey || !p.vodId) return;
+                  return get("/Music/jsdetail?key=" + encodeURIComponent(p.sourceKey) +
+                    "&id=" + encodeURIComponent(p.vodId) +
+                    "&sourceName=" + encodeURIComponent(p.sourceName || p.sourceKey))
+                  .then(function (d) {
+                    var songs = (d.songs || []).map(function (x) {
+                      return { id: "js:" + p.sourceKey + ":" + x.id, songmid: "js:" + x.id,
+                        name: x.name, artist: d.artist || d.title || "",
+                        album: d.title || "", cover: d.cover || p.pic || "",
+                        pic: d.cover || p.pic || "", source: "js", _jsKey: p.sourceKey, _jsSong: x.id };
+                    });
+                    if (!songs.length) throw new Error("JS音乐源无歌曲");
+                    return get("/Music/jsplay?key=" + encodeURIComponent(p.sourceKey) +
+                      "&song=" + encodeURIComponent(songs[0]._jsSong)).then(function (play) {
+                      if (window.AQ && window.AQ.play) window.AQ.play(songs[0], songs, play.url);
+                    });
+                  });
+                }).catch(function (e) {
+                  document.title = "GD音乐 · " + (e.message || "JS音乐源打开失败");
+                });
+              }, 800);
+            })();
+        """.trimIndent()
+        return appJsBytes + "\n".toByteArray(Charsets.UTF_8) + extra.toByteArray(Charsets.UTF_8)
+    }
+
+    private fun queryOf(rawPath: String): Map<String, String> =
+        rawPath.substringAfter('?', "").split('&').mapNotNull { pair ->
+            val i = pair.indexOf('=')
+            if (i < 0) null
+            else URLDecoder.decode(pair.substring(0, i), "UTF-8") to
+                URLDecoder.decode(pair.substring(i + 1), "UTF-8")
+        }.toMap()
+
+    private fun jsJson(out: OutputStream, data: Any) {
+        val json = JSONObject().put("ok", true).put("data", data)
+        respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
+    }
+
+    private fun jsFail(out: OutputStream, e: Throwable) {
+        val json = JSONObject().put("ok", false)
+            .put("error", e.message ?: e.javaClass.simpleName)
+        respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
+    }
+
+    /** 音乐源归类跳转待打开条目：壳子写 Hawk，这里读走并清除。 */
+    private fun jsPending(out: OutputStream) {
+        runCatching {
+            val raw = Hawk.get("gdmusic_pending", "")
+            if (raw.isEmpty()) { jsJson(out, JSONObject()); return }
+            Hawk.delete("gdmusic_pending")
+            jsJson(out, JSONObject(raw))
+        }.onFailure { jsFail(out, it) }
+    }
+
+    private fun jsDetail(out: OutputStream, rawPath: String) {
+        runCatching {
+            val q = queryOf(rawPath)
+            val key = q["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val id = q["id"] ?: throw IllegalStateException("缺少歌单 id")
+            val d = JsMusicApi.detail(key, id)
+            val songs = JSONArray()
+            d.songs.forEach { (sid, name) ->
+                songs.put(JSONObject().put("id", sid).put("name", name))
+            }
+            jsJson(
+                out, JSONObject()
+                    .put("id", id).put("title", d.title).put("cover", d.cover)
+                    .put("artist", d.artist).put("intro", d.intro)
+                    .put("sourceName", q["sourceName"] ?: key).put("songs", songs),
+            )
+        }.onFailure { jsFail(out, it) }
+    }
+
+    private fun jsPlay(out: OutputStream, rawPath: String) {
+        runCatching {
+            val q = queryOf(rawPath)
+            val key = q["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val song = q["song"] ?: throw IllegalStateException("缺少歌曲 id")
+            val play = JsMusicApi.play(key, song)
+            val headers = JSONObject()
+            play.headers.forEach { (k, v) -> headers.put(k, v) }
+            jsJson(
+                out, JSONObject().put("url", play.url)
+                    .put("lyric", play.lyric).put("headers", headers),
+            )
+        }.onFailure { jsFail(out, it) }
     }
 
     /** 网易/汽水转发：先转猫包本地服务，猫包没开就本地直连目标。 */

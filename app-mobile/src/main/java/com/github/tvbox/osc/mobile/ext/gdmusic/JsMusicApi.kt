@@ -1,0 +1,106 @@
+package com.github.tvbox.osc.mobile.ext.gdmusic
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * 音乐源归类跳过来的 JS 猫源数据层：照汇璟调猫包 spider 的写法，
+ * POST 127.0.0.1:36987/spider/{key}/3/detail|play。
+ * detail 集=歌曲（vod_play_from/vod_play_url，歌名$集id），
+ * play 取音频直链 url（字符串或标签/地址交错数组），拿不到明确报错不假播放。
+ */
+object JsMusicApi {
+
+    private fun postJson(url: String, body: JSONObject): JSONObject {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 8_000
+        conn.readTimeout = 60_000
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+        if (code !in 200..299) throw IllegalStateException("JS源请求失败 HTTP $code")
+        return JSONObject(text)
+    }
+
+    data class JsAlbum(
+        val title: String, val cover: String, val artist: String,
+        val intro: String, val songs: List<Pair<String, String>>,
+    )
+
+    fun detail(sourceKey: String, vodId: String): JsAlbum {
+        val json = try {
+            postJson(
+                "http://127.0.0.1:36987/spider/$sourceKey/3/detail",
+                JSONObject().put("id", vodId),
+            )
+        } catch (e: Exception) {
+            throw IllegalStateException("JS音乐源详情失败（猫源未运行？）：${e.message}")
+        }
+        val vod = json.optJSONArray("list")?.optJSONObject(0) ?: json
+        val title = vod.optString("vod_name")
+        if (title.isEmpty()) throw IllegalStateException("JS音乐源详情无标题")
+        val flags = vod.optString("vod_play_from").split("$$$")
+        val lines = vod.optString("vod_play_url").split("$$$")
+        var songs: List<Pair<String, String>> = emptyList()
+        for (i in lines.indices) {
+            val flag = flags.getOrElse(i) { "" }.trim()
+            val eps = lines[i].split('#').mapNotNull { part ->
+                val entry = part.trim()
+                if (entry.isEmpty()) return@mapNotNull null
+                val sep = entry.lastIndexOf('$')
+                val name = if (sep >= 0) entry.substring(0, sep).trim() else ""
+                val epId = if (sep >= 0) entry.substring(sep + 1).trim() else entry
+                if (epId.isEmpty()) null
+                else (flag + "\u0001" + epId) to name.ifEmpty { title }
+            }
+            if (eps.isNotEmpty()) { songs = eps; break }
+        }
+        if (songs.isEmpty()) throw IllegalStateException("JS音乐源详情无歌曲")
+        return JsAlbum(
+            title = title,
+            cover = vod.optString("vod_pic"),
+            artist = vod.optString("vod_actor").ifEmpty { vod.optString("vod_director") },
+            intro = vod.optString("vod_content"),
+            songs = songs,
+        )
+    }
+
+    data class JsPlay(val url: String, val lyric: String, val headers: Map<String, String>)
+
+    fun play(sourceKey: String, songId: String): JsPlay {
+        val flag = songId.substringBefore("\u0001", "")
+        val epId = songId.substringAfter("\u0001", songId)
+        val json = try {
+            postJson(
+                "http://127.0.0.1:36987/spider/$sourceKey/3/play",
+                JSONObject().put("flag", flag).put("id", epId),
+            )
+        } catch (e: Exception) {
+            throw IllegalStateException("JS音乐源取播放地址失败（猫源未运行？）：${e.message}")
+        }
+        val urlNode = json.opt("url")
+        val urls = when (urlNode) {
+            is JSONArray -> (0 until urlNode.length()).map { urlNode.optString(it).trim() }
+                .filter { it.startsWith("http") || it.startsWith("/") }
+            is String -> listOf(urlNode.trim()).filter { it.isNotEmpty() }
+            else -> emptyList()
+        }
+        val url = urls.firstOrNull()
+            ?: throw IllegalStateException("JS音乐源 play 未返回播放地址")
+        val headers = mutableMapOf<String, String>()
+        json.optJSONObject("header")?.let { h ->
+            for (k in h.keys()) headers[k] = h.optString(k)
+        }
+        return JsPlay(
+            url = if (url.startsWith("/")) "http://127.0.0.1:36987$url" else url,
+            lyric = json.optString("lrc").ifEmpty { json.optString("lyric") },
+            headers = headers,
+        )
+    }
+}
