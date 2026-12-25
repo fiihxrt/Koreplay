@@ -454,8 +454,8 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             )
         } else when (layout) {
             ResLayout.GRID -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(160.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+                columns = GridCells.Adaptive(148.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 128.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -471,7 +471,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 }
             }
             ResLayout.LIST -> LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 128.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -486,7 +486,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 }
             }
             ResLayout.FOLDER -> LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 128.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -947,63 +947,107 @@ private fun ResourceCard(
         else -> SettingsTint.Orange
     }
     SettingsSurface(selected = item.current, onClick = onClick) {
-        Box(Modifier.fillMaxWidth().padding(12.dp)) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(item, avatarPath, icon, color)
-                    Spacer(Modifier.weight(1f))
-                    Box {
-                        IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Rounded.MoreVert, "更多操作", tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                        }
-                        BaseThemeOverlay {
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("设为当前") },
-                                    leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
-                                    onClick = { menu = false; onSetCurrent() })
-                                DropdownMenuItem(
-                                    text = { Text("编辑") },
-                                    leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                                    onClick = { menu = false; onEdit() })
-                                DropdownMenuItem(
-                                    text = { Text("点击测速") },
-                                    leadingIcon = { Icon(Icons.Rounded.Speed, null) },
-                                    onClick = { menu = false; onTest() })
-                                DropdownMenuItem(
-                                    text = { Text("换头像") },
-                                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
-                                    onClick = { menu = false; onAvatar() })
-                                DropdownMenuItem(
-                                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                                    leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                                    onClick = { menu = false; onDelete() })
-                            }
+        if (grid) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp)) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(item, avatarPath, icon, color)
+                        Spacer(Modifier.weight(1f))
+                        CardMoreMenu(menu, { menu = it }, onSetCurrent, onEdit, onTest, onAvatar, onDelete)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (item.current) {
+                            Spacer(Modifier.width(5.dp))
+                            SettingsBadge("当前")
                         }
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (item.current) {
-                        Spacer(Modifier.width(6.dp))
-                        SettingsBadge("当前")
+                    Spacer(Modifier.height(2.dp))
+                    Text(item.sub, fontSize = 11.sp, color = scheme.onSurfaceVariant, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(hostOf(item.url), fontSize = 11.sp, color = scheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        Text(latencyText, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = latencyColor)
                     }
                 }
-                Spacer(Modifier.height(3.dp))
-                Text(item.sub, fontSize = 12.sp, color = scheme.onSurfaceVariant, maxLines = 1)
-                if (!grid || item.url.isNotBlank()) {
-                    Text(hostOf(item.url), fontSize = 11.sp, color = scheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(item, avatarPath, icon, color)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (item.current) {
+                            Spacer(Modifier.width(5.dp))
+                            SettingsBadge("当前")
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        listOf(item.sub, hostOf(item.url)).filter { it.isNotBlank() }.joinToString(" · "),
+                        fontSize = 11.sp, color = scheme.onSurfaceVariant, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(latencyText, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = latencyColor)
+                CardMoreMenu(menu, { menu = it }, onSetCurrent, onEdit, onTest, onAvatar, onDelete)
             }
         }
     }
 }
 
+@Composable
+private fun CardMoreMenu(
+    menu: Boolean,
+    onMenuChange: (Boolean) -> Unit,
+    onSetCurrent: () -> Unit,
+    onEdit: () -> Unit,
+    onTest: () -> Unit,
+    onAvatar: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Box {
+        IconButton(onClick = { onMenuChange(true) }, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.MoreVert, "更多操作",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+        BaseThemeOverlay {
+            DropdownMenu(expanded = menu, onDismissRequest = { onMenuChange(false) }) {
+                DropdownMenuItem(
+                    text = { Text("设为当前") },
+                    leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
+                    onClick = { onMenuChange(false); onSetCurrent() })
+                DropdownMenuItem(
+                    text = { Text("编辑") },
+                    leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                    onClick = { onMenuChange(false); onEdit() })
+                DropdownMenuItem(
+                    text = { Text("点击测速") },
+                    leadingIcon = { Icon(Icons.Rounded.Speed, null) },
+                    onClick = { onMenuChange(false); onTest() })
+                DropdownMenuItem(
+                    text = { Text("换头像") },
+                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                    onClick = { onMenuChange(false); onAvatar() })
+                DropdownMenuItem(
+                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = { onMenuChange(false); onDelete() })
+            }
+        }
+    }
+}
 @Composable
 private fun Avatar(item: ResItem, path: String?, icon: ImageVector, color: Color) {
     val bitmap = remember(path) {
@@ -1011,9 +1055,9 @@ private fun Avatar(item: ResItem, path: String?, icon: ImageVector, color: Color
     }
     if (bitmap != null) {
         Image(bitmap, contentDescription = item.name, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)))
+            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
     } else {
-        SettingsIconTile(icon, color, 42.dp)
+        SettingsIconTile(icon, color, 36.dp)
     }
 }
 
