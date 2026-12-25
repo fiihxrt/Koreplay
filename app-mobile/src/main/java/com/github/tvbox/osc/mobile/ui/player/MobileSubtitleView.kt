@@ -30,7 +30,7 @@ internal class MobileSubtitleView(context: Context) : FrameLayout(context) {
         // internal subtitles. Unset it so the user size scale governs.
         output.setCues(cues.map { cue ->
             if (cue.text == null) cue
-            else Cue.Builder(cue).setTextSize(Cue.DIMEN_UNSET, Cue.TYPE_UNSET).build()
+            else cue.buildUpon().setTextSize(Cue.DIMEN_UNSET, Cue.TYPE_UNSET).build()
         })
     }
 
