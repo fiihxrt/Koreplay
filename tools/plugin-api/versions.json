@@ -104,8 +104,8 @@
   },
   "gdshua": {
    "versions": {
-    "arm64-v8a": "1.0.0",
-    "armeabi-v7a": "1.0.0"
+    "arm64-v8a": "1.0.1",
+    "armeabi-v7a": "1.0.1"
    }
   }
  }

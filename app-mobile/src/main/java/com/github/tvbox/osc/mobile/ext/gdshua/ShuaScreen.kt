@@ -65,7 +65,7 @@ fun ShuaScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             onBack?.invoke()
         }
     }
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF000000)).padding(bottom = bottomPadding)) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF000000))) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -143,7 +143,7 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.0"
+private const val PLUGIN_CACHE_VERSION = "1.0.1"
 
 private object ShuaWebServer {
     @Volatile private var port = 0
