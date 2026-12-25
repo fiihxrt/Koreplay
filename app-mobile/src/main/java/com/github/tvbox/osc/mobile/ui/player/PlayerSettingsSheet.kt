@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Info
@@ -110,6 +111,15 @@ internal fun PlayerSettingsPanel(
                 detail = if (PlaybackPrefs.cinema) "影院" else "经典",
                 icon = Icons.Rounded.Palette,
             ) { page = SettingsPage.Style }
+            PanelDivider()
+            PanelRow(
+                title = "AI 观影助手",
+                detail = "防剧透",
+                icon = Icons.Rounded.AutoAwesome,
+            ) {
+                onDismiss()
+                onOpen(PlayerSheet.AiCompanion)
+            }
             PanelDivider()
             PanelRow("重载视频", icon = Icons.Rounded.Refresh) {
                 session.reload()

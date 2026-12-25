@@ -60,4 +60,13 @@ class OnlineSubtitleTest {
         val utf8 = "hello".toByteArray(Charsets.UTF_8)
         assertTrue(subtitleBytesToUtf8(utf8).contentEquals(utf8))
     }
+
+    @Test
+    fun parseXunlei() {
+        val body = """{"code":0,"data":[{"url":"https://x/a.srt","ext":"srt","name":"a.srt","simple_name":"简体[SRT]海上钢琴师","languages":["简体"]}]}"""
+        val hits = parseXunleiSubtitles(body)
+        assertEquals(1, hits.size)
+        assertEquals("迅雷字幕", hits[0].source)
+        assertEquals("https://x/a.srt", hits[0].id)
+    }
 }

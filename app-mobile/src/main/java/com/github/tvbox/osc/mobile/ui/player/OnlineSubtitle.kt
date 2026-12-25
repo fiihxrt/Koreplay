@@ -195,6 +195,34 @@ private fun episodeScore(text: String, episode: Int?): Int {
 private fun chineseScore(text: String): Int =
     if (listOf("简体", "简中", "双语", "chs", "zh-cn", "简繁").any { text.contains(it, true) }) 1 else 0
 
+// ---------- 迅雷字幕（免登录） ----------
+
+/** 解析迅雷字幕响应：code=0，data[] 含 url/ext/name/simple_name/languages；id 存直链 */
+internal fun parseXunleiSubtitles(body: String): List<OnlineSubtitleHit> {
+    val root = JSONObject(body)
+    if (root.optInt("code", -1) != 0) return emptyList()
+    val data = root.optJSONArray("data") ?: return emptyList()
+    return buildList {
+        for (i in 0 until data.length()) {
+            val o = data.optJSONObject(i) ?: continue
+            val url = o.optString("url")
+            if (url.isBlank()) continue
+            val langs = o.optJSONArray("languages")
+            val lang = if (langs != null && langs.length() > 0) langs.optString(0) else ""
+            add(OnlineSubtitleHit(
+                "迅雷字幕",
+                o.optString("simple_name").ifBlank { o.optString("name") },
+                listOf(lang, o.optString("ext")).filter { it.isNotBlank() }.joinToString(" · "),
+                url,
+            ))
+        }
+    }
+}
+
+private fun searchXunlei(query: String): List<OnlineSubtitleHit> =
+    parseXunleiSubtitles(String(httpGet(
+        "https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=" + enc(query)), Charsets.UTF_8)).take(20)
+
 // ---------- SubHD（免密钥） ----------
 
 internal fun parseSubHdSearch(html: String): List<OnlineSubtitleHit> {
@@ -385,6 +413,7 @@ suspend fun searchOnlineSubtitles(title: String): List<OnlineSubtitleHit> = coro
     val assrt = OnlineSubtitleStore.assrtToken()
     val openSub = OnlineSubtitleStore.openSubKey()
     val jobs = mutableListOf(
+        async(Dispatchers.IO) { runCatching { searchXunlei(query) }.getOrDefault(emptyList()) },
         async(Dispatchers.IO) { runCatching { searchSubHd(query) }.getOrDefault(emptyList()) },
     )
     if (assrt.isNotBlank()) {
@@ -403,6 +432,7 @@ suspend fun downloadOnlineSubtitle(context: Context, hit: OnlineSubtitleHit, tit
     withContext(Dispatchers.IO) {
         val (_, episode) = onlineSubQuery(title)
         val bytes = when (hit.source) {
+            "迅雷字幕" -> httpGet(hit.id)
             "射手网" -> downloadAssrt(hit, OnlineSubtitleStore.assrtToken())
             "OpenSubtitles" -> downloadOpenSub(hit, OnlineSubtitleStore.openSubKey())
             else -> downloadSubHd(hit)
@@ -418,7 +448,7 @@ suspend fun downloadOnlineSubtitle(context: Context, hit: OnlineSubtitleHit, tit
         val ext = picked.first.substringAfterLast('.', "srt").lowercase()
             .takeIf { it in listOf("srt", "ass", "ssa", "vtt") } ?: "srt"
         val dir = File(context.cacheDir, "online-subtitles").apply { mkdirs() }
-        val file = File(dir, "${hit.source}-${hit.id}.$ext")
+        val file = File(dir, "${hit.source}-${hit.id.hashCode()}.$ext")
         file.writeBytes(subtitleBytesToUtf8(picked.second))
         file.absolutePath
     }
@@ -491,34 +521,56 @@ fun OnlineSubtitleSearchSection(session: PlayerSession, onPicked: () -> Unit) {
     var hits by remember { mutableStateOf<List<OnlineSubtitleHit>?>(null) }
     var error by remember { mutableStateOf("") }
     var showCredential by remember { mutableStateOf(false) }
+    var queryText by remember(session.title) { mutableStateOf(onlineSubQuery(session.title).first) }
+    fun doSearch(autoBest: Boolean) {
+        searching = true; error = ""
+        scope.launch {
+            runCatching { searchOnlineSubtitles(queryText) }
+                .onSuccess { found ->
+                    hits = found
+                    if (found.isEmpty()) {
+                        error = "没有搜到字幕，换个片名再试；或在设置填 Assrt / OpenSubtitles 密钥解锁更多源"
+                    } else if (autoBest) {
+                        val best = found.first()
+                        downloading = best.source + best.id
+                        runCatching { downloadOnlineSubtitle(context, best, session.title) }
+                            .onSuccess { path ->
+                                session.selectExternalSubtitle(path)
+                                Toast.makeText(context, "已按片名/集数/语言自动选最佳字幕加载", Toast.LENGTH_SHORT).show()
+                                onPicked()
+                            }
+                            .onFailure { error = it.message ?: "下载失败，手动选一条" }
+                        downloading = null
+                    }
+                }
+                .onFailure { error = it.message ?: "搜索失败" }
+            searching = false
+        }
+    }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        OutlinedTextField(
+            value = queryText, onValueChange = { queryText = it }, singleLine = true,
+            placeholder = { Text("搜片名") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = {
-                    searching = true; error = ""
-                    scope.launch {
-                        runCatching { searchOnlineSubtitles(session.title) }
-                            .onSuccess { hits = it; if (it.isEmpty()) error = "没搜到，换个片名或填凭据再试" }
-                            .onFailure { error = it.message ?: "搜索失败" }
-                        searching = false
-                    }
-                },
-                enabled = !searching,
-            ) {
+            Button(onClick = { doSearch(autoBest = true) }, enabled = !searching) {
                 if (searching) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.size(8.dp))
                 }
-                Text(if (searching) "搜刮中…" else "在线搜刮字幕")
+                Text(if (searching) "搜刮中…" else "一键下载最佳字幕")
             }
             Spacer(Modifier.size(8.dp))
+            TextButton(onClick = { doSearch(autoBest = false) }, enabled = !searching) { Text("搜刮") }
             TextButton(onClick = { showCredential = true }) {
                 Text(if (OnlineSubtitleStore.configured) "凭据已配置" else "填凭据")
             }
         }
         Text(
-            text = "SubHD 免密钥；射手网 / OpenSubtitles 填了凭据才启用",
+            text = "内置迅雷字幕 + SubHD 免登录；设置填 Assrt / OpenSubtitles 密钥解锁更多源",
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 4.dp),

@@ -225,6 +225,17 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         private set
     var subtitleStroke by mutableStateOf(Hawk.get<Boolean>("mobile_sub_stroke", false))
         private set
+    /** 字幕粗细 0-100（样式调校） */
+    var subtitleWeight by mutableIntStateOf(Hawk.get<Int>("mobile_sub_weight", 50).coerceIn(0, 100))
+        private set
+    /** 字幕距底 dp（样式调校） */
+    var subtitleBottomDp by mutableIntStateOf(Hawk.get<Int>("mobile_sub_bottom_dp", 24).coerceIn(0, 300))
+        private set
+    /** 字幕水平偏移 dp（样式调校，中轴吸附归零） */
+    var subtitleOffsetXDp by mutableIntStateOf(Hawk.get<Int>("mobile_sub_offset_x", 0).coerceIn(-200, 200))
+        private set
+    /** 样式调校全屏层开关 */
+    var showSubtitleCalibrator by mutableStateOf(false)
     var danmakuLines by mutableIntStateOf(DanmuHelper.getMaxLine())
         private set
     var danmakuScale by mutableFloatStateOf(DanmuHelper.getSizeScale())
@@ -423,6 +434,9 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         applySubtitleOffset(subtitleOffsetPercent, persist = false)
         applySubtitleColor(subtitleColor)
         exoSubtitleView.setSubtitleStyle(subtitleColorValue, subtitleStroke)
+        applySubtitleWeight(subtitleWeight, persist = false)
+        applySubtitleBottomDp(subtitleBottomDp, persist = false)
+        applySubtitleOffsetX(subtitleOffsetXDp, persist = false)
         val danmuListener = DanmuStateListener { has -> hasDanmaku = has }
         danmuController = if (danmakuView is FrameDanmakuView) {
             danmakuView.setStatsEnabled(
@@ -1058,17 +1072,19 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
 
     private fun layoutExternalSubtitle() {
         val height = host.height.takeIf { it > 0 } ?: return subtitleView.setPadding(48, 0, 48, 72)
-        val bottom = (height * (SubtitleBaseGap + subtitleOffsetPercent / 100f)).toInt()
+        val density = host.resources.displayMetrics.density
+        val bottom = (subtitleBottomDp * density).toInt() +
+            (height * subtitleOffsetPercent / 100f).toInt()
         if (subtitleView.paddingBottom != bottom) subtitleView.setPadding(48, 0, 48, bottom)
     }
 
-    /** 字幕颜色，0 白 / 1 黄 / 2 粉 */
+    /** 字幕颜色，0 纯白 / 1 暖黄 / 2 天青（均黑边透明底预设） */
     fun applySubtitleColor(style: Int) {
         subtitleColor = style.coerceIn(0, 2)
         Hawk.put("mobile_sub_color", subtitleColor)
         val color = when (subtitleColor) {
             1 -> android.graphics.Color.parseColor("#FFE873")
-            2 -> android.graphics.Color.parseColor("#FFB6C1")
+            2 -> android.graphics.Color.parseColor("#7FDBFF")
             else -> android.graphics.Color.WHITE
         }
         subtitleView.setTextColor(color)
@@ -1086,6 +1102,58 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         } else {
             subtitleView.setShadowLayer(0f, 0f, 0f, android.graphics.Color.TRANSPARENT)
         }
+    }
+
+    fun applySubtitleWeight(weight: Int, persist: Boolean = true) {
+        subtitleWeight = weight.coerceIn(0, 100)
+        if (persist) Hawk.put("mobile_sub_weight", subtitleWeight)
+        val typeface = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 100 + subtitleWeight * 8, false)
+        } else if (subtitleWeight >= 50) android.graphics.Typeface.DEFAULT_BOLD
+        else android.graphics.Typeface.DEFAULT
+        subtitleView.typeface = typeface
+        exoSubtitleView.setSubtitleTypeface(typeface)
+    }
+
+    fun applySubtitleBottomDp(dp: Int, persist: Boolean = true) {
+        subtitleBottomDp = dp.coerceIn(0, 300)
+        if (persist) Hawk.put("mobile_sub_bottom_dp", subtitleBottomDp)
+        layoutExternalSubtitle()
+        val h = host.height.takeIf { it > 0 } ?: 1080
+        val density = host.resources.displayMetrics.density
+        exoSubtitleView.setBottomDp(subtitleBottomDp * density / h)
+    }
+
+    fun applySubtitleOffsetX(dp: Int, persist: Boolean = true) {
+        subtitleOffsetXDp = dp.coerceIn(-200, 200)
+        if (persist) Hawk.put("mobile_sub_offset_x", subtitleOffsetXDp)
+        val px = subtitleOffsetXDp * host.resources.displayMetrics.density
+        subtitleView.translationX = px
+        exoSubtitleView.translationX = px
+    }
+
+    /** 样式预设：0 纯白黑边 / 1 暖黄黑边 / 2 天青黑边，均为透明底 */
+    fun applySubtitlePreset(preset: Int) {
+        applySubtitleColor(preset)
+        if (!subtitleStroke) toggleSubtitleStroke()
+    }
+
+    fun resetSubtitleStyle() {
+        setSubtitleTextSize(24)
+        applySubtitleWeight(50)
+        applySubtitleBottomDp(24)
+        applySubtitleOffsetX(0)
+        applySubtitlePreset(0)
+    }
+
+    /** 双语显示开关（译文上原文下 / 只译文），与 AI 设置共用 */
+    val subtitleBilingual: Boolean
+        get() = com.github.tvbox.osc.mobile.ui.home.HubAiStore.subBilingual
+
+    fun setSubtitleBilingual(on: Boolean) {
+        com.github.tvbox.osc.mobile.ui.home.HubAiStore.subBilingual = on
+        renderCues(lastCues)
+        renderExternalSubtitle(lastExternalSubtitle)
     }
 
     /** 字幕翻译（双语）开关，与设置 → 字幕板块是同一个开关，播放中切换即时生效 */
@@ -1122,8 +1190,16 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
             if (translated == null) {
                 requestSubtitleTranslation(cleaned)
                 cue
+            } else if (subtitleBilingual) {
+                val text = android.text.SpannableStringBuilder(translated).append("\n").append(raw)
+                text.setSpan(
+                    android.text.style.RelativeSizeSpan(0.8f),
+                    translated.length + 1, text.length,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                cue.buildUpon().setText(text).build()
             } else {
-                cue.buildUpon().setText("$raw\n$translated").build()
+                cue.buildUpon().setText(translated).build()
             }
         })
     }
@@ -1154,7 +1230,11 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         // 视图走 Html.fromHtml，译文里的 < > & 要转义，免得被当标签吃掉
         val escaped = translated.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             .replace("{", "&#123;").replace("}", "&#125;")
-        bilingual.content = subtitle.content.orEmpty() + "\n" + escaped
+        bilingual.content = if (subtitleBilingual) {
+            escaped + "\n<small>" + subtitle.content.orEmpty() + "</small>"
+        } else {
+            escaped
+        }
         subtitleView.onSubtitleChanged(bilingual)
     }
 

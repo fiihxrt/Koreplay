@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.KeyboardOptions
 import com.github.tvbox.osc.mobile.data.Episode
 import com.github.tvbox.osc.mobile.data.PlaySource
@@ -86,6 +88,7 @@ enum class PlayerSheet {
     Episodes,
     Settings,
     Parse,
+    AiCompanion,
 }
 
 /** 占一片区域的整块面板；倍速、比例、音轨这类小菜单仍是贴着播放器弹的浮层 */
@@ -355,6 +358,16 @@ internal fun PlayerSheets(
             )
         }
 
+        PlayerSheet.AiCompanion -> PlayerPanel(
+            title = "AI 观影助手",
+            subtitle = "防剧透 · 只聊当前集及之前",
+            anchorTop = sheetAnchorTop,
+            visible = visible,
+            onDismiss = onDismiss,
+        ) {
+            AiCompanionSheetContent(session = session)
+        }
+
         PlayerSheet.Settings -> PlayerSettingsPanel(
             session = session,
             fullscreen = fullscreen,
@@ -412,96 +425,145 @@ private fun TrackPopover(
     }
 }
 
-/** 字幕面板内容（沿用旧结构） */
+/** 字幕面板：内封/外挂轨 | 在线字幕 两页签 + AI翻译/双语/样式调校（照参照视频） */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SubtitleSheetContent(session: PlayerSession, onDismiss: () -> Unit) {
-    PanelRow(title = "关闭字幕", selected = !session.subtitleOn) {
-        session.showSubtitle(false)
-        onDismiss()
+    var tab by remember { mutableStateOf(0) }
+    val context = LocalContext.current
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val name = uri.lastPathSegment?.substringAfterLast('/') ?: "subtitle.srt"
+                val ext = name.substringAfterLast('.', "srt").lowercase()
+                    .takeIf { it in listOf("srt", "ass", "ssa", "vtt") } ?: "srt"
+                val dir = java.io.File(context.cacheDir, "online-subtitles").apply { mkdirs() }
+                val file = java.io.File(dir, "import-${System.currentTimeMillis()}.$ext")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.writeBytes(subtitleBytesToUtf8(input.readBytes()))
+                } ?: error("读不到文件")
+                session.selectExternalSubtitle(file.absolutePath)
+                Toast.makeText(context, "本地字幕已加载", Toast.LENGTH_SHORT).show()
+                onDismiss()
+            }.onFailure {
+                Toast.makeText(context, "导入失败：${it.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
-    PanelDivider()
-    val tracks = session.tracks(TrackKind.Subtitle)
-    val external = session.externalTextTracks
-    external.forEachIndexed { index, track ->
-        PanelRow(title = track.label.ifBlank { "外挂字幕 ${index + 1}" },
-            selected = session.subtitleOn && track.url == session.externalSubtitleUrl) {
-            session.selectExternalSubtitle(track.url)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .padding(4.dp),
+    ) {
+        listOf("内封/外挂轨", "在线字幕").forEachIndexed { index, label ->
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (tab == index) Color(0xFF8A6D1F) else Color.Transparent,
+                    )
+                    .clickable { tab = index }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, fontSize = 15.sp,
+                    color = if (tab == index) Color.White
+                    else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (tab == 0) {
+        PanelRow(title = "关闭字幕", selected = !session.subtitleOn) {
+            session.showSubtitle(false)
             onDismiss()
         }
-        if (index != external.lastIndex || tracks.isNotEmpty()) PanelDivider()
-    }
-    if (tracks.isEmpty() && external.isEmpty()) {
-        Text(
-            text = "这个视频没有内挂字幕",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-        )
-    } else {
-        tracks.forEachIndexed { index, track ->
-            PanelRow(title = track.label(), selected = track.selected && session.subtitleOn &&
-                external.none { it.url == session.externalSubtitleUrl }) {
-                session.selectTrack(TrackKind.Subtitle, track)
+        PanelDivider()
+        val tracks = session.tracks(TrackKind.Subtitle)
+        val external = session.externalTextTracks
+        external.forEachIndexed { index, track ->
+            PanelRow(title = track.label.ifBlank { "外挂字幕 ${index + 1}" },
+                selected = session.subtitleOn && track.url == session.externalSubtitleUrl) {
+                session.selectExternalSubtitle(track.url)
                 onDismiss()
             }
-            if (index != tracks.lastIndex) PanelDivider()
+            if (index != external.lastIndex || tracks.isNotEmpty()) PanelDivider()
         }
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        ProSettingSlider(
-            label = "字幕字号",
-            value = session.subtitleSize.toFloat(),
-            range = 12f..72f,
-            valueLabel = "${session.subtitleSize}",
-            onReset = { session.setSubtitleTextSize(24) },
-            onChange = { session.setSubtitleTextSize(it.toInt(), persist = false) },
-            onCommit = { session.setSubtitleTextSize(it.toInt()) },
-        )
-        ProSettingSlider(
-            label = "字幕上移",
-            value = session.subtitleOffsetPercent.toFloat(),
-            range = 0f..60f,
-            valueLabel = "${session.subtitleOffsetPercent}%",
-            onReset = { session.applySubtitleOffset(0) },
-            onChange = { session.applySubtitleOffset(it.toInt(), persist = false) },
-            onCommit = { session.applySubtitleOffset(it.toInt()) },
-        )
-    }
-    PanelSection("样式")
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        listOf(0 to "白", 1 to "黄", 2 to "粉").forEach { (style, label) ->
-            PanelChip(label, session.subtitleColor == style) { session.applySubtitleColor(style) }
+        if (tracks.isEmpty() && external.isEmpty()) {
+            Text(
+                text = "当前视频流未包含内封字幕轨",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            )
+        } else {
+            tracks.forEachIndexed { index, track ->
+                PanelRow(title = track.label(), selected = track.selected && session.subtitleOn &&
+                    external.none { it.url == session.externalSubtitleUrl }) {
+                    session.selectTrack(TrackKind.Subtitle, track)
+                    onDismiss()
+                }
+                if (index != tracks.lastIndex) PanelDivider()
+            }
         }
-        PanelChip("描边", session.subtitleStroke) { session.toggleSubtitleStroke() }
+        PanelDivider()
+        PanelRow(title = "导入本地外挂字幕 (.srt / .ass / .vtt)", selected = false) {
+            importLauncher.launch(arrayOf("*/*"))
+        }
+        PanelSection("时间轴")
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(-1000 to "-1s", -500 to "-0.5s", 500 to "+0.5s", 1000 to "+1s")
+                .forEach { (ms, label) -> PanelChip(label, selected = false) { session.shiftSubtitle(ms.toLong()) } }
+        }
+    } else {
+        OnlineSubtitleSearchSection(session, onPicked = onDismiss)
     }
-    PanelSection("时间轴")
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        listOf(-1000 to "-1s", -500 to "-0.5s", 500 to "+0.5s", 1000 to "+1s")
-            .forEach { (ms, label) -> PanelChip(label, selected = false) { session.shiftSubtitle(ms.toLong()) } }
-    }
-    PanelSection("在线搜刮")
-    OnlineSubtitleSearchSection(session, onPicked = onDismiss)
-    PanelSection("翻译")
+    PanelDivider()
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        val aiConfigured = com.github.tvbox.osc.mobile.ui.home.HubAiStore.configured &&
+            com.github.tvbox.osc.mobile.ui.home.HubAiStore.enabled
         ProSwitchRow(
-            title = "字幕翻译（双语）",
+            title = "AI 翻译字幕",
             checked = session.subtitleTranslate,
         ) { session.setSubtitleTranslate(it) }
         Text(
-            text = "外文字幕下方显示中文译文，联网翻译；翻不了时只显示原文",
+            text = if (aiConfigured) {
+                "译文实时显示 · 目标语言：简体中文（设置里可改）"
+            } else {
+                "未配置大模型：到 设置 → 播放 → AI 大模型 填服务商/模型/密钥后启用 AI 翻译；未配置时走免费翻译兜底"
+            },
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 6.dp),
         )
+        ProSwitchRow(
+            title = "双语显示",
+            checked = session.subtitleBilingual,
+        ) { session.setSubtitleBilingual(it) }
+        Text(
+            text = "译文在上、原文小一号在下；关则只显示译文",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+    }
+    PanelDivider()
+    PanelRow(
+        title = "样式调校",
+        detail = "${session.subtitleSize} · " + when (session.subtitleColor) {
+            1 -> "暖黄黑边 · 透明底"
+            2 -> "天青黑边 · 透明底"
+            else -> "纯白黑边 · 透明底"
+        },
+        selected = false,
+    ) {
+        session.showSubtitleCalibrator = true
+        onDismiss()
     }
 }
 

@@ -15,9 +15,9 @@ import org.json.JSONArray
  * 原文先照常上屏，译文异步回来再补一行，不阻塞播放；翻译失败或超时就只留原文。
  * 同一句字幕只请求一次（进程内 LRU 缓存 + 在途去重），切集 / 回退重看直接命中缓存。
  *
- * 翻译后端抽成 [SubtitleTranslateEngine]，默认用免费公开的 Google gtx 端点（免 key）。
- * 注意：该端点在国内直连通常不通 / 很慢，失败时走冷却回退原文；以后换后端
- * （自建 LibreTranslate、其他免费接口等）只需换 [SubtitleTranslator.engine]。
+ * 翻译后端抽成 [SubtitleTranslateEngine]：配了大模型（设置 → 播放 → AI 大模型）且总开关
+ * 开着就走 AI 翻译（译文进 AI 缓存）；没配置回退免费 Google gtx 端点（免 key，
+ * 国内直连通常不通 / 很慢，失败走冷却回退原文）。
  */
 internal interface SubtitleTranslateEngine {
     /**
@@ -122,11 +122,31 @@ internal fun shouldTranslateSubtitle(text: String): Boolean {
     return cjk < latin || cjk == 0
 }
 
+/** 大模型翻译后端：已配置且总开关开才用，否则回退免费 gtx */
+internal object AiSubtitleTranslateEngine : SubtitleTranslateEngine {
+    override suspend fun translate(text: String): String? {
+        val store = com.github.tvbox.osc.mobile.ui.home.HubAiStore
+        return if (store.configured && store.enabled) {
+            com.github.tvbox.osc.mobile.ui.home.hubAiTranslateSubtitle(text)
+        } else {
+            GoogleGtxTranslateEngine.translate(text)
+        }
+    }
+}
+
 internal object SubtitleTranslator {
 
     /** 当前翻译后端；换接口时替换这里，缓存与去重逻辑不用动。 */
     @Volatile
-    var engine: SubtitleTranslateEngine = GoogleGtxTranslateEngine
+    var engine: SubtitleTranslateEngine = AiSubtitleTranslateEngine
+
+    /** 清内存译文缓存（设置页清 AI 缓存时调） */
+    fun clearCache() {
+        synchronized(lock) {
+            cache.clear()
+            cooldownUntilMs = 0L
+        }
+    }
 
     private const val CACHE_MAX = 2_000
 

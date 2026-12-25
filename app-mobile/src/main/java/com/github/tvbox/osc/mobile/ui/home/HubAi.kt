@@ -55,6 +55,13 @@ object HubAiStore {
     private const val KEY_MODEL = "hub_ai_model"
     private const val KEY_API_KEY_CIPHER = "hub_ai_api_key_cipher"
     private const val KEYSTORE_ALIAS = "hub_ai_api_key"
+    private const val KEY_PROVIDER = "hub_ai_provider"
+    private const val KEY_ENABLED = "hub_ai_enabled"
+    private const val KEY_COMPANION = "hub_ai_companion"
+    private const val KEY_SUB_SOURCE = "hub_ai_sub_source"
+    private const val KEY_SUB_TARGET = "hub_ai_sub_target"
+    private const val KEY_SUB_BILINGUAL = "hub_ai_sub_bilingual"
+    private const val KEY_CACHE = "hub_ai_cache"
 
     var baseUrl: String
         get() = runCatching { Hawk.get<String>(KEY_BASE_URL, "") }.getOrNull().orEmpty()
@@ -64,11 +71,84 @@ object HubAiStore {
         get() = runCatching { Hawk.get<String>(KEY_MODEL, "") }.getOrNull().orEmpty()
         set(value) { runCatching { Hawk.put(KEY_MODEL, value.trim()) } }
 
-    val configured: Boolean get() = baseUrl.isNotBlank() && model.isNotBlank() && apiKey().isNotBlank()
+    /** 服务商标识：custom / openai / deepseek / openrouter / ollama */
+    var provider: String
+        get() = runCatching { Hawk.get<String>(KEY_PROVIDER, "custom") }.getOrNull().orEmpty().ifBlank { "custom" }
+        set(value) { runCatching { Hawk.put(KEY_PROVIDER, value) } }
 
-    fun save(baseUrl: String, model: String, apiKey: String) {
+    /** AI 总开关：关了观影助手与 AI 字幕翻译都不调大模型（字幕回退免费翻译） */
+    var enabled: Boolean
+        get() = runCatching { Hawk.get<Boolean>(KEY_ENABLED, true) }.getOrNull() ?: true
+        set(value) { runCatching { Hawk.put(KEY_ENABLED, value) } }
+
+    /** 观影助手（AI 伴看 · 防剧透）开关 */
+    var companionEnabled: Boolean
+        get() = runCatching { Hawk.get<Boolean>(KEY_COMPANION, true) }.getOrNull() ?: true
+        set(value) { runCatching { Hawk.put(KEY_COMPANION, value) } }
+
+    /** 字幕翻译原文语言：auto / en / ja / ko / fr / de / es */
+    var subSourceLang: String
+        get() = runCatching { Hawk.get<String>(KEY_SUB_SOURCE, "auto") }.getOrNull().orEmpty().ifBlank { "auto" }
+        set(value) { runCatching { Hawk.put(KEY_SUB_SOURCE, value) } }
+
+    /** 字幕翻译译成：zh-CN / zh-TW / en / ja / ko */
+    var subTargetLang: String
+        get() = runCatching { Hawk.get<String>(KEY_SUB_TARGET, "zh-CN") }.getOrNull().orEmpty().ifBlank { "zh-CN" }
+        set(value) { runCatching { Hawk.put(KEY_SUB_TARGET, value) } }
+
+    /** 双语显示：开=译文在上原文在下一起显示，关=只显示译文 */
+    var subBilingual: Boolean
+        get() = runCatching { Hawk.get<Boolean>(KEY_SUB_BILINGUAL, true) }.getOrNull() ?: true
+        set(value) { runCatching { Hawk.put(KEY_SUB_BILINGUAL, value) } }
+
+    /** 本地 Ollama / 局域网地址可不填密钥，其余服务商必须有密钥才算已配置 */
+    val configured: Boolean
+        get() = baseUrl.isNotBlank() && model.isNotBlank() &&
+            (apiKey().isNotBlank() || provider == "ollama" ||
+                baseUrl.contains("localhost") || baseUrl.contains("127.0.0.1"))
+
+    val providerLabel: String
+        get() = when (provider) {
+            "openai" -> "OpenAI"
+            "deepseek" -> "DeepSeek"
+            "openrouter" -> "OpenRouter"
+            "ollama" -> "Ollama 本地"
+            else -> "自定义 OpenAI 兼容网关"
+        }
+
+    // ---- AI 整理缓存：字幕译文等结果存 Hawk，设置页可看大小、可清除 ----
+    private fun cacheMap(): JSONObject =
+        runCatching { JSONObject(Hawk.get<String>(KEY_CACHE, "{}").orEmpty()) }.getOrDefault(JSONObject())
+
+    fun cacheGet(key: String): String? = cacheMap().optString(key).takeIf { it.isNotBlank() }
+
+    fun cachePut(key: String, value: String) {
+        runCatching {
+            val map = cacheMap()
+            map.put(key, value)
+            // 上限 500 条，超了删最旧的键（JSONObject 保插入序）
+            while (map.length() > 500) {
+                val first = map.keys().next()
+                map.remove(first)
+            }
+            Hawk.put(KEY_CACHE, map.toString())
+        }
+    }
+
+    fun cacheSizeBytes(): Long =
+        runCatching { Hawk.get<String>(KEY_CACHE, "").orEmpty().toByteArray(Charsets.UTF_8).size.toLong() }
+            .getOrDefault(0L)
+
+    fun cacheClear(): Long {
+        val freed = cacheSizeBytes()
+        runCatching { Hawk.delete(KEY_CACHE) }
+        return freed
+    }
+
+    fun save(baseUrl: String, model: String, apiKey: String, provider: String = this.provider) {
         this.baseUrl = baseUrl
         this.model = model
+        this.provider = provider
         if (apiKey.isBlank()) {
             runCatching { Hawk.delete(KEY_API_KEY_CIPHER) }
         } else {
@@ -192,6 +272,106 @@ private suspend fun fetchHubAiPicks(historyTitles: List<String>, favoriteTitles:
             parseHubAiPicks(content)
         }
     }
+
+
+private fun hubAiClient(readSeconds: Long = 60) = OkHttpClient.Builder()
+    .connectTimeout(15, TimeUnit.SECONDS)
+    .readTimeout(readSeconds, TimeUnit.SECONDS)
+    .build()
+
+private fun hubAiRequest(url: String): Request.Builder {
+    val builder = Request.Builder().url(url)
+    val key = HubAiStore.apiKey()
+    if (key.isNotBlank()) builder.header("Authorization", "Bearer $key")
+    return builder
+}
+
+/** 通用 chat/completions：观影助手、字幕翻译、测试连接共用；只发调用方给的文本 */
+suspend fun hubAiChat(system: String, user: String, temperature: Double = 0.7): String =
+    withContext(Dispatchers.IO) {
+        val messages = JSONArray()
+        if (system.isNotBlank()) {
+            messages.put(JSONObject().put("role", "system").put("content", system))
+        }
+        messages.put(JSONObject().put("role", "user").put("content", user))
+        val body = JSONObject()
+            .put("model", HubAiStore.model)
+            .put("messages", messages)
+            .put("temperature", temperature)
+            .toString()
+        val request = hubAiRequest(hubAiEndpoint(HubAiStore.baseUrl))
+            .post(RequestBody.create(MediaType.parse("application/json"), body))
+            .build()
+        hubAiClient().newCall(request).execute().use { response ->
+            val text = response.body()?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("接口返回 ${response.code()}：${text.take(200)}")
+            }
+            val content = JSONObject(text)
+                .optJSONArray("choices")?.optJSONObject(0)
+                ?.optJSONObject("message")?.optString("content").orEmpty().trim()
+            if (content.isBlank()) throw IllegalStateException("接口没有返回内容")
+            content
+        }
+    }
+
+/** 测试连接：发一句最短的话，通了返回模型回复片段 */
+suspend fun hubAiTestConnection(): String = hubAiChat("", "只回复两个字：正常", 0.0)
+
+/** 获取模型列表：GET /models，兼容 OpenAI 兼容网关 */
+suspend fun hubAiFetchModels(): List<String> = withContext(Dispatchers.IO) {
+    val trimmed = HubAiStore.baseUrl.trim().trimEnd('/')
+    val url = when {
+        trimmed.endsWith("/chat/completions") -> trimmed.removeSuffix("/chat/completions") + "/models"
+        trimmed.endsWith("/v1") -> "$trimmed/models"
+        else -> "$trimmed/v1/models"
+    }
+    hubAiClient(30).newCall(hubAiRequest(url).get().build()).execute().use { response ->
+        val text = response.body()?.string().orEmpty()
+        if (!response.isSuccessful) {
+            throw IllegalStateException("接口返回 ${response.code()}：${text.take(200)}")
+        }
+        val data = JSONObject(text).optJSONArray("data") ?: JSONArray()
+        buildList {
+            for (i in 0 until data.length()) {
+                val id = data.optJSONObject(i)?.optString("id").orEmpty().trim()
+                if (id.isNotEmpty()) add(id)
+            }
+        }.distinct().sorted()
+    }
+}
+
+/**
+ * AI 字幕翻译：一条外文字幕翻成简体中文，结果进 AI 缓存（同句不重复请求、不重复计费）。
+ * 译文与原文相同返回 null，调用方回退只显示原文。
+ */
+suspend fun hubAiTranslateSubtitle(text: String): String? {
+    val cacheKey = "sub|zh-CN|$text"
+    HubAiStore.cacheGet(cacheKey)?.let { return it }
+    val translated = hubAiChat(
+        system = "你是字幕翻译。把用户给的外文字幕翻成简体中文，只输出译文本身，不要解释、不要引号。",
+        user = text,
+        temperature = 0.2,
+    ).trim().trim('"', '“', '”')
+    if (translated.isBlank() || translated == text.trim()) return null
+    HubAiStore.cachePut(cacheKey, translated)
+    return translated
+}
+
+/**
+ * 观影助手问答：只传片名、集数和问题，不传账号/进度/播放地址。
+ * 系统提示锁死防剧透：只讲当前集及之前，后面剧情一律不说。
+ */
+suspend fun hubAiCompanionAsk(title: String, episode: String, question: String): String {
+    val where = if (episode.isBlank()) "《$title》" else "《$title》$episode"
+    return hubAiChat(
+        system = "你是观影助手，陪用户看$where。严格防剧透：只讲当前集及之前已经发生的内容，" +
+            "后面集数的剧情、结局、反转一律不透露，用户追问也只说「后面会揭晓」。" +
+            "回答简洁口语化，人物关系说清谁是谁；不确定的就说不确定，不要编。",
+        user = question,
+        temperature = 0.6,
+    )
+}
 
 /** AI 配置页：接口地址 / 模型 / 密钥，保存即生效；密钥留空保存 = 清除密钥 */
 @Composable

@@ -11,6 +11,7 @@ import com.github.tvbox.osc.mobile.ui.adaptive.tabContentPadding
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.outlined.Book
@@ -93,6 +94,7 @@ fun SettingsScreen(
     onLogSettings: () -> Unit = {},
     onPluginManager: () -> Unit = {},
     onBackupSync: () -> Unit = {},
+    onAiSetting: () -> Unit = {},
 ) {
     // 首页DIY 的主题文件读取与解析提前在后台做掉，第一次点进去不用现场解析十几套主题
     val rfwPrewarmContext = androidx.compose.ui.platform.LocalContext.current
@@ -208,6 +210,10 @@ fun SettingsScreen(
                     onClick = onDanmakuStyleSetting,
                     divider = hasTrailing("播放"),
                 )
+                SettingsRow(icon = Icons.Rounded.AutoAwesome, iconColor = SettingsTint.Purple, title = "AI 大模型",
+                    value = if (com.github.tvbox.osc.mobile.ui.home.HubAiStore.configured)
+                        "已配置 · ${com.github.tvbox.osc.mobile.ui.home.HubAiStore.model}" else "未配置",
+                    onClick = onAiSetting)
                 ExtensionRows("播放", before = false)
             }
         }

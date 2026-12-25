@@ -53,10 +53,25 @@ internal class MobileSubtitleView(context: Context) : FrameLayout(context) {
         output.setBottomPosition(percent.coerceIn(0, 60) / 100f)
     }
 
+    fun setSubtitleTypeface(typeface: android.graphics.Typeface) {
+        output.setStyle(CaptionStyleCompat(
+            lastColor, Color.TRANSPARENT, Color.TRANSPARENT,
+            if (lastStroke) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
+            Color.BLACK, typeface))
+        lastTypeface = typeface
+    }
+
+    fun setBottomDp(fraction: Float) = output.setBottomPosition(fraction.coerceIn(0f, 0.6f))
+
+    private var lastColor: Int = Color.WHITE
+    private var lastStroke: Boolean = false
+    private var lastTypeface: android.graphics.Typeface? = null
+
     fun setSubtitleStyle(color: Int, stroke: Boolean) {
+        lastColor = color; lastStroke = stroke
         output.setStyle(CaptionStyleCompat(color, Color.TRANSPARENT, Color.TRANSPARENT,
             if (stroke) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
-            Color.BLACK, null))
+            Color.BLACK, lastTypeface))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

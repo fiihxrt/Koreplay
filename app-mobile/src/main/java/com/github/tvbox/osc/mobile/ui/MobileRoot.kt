@@ -227,7 +227,7 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 /** TMDB 页面栈：Detail 可叠加 Person/Season/新 Detail */
 internal sealed interface TmdbRoute {
@@ -944,7 +944,7 @@ fun MobileRoot() {
                 page == Page.LiveConfig ||
                 page == Page.Extension ||
                 page == Page.WallpaperSetting || page == Page.ShortDramaSources || page == Page.ComicSources || page == Page.MusicSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
-                page == Page.Changelog || page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync ||
+                page == Page.Changelog || page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync || page == Page.AiSetting ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
                 page = Page.Tabs
@@ -1281,6 +1281,10 @@ fun MobileRoot() {
                                 onLogSettings = {
                                     navForward = true
                                     page = Page.LogSettings
+                                },
+                                onAiSetting = {
+                                    navForward = true
+                                    page = Page.AiSetting
                                 },
                             )
 
@@ -1679,6 +1683,15 @@ fun MobileRoot() {
                     },
                     // 爬虫包清掉后按接口重新拉一遍，不然首页还是旧的 spider
                     onSpiderCleared = { activity?.let { homeVm.load(it, force = true) } },
+                )
+            }
+
+            Page.AiSetting -> WallpaperBackground(Modifier.fillMaxSize()) {
+                com.github.tvbox.osc.mobile.ui.settings.AiSettingsScreen(
+                    onBack = {
+                        navForward = false
+                        page = Page.Tabs
+                    },
                 )
             }
 

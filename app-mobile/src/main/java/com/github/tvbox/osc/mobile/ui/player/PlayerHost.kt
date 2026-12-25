@@ -379,6 +379,16 @@ fun PlayerHost(
         }
         AndroidView(factory = { session.host }, modifier = Modifier.fillMaxSize())
 
+        if (session.showSubtitleCalibrator) {
+            SubtitleStyleCalibrator(session) {
+                session.setSubtitleTextSize(session.subtitleSize)
+                session.applySubtitleWeight(session.subtitleWeight)
+                session.applySubtitleBottomDp(session.subtitleBottomDp)
+                session.applySubtitleOffsetX(session.subtitleOffsetXDp)
+                session.showSubtitleCalibrator = false
+            }
+        }
+
         GestureLayer(
             session = session,
             enabled = started && !locked && !pip,
