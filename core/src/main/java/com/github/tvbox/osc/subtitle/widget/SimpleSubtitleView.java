@@ -132,6 +132,8 @@ public class SimpleSubtitleView extends TextView
         text = text.replaceAll("(?:\\n)", "<br />");
         text = text.replaceAll("\\\\N", "<br />");
         text = text.replaceAll("\\{[\\s\\S]*?\\}", "");
+        // <font size/color> spans would override the calibrator size/preset.
+        text = text.replaceAll("(?i)</?font[^>]*>", "");
         text = text.replaceAll("^.*?,.*?,.*?,.*?,.*?,.*?,.*?,.*?,.*?,", "");
         return text;
     }
@@ -247,6 +249,15 @@ public class SimpleSubtitleView extends TextView
     public void setTextSize(float size) {
         super.setTextSize(size);
         backGroundText.setTextSize(size);
+        requestLayout();
+        invalidate();
+    }
+
+    @Override
+    public void setTypeface(android.graphics.Typeface typeface) {
+        super.setTypeface(typeface);
+        if (backGroundText != null) backGroundText.setTypeface(typeface);
+        invalidate();
     }
 
     @Override

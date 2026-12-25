@@ -155,7 +155,7 @@ fun SubtitleStyleCalibrator(onDone: () -> Unit) {
                     val (label, color) = labelColor
                     val selected = store.color == preset
                     TextButton(
-                        onClick = { { store.color = preset; store.stroke = true } },
+                        onClick = { store.color = preset; store.stroke = true },
                         modifier = Modifier.clip(RoundedCornerShape(50))
                             .background(Color(0xFF242424))
                             .border(

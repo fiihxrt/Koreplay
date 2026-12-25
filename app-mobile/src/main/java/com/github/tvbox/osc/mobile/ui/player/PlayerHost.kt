@@ -650,17 +650,13 @@ fun PlayerHost(
         }
     }
 
-    val subStore = SubtitleStyleStore
-    LaunchedEffect(subStore.size, subStore.weight, subStore.bottomDp, subStore.offsetXDp,
-        subStore.color, subStore.stroke, subStore.delayMs, subStore.offsetPercent) {
-        session.setSubtitleTextSize(subStore.size, persist = false)
-        session.applySubtitleWeight(subStore.weight, persist = false)
-        session.applySubtitleBottomDp(subStore.bottomDp, persist = false)
-        session.applySubtitleOffsetX(subStore.offsetXDp, persist = false)
-        session.applySubtitleColor(subStore.color)
-        session.applySubtitleStroke(subStore.stroke)
-        session.applySubtitleOffset(subStore.offsetPercent, persist = false)
-        session.shiftSubtitle(0)
+    // snapshotFlow 监听样式全字段，调校改动实时应用真实字幕（内封+外挂）并重渲染当前 cue
+    LaunchedEffect(session) {
+        val subStore = SubtitleStyleStore
+        androidx.compose.runtime.snapshotFlow {
+            listOf(subStore.size, subStore.weight, subStore.bottomDp, subStore.offsetXDp,
+                subStore.color, subStore.stroke, subStore.delayMs, subStore.offsetPercent)
+        }.collect { session.refreshSubtitleStyleFromStore() }
     }
     LaunchedEffect(session.showSubtitleCalibrator) {
         if (session.showSubtitleCalibrator) controls = false

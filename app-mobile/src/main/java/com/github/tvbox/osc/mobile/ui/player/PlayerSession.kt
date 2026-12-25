@@ -1147,6 +1147,25 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         if (!subtitleStroke) toggleSubtitleStroke()
     }
 
+    /** Re-apply calibrator style to the real subtitle (internal + external) and re-render current cues. */
+    fun refreshSubtitleStyleFromStore() {
+        val store = SubtitleStyleStore
+        setSubtitleTextSize(store.size, persist = false)
+        applySubtitleWeight(store.weight, persist = false)
+        applySubtitleColor(store.color)
+        applySubtitleStroke(store.stroke)
+        applySubtitleBottomDp(store.bottomDp, persist = false)
+        applySubtitleOffsetX(store.offsetXDp, persist = false)
+        applySubtitleOffset(store.offsetPercent, persist = false)
+        subtitleDelay = store.delayMs
+        subtitleView.setSubtitleDelay(subtitleDelay.toInt())
+        videoView.mediaPlayer.installedExo()?.setInternalSubtitleDelay(subtitleDelay.toInt())
+        subtitleView.invalidate()
+        exoSubtitleView.invalidate()
+        if (lastCues.isNotEmpty()) renderCues(lastCues)
+        renderExternalSubtitle(lastExternalSubtitle)
+    }
+
     fun resetSubtitleStyle() {
         setSubtitleTextSize(24)
         applySubtitleWeight(50)

@@ -24,7 +24,15 @@ internal class MobileSubtitleView(context: Context) : FrameLayout(context) {
         addView(output)
     }
 
-    fun setCues(cues: List<Cue>) = output.setCues(cues)
+    fun setCues(cues: List<Cue>) {
+        // ASS/styled cues carry an explicit textSize that overrides
+        // setTextSizeScale, so calibrator size changes had no effect on
+        // internal subtitles. Unset it so the user size scale governs.
+        output.setCues(cues.map { cue ->
+            if (cue.text == null) cue
+            else Cue.Builder(cue).setTextSize(Cue.DIMEN_UNSET, Cue.TYPE_UNSET).build()
+        })
+    }
 
     fun clear() = output.clearCues()
 
@@ -38,7 +46,11 @@ internal class MobileSubtitleView(context: Context) : FrameLayout(context) {
         requestLayout()
     }
 
-    fun setSubtitleSize(size: Int) = output.setTextSizeScale(size / 24f)
+    fun setSubtitleSize(size: Int) {
+        output.setTextSizeScale(size / 24f)
+        output.requestLayout()
+        output.invalidate()
+    }
 
     /**
      * 字幕整体上移多少（画面高度的比例）。SubtitleView 的 bottomPosition 是「往上挪」的量，
