@@ -225,6 +225,7 @@ private fun createAmWebView(
         override fun onPageFinished(view: WebView, url: String?) {
             GdMusicKeepAlive.onHistoryChanged?.invoke(view.canGoBack())
             view.evaluateJavascript(PLAYER_OPEN_FALLBACK_JS, null)
+            view.evaluateJavascript(DOCK_TOGGLE_JS, null)
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
@@ -260,7 +261,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.18"
+private const val PLUGIN_CACHE_VERSION = "1.0.19"
 
 /**
  * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
@@ -338,6 +339,70 @@ private const val PLAYER_OPEN_FALLBACK_JS = """
       try { history.pushState({ aqNp: 1, overlay: 'player' }, '', '#player'); } catch (err) {}
     }, 90);
   }, true);
+})();
+"""
+
+/**
+ * 中间连点两下隐藏/显示底栏（主页/资料库/统计/搜索那排，含收合态
+ * 左右侧钮；迷你播放器保留）。照漫画阅读器点中间出/藏栏的形态，
+ * 只在插件壳层注入，不改 web 原件。
+ * 中间区域（横 25%–75%、竖 20%–80%）的单击先扣住 380ms：
+ * 期间第二下到了就切换底栏且不触发卡片点击；没第二下就补发 click，
+ * 卡片照常打开（只慢这一拍）。底栏/迷你条/播放页/详情/弹窗/按钮/
+ * 输入框内的点不拦截，滚动（位移>12px）不算点。
+ */
+private const val DOCK_TOGGLE_JS = """
+(function () {
+  if (window.__gdMusicDockToggle) return;
+  window.__gdMusicDockToggle = true;
+  var style = document.createElement('style');
+  style.textContent =
+    'html.gd-dock-hidden .tabbar,html.gd-dock-hidden .dock-side{' +
+    'opacity:0 !important;transform:translateY(24px) scale(.96) !important;' +
+    'pointer-events:none !important;visibility:hidden !important;' +
+    'transition:opacity .32s ease,transform .32s ease,visibility 0s linear .32s !important;}';
+  document.head.appendChild(style);
+  var startX = 0, startY = 0, startT = 0;
+  var pending = null; // {target,x,y,timer}
+  function excluded(t) {
+    return !t || !t.closest ||
+      t.closest('#dock,#mini,#np,#detailPage,#sheetMask,#qPopMask,#platWrap,' +
+        'button,input,textarea,select,a');
+  }
+  function center(x, y) {
+    var w = window.innerWidth, h = window.innerHeight;
+    return x > w * 0.25 && x < w * 0.75 && y > h * 0.2 && y < h * 0.8;
+  }
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1) { startT = 0; return; }
+    startX = e.touches[0].clientX; startY = e.touches[0].clientY;
+    startT = Date.now();
+  }, { passive: true, capture: true });
+  document.addEventListener('touchend', function (e) {
+    if (!startT || e.changedTouches.length !== 1) return;
+    var t = e.changedTouches[0], now = Date.now();
+    var x = t.clientX, y = t.clientY;
+    var isTap = now - startT < 400 &&
+      Math.abs(x - startX) < 12 && Math.abs(y - startY) < 12;
+    startT = 0;
+    if (!isTap || !center(x, y) || excluded(e.target)) return;
+    e.preventDefault();
+    if (pending) {
+      clearTimeout(pending.timer);
+      pending = null;
+      document.documentElement.classList.toggle('gd-dock-hidden');
+      return;
+    }
+    var target = e.target;
+    pending = {
+      timer: setTimeout(function () {
+        pending = null;
+        target.dispatchEvent(new MouseEvent('click', {
+          bubbles: true, cancelable: true, clientX: x, clientY: y,
+        }));
+      }, 380),
+    };
+  }, { passive: false, capture: true });
 })();
 """
 
