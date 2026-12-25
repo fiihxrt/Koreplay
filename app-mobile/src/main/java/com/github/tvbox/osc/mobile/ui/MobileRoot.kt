@@ -1077,7 +1077,54 @@ fun MobileRoot() {
                     LocalBottomNavigationInset provides bottomInset,
                     LocalSetAppNavigationHidden provides setAppNavigationHidden,
                 ) {
-                Box(Modifier.fillMaxSize()) {
+                // 双击藏导航：挂在父层 Initial pass 只观察不消费，单击/滑动穿透到卡片，
+                // 不能用盖在上层的触发盒子（会吃掉中间区域的单击，如 Cfg 二维码卡）。
+                val doubleTapNavEnabled = navigationConfig.doubleTapHideNav && tab == Tab.Home &&
+                    !homeSubPage && tmdbStack.isEmpty() && !imeVisible && !showPush &&
+                    !showApiPicker && openingItem == null && tmdbMatchLoading == null
+                Box(
+                    Modifier.fillMaxSize().pointerInput(doubleTapNavEnabled) {
+                        if (!doubleTapNavEnabled) return@pointerInput
+                        val slop = 18.dp.toPx()
+                        var downTime = 0L
+                        var downPos = Offset.Zero
+                        var downValid = false
+                        var lastTapTime = 0L
+                        var lastTapPos = Offset.Zero
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull() ?: continue
+                                // 只认中间空白区：横向 30%~70%、纵向顶部 40%
+                                fun inZone(pos: Offset) =
+                                    pos.x in size.width * 0.3f..size.width * 0.7f &&
+                                        pos.y <= size.height * 0.4f
+                                if (change.pressed && !change.previousPressed) {
+                                    downTime = change.uptimeMillis
+                                    downPos = change.position
+                                    downValid = event.changes.size == 1 && inZone(change.position)
+                                } else if (change.pressed && downValid &&
+                                    (change.position - downPos).getDistance() > slop) {
+                                    downValid = false
+                                } else if (!change.pressed && change.previousPressed && downValid) {
+                                    val now = change.uptimeMillis
+                                    if (now - downTime <= 300 &&
+                                        (change.position - downPos).getDistance() <= slop) {
+                                        if (now - lastTapTime <= 350 &&
+                                            (change.position - lastTapPos).getDistance() <= 48.dp.toPx()) {
+                                            homeNavDoubleTapHidden = !homeNavDoubleTapHidden
+                                            lastTapTime = 0L
+                                        } else {
+                                            lastTapTime = now
+                                            lastTapPos = change.position
+                                        }
+                                    }
+                                    downValid = false
+                                }
+                            }
+                        }
+                    },
+                ) {
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -1414,55 +1461,6 @@ fun MobileRoot() {
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
 
-                // 双击触发区：只占轮播中间空白（横向 30%~70%、纵向顶部 40%），
-                // 右侧海报卡和下方卡片不在区内不触发。只观察不消费手势，
-                // 单击、滑动照常传给轮播；滑动距离超限不算点击。
-                if (navigationConfig.doubleTapHideNav && tab == Tab.Home && !homeSubPage &&
-                    tmdbStack.isEmpty() && !imeVisible && !showPush && !showApiPicker &&
-                    openingItem == null && tmdbMatchLoading == null) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth(0.4f)
-                            .fillMaxHeight(0.4f)
-                            .pointerInput(Unit) {
-                                val slop = 18.dp.toPx()
-                                var downTime = 0L
-                                var downPos = Offset.Zero
-                                var downValid = false
-                                var lastTapTime = 0L
-                                var lastTapPos = Offset.Zero
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                                        val change = event.changes.firstOrNull() ?: continue
-                                        if (change.pressed && !change.previousPressed) {
-                                            downTime = change.uptimeMillis
-                                            downPos = change.position
-                                            downValid = event.changes.size == 1
-                                        } else if (change.pressed && downValid &&
-                                            (change.position - downPos).getDistance() > slop) {
-                                            downValid = false
-                                        } else if (!change.pressed && change.previousPressed && downValid) {
-                                            val now = change.uptimeMillis
-                                            if (now - downTime <= 300 &&
-                                                (change.position - downPos).getDistance() <= slop) {
-                                                if (now - lastTapTime <= 350 &&
-                                                    (change.position - lastTapPos).getDistance() <= 48.dp.toPx()) {
-                                                    homeNavDoubleTapHidden = !homeNavDoubleTapHidden
-                                                    lastTapTime = 0L
-                                                } else {
-                                                    lastTapTime = now
-                                                    lastTapPos = change.position
-                                                }
-                                            }
-                                            downValid = false
-                                        }
-                                    }
-                                }
-                            },
-                    )
-                }
                 if (tab == Tab.Home && tmdbStack.isEmpty() && !homeSubPage && !imeVisible &&
                     !showPush && !showApiPicker && openingItem == null && tmdbMatchLoading == null) {
                     val starState = com.github.tvbox.osc.mobile.plugins.rememberOpenSourceStarState()
