@@ -241,6 +241,7 @@ enum class NavigationPreset(val label: String, val description: String) {
     FLAT("简洁通栏", "干净底色，清晰直接"),
     COMPACT("紧凑悬浮", "默认六个，左滑查看其他"),
     ISLANDS("滑动导航", "默认五个，左滑查看其他"),
+    SLIDING_FROSTED("滑动磨砂", "磨砂外观，默认五个，左滑查看其他"),
     SPLIT("分体导航", "主导航与独立快捷操作"),
 }
 
@@ -258,6 +259,10 @@ fun NavigationConfig.withPreset(preset: NavigationPreset): NavigationConfig {
             material = NavMaterial.FROSTED, indicator = NavIndicator.CIRCLE, slidingVisibleItems = 6)
         NavigationPreset.ISLANDS -> base.copy(layout = NavLayout.ISLANDS, labels = NavLabels.NEVER,
             heightDp = 56, itemGapDp = 2, indicator = NavIndicator.PILL, material = NavMaterial.LIQUID, slidingVisibleItems = 5)
+        // 滑动磨砂 = 经典磨砂外观（磨砂+图文）+ 滑动导航行为（默认五个左滑解锁）
+        NavigationPreset.SLIDING_FROSTED -> base.copy(layout = NavLayout.ISLANDS, material = NavMaterial.FROSTED,
+            labels = NavLabels.ALWAYS, heightDp = 56, sideMarginDp = 28, indicator = NavIndicator.NONE,
+            glass = NavGlass(frost = 0.65f), slidingVisibleItems = 5)
         NavigationPreset.SPLIT -> base.copy(layout = NavLayout.SPLIT, labels = NavLabels.NEVER,
             heightDp = 56, indicator = NavIndicator.PILL, slidingVisibleItems = 5)
     }

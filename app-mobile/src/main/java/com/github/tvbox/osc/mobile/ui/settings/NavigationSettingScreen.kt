@@ -689,7 +689,7 @@ private fun PresetSketch(preset: NavigationPreset) {
     Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
         .background(Brush.linearGradient(listOf(accent.copy(alpha = .12f), accent.copy(alpha = .025f)))),
         contentAlignment = Alignment.Center) {
-        val sliding = preset == NavigationPreset.ISLANDS
+        val sliding = preset == NavigationPreset.ISLANDS || preset == NavigationPreset.SLIDING_FROSTED
         val compact = preset == NavigationPreset.COMPACT
         Row(Modifier.fillMaxWidth(if (compact) .83f else .96f).height(29.dp)
             .then(Modifier.clip(RoundedCornerShape(if (preset == NavigationPreset.FLAT) 4.dp else 24.dp))
