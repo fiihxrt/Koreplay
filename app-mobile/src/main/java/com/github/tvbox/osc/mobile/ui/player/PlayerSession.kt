@@ -1885,14 +1885,10 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     private fun isPgsSubtitle(uri: String): Boolean =
         android.net.Uri.parse(uri).path?.endsWith(".sup", ignoreCase = true) == true
 
-    /** 调校层开关时刷新真实字幕显隐：调校期间藏真实字幕，只留预览不叠 */
-    fun refreshSubtitleVisibility() = updateSubtitleVisibility()
-
     private fun updateSubtitleVisibility() {
         val useExo = exoSubtitleActive()
-        val show = subtitleOn && !showSubtitleCalibrator
-        exoSubtitleView.visibility = if (show && useExo) View.VISIBLE else View.GONE
-        subtitleView.visibility = if (show && !useExo) View.VISIBLE else View.GONE
+        exoSubtitleView.visibility = if (subtitleOn && useExo) View.VISIBLE else View.GONE
+        subtitleView.visibility = if (subtitleOn && !useExo) View.VISIBLE else View.GONE
     }
 
     private fun clearSubtitleOutput() {

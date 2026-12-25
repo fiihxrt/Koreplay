@@ -652,7 +652,6 @@ fun PlayerHost(
 
     LaunchedEffect(session.showSubtitleCalibrator) {
         if (session.showSubtitleCalibrator) controls = false
-        session.refreshSubtitleVisibility()
     }
     if (session.showSubtitleCalibrator) {
         Box(Modifier.fillMaxSize().zIndex(4f)) {

@@ -103,7 +103,7 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                             if (centered) "中轴线居中 ✓" else "水平 ${if (session.subtitleOffsetXDp > 0) "+" else ""}${session.subtitleOffsetXDp}",
                         color = Color(0xFF9AA0A6), fontSize = 11.sp,
                     )
-                    Text("单指拖拽位置(中轴吸附) · 双指捏合字号", color = Color(0xFF9AA0A6), fontSize = 11.sp, maxLines = 1, softWrap = false)
+                    Text("单指拖拽位置(中轴吸附) · 双指捏合字号", color = Color(0xFF9AA0A6), fontSize = 11.sp)
                 }
                 TextButton(onClick = { session.resetSubtitleStyle() }) {
                     Text("重置", color = Color.White)
@@ -183,7 +183,7 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                 } else {
                     "高度 ${session.subtitleBottomDp}dp · 水平 ${session.subtitleOffsetXDp} · 字号 ${session.subtitleSize} · 粗细 ${session.subtitleWeight}"
                 },
-                color = CalGreen, fontSize = 12.sp, maxLines = 1, softWrap = false,
+                color = CalGreen, fontSize = 12.sp,
                 modifier = Modifier.clip(RoundedCornerShape(50))
                     .border(1.dp, CalGreen, RoundedCornerShape(50))
                     .padding(horizontal = 14.dp, vertical = 4.dp),
