@@ -209,7 +209,7 @@ fun SettingsScreen(
         val contentGroups: @Composable () -> Unit = {
             SettingsGroup("内容源") {
                 ExtensionRows("内容源", before = true)
-                SettingsRow(icon = Icons.Rounded.Layers, iconColor = SettingsTint.Blue, title = "资源",
+                SettingsRow(icon = Icons.Rounded.Layers, iconColor = SettingsTint.Blue, title = "资源管理",
                     value = "接口 · 直播 · 自定义站源", onClick = onOpenResources)
                 SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "短剧源归类", onClick = onShortDramaSources)
                 SettingsRow(icon = Icons.Outlined.Book, iconColor = SettingsTint.Purple, title = "漫画源归类", onClick = onComicSources)

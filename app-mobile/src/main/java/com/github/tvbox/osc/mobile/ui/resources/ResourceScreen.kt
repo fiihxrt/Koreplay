@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -39,6 +43,13 @@ import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -46,27 +57,23 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -105,18 +112,9 @@ import com.github.tvbox.osc.mobile.ui.local.rememberLocalConfigActions
 import com.github.tvbox.osc.mobile.ui.local.rememberLocalScriptMultiPicker
 import com.github.tvbox.osc.mobile.ui.live.LiveConfigEditor
 import com.github.tvbox.osc.mobile.ui.settings.ApiEditDialog
-import com.github.tvbox.osc.mobile.ui.settings.ConfigSourceActions
-import com.github.tvbox.osc.mobile.ui.settings.LocalConfigReadMode
-import com.github.tvbox.osc.mobile.ui.settings.SettingsBadge
-import com.github.tvbox.osc.mobile.ui.settings.SettingsEmpty
 import com.github.tvbox.osc.mobile.ui.settings.SettingsFormDialog
 import com.github.tvbox.osc.mobile.ui.settings.SettingsFormField
-import com.github.tvbox.osc.mobile.ui.settings.SettingsFormHint
-import com.github.tvbox.osc.mobile.ui.settings.SettingsIconTile
-import com.github.tvbox.osc.mobile.ui.settings.SettingsSurface
 import com.github.tvbox.osc.mobile.ui.settings.SettingsTint
-import com.github.tvbox.osc.mobile.ui.settings.settingsAccent
-import com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay
 import com.orhanobut.hawk.Hawk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -210,7 +208,26 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     var customKey by remember { mutableStateOf("") }
     var customType by remember { mutableIntStateOf(4) }
     var customExt by remember { mutableStateOf("") }
-    var customHeader by remember { mutableStateOf("") }
+    var menuItem by remember { mutableStateOf<ResItem?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var showBubble by remember { mutableStateOf(false) }
+    val closedFolders = remember { mutableStateMapOf<String, Boolean>() }
+    val presets = remember { mutableStateMapOf<String, Int>().apply {
+        val o = runCatching { JSONObject(Hawk.get("resource_presets", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        o.keys().forEach { put(it, o.optInt(it, -1)) }
+    } }
+    // 直播表单（照 HTML：名称/粘贴链接/本地配置/地址/高级 UA·EPG·台标）
+    var liveName by remember { mutableStateOf("") }
+    var liveUrl by remember { mutableStateOf("") }
+    var liveUa by remember { mutableStateOf("") }
+    var liveEpg by remember { mutableStateOf("") }
+    var liveLogo by remember { mutableStateOf("") }
+    var liveLocalName by remember { mutableStateOf("") }
+    var liveLocalPath by remember { mutableStateOf("") }
+    var advOpen by remember { mutableStateOf(false) }
+    var formBusy by remember { mutableStateOf(false) }
+    var pendingUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var pendingSummary by remember { mutableStateOf("") }
     val localConfig = rememberLocalConfigActions("选择配置文件") { api, name ->
         formUrl = api; formError = null
         if (formName.isBlank()) formName = name
@@ -379,7 +396,14 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
         }
     }
 
-    val importFiles = rememberLocalScriptMultiPicker { uris ->
+    val pickFiles = rememberLocalScriptMultiPicker { uris ->
+        pendingUris = uris
+        pendingSummary = "已选 ${uris.size} 个文件：" + uris.joinToString("、") { displayName(context, it) ?: it.lastPathSegment.orEmpty() }
+        formError = null
+    }
+    fun doImportFiles() {
+        val uris = pendingUris
+        if (uris.isEmpty()) { formError = "先选择文件或猫源文件夹"; return }
         val scripts = mutableListOf<Uri>(); val configs = mutableListOf<Uri>()
         uris.forEach { uri ->
             val name = (displayName(context, uri) ?: "").lowercase()
@@ -393,316 +417,602 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             var done = 0
             configs.forEach { uri ->
                 runCatching { importer.importFile(uri, LocalConfigImporter.Mode.COPY) }
-                    .onSuccess { cfg ->
-                        done++
-                        apiVm.save(null, cfg.name, cfg.api, activity) { onApplied() }
-                    }
+                    .onSuccess { cfg -> done++; apiVm.save(null, cfg.name, cfg.api, activity) { onApplied() } }
             }
             tick++
             toast(if (done > 0) "已导入 $done 个配置" else "配置导入失败")
         }
-        addKind = null
+        pendingUris = emptyList(); pendingSummary = ""; addKind = null
     }
-
-    Column(Modifier.fillMaxSize().adaptivePage()) {
-        // 顶栏：标题 + 白色胶囊图标组（管理/搜索/添加/测速）
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = 16.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("资源", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.weight(1f))
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainer)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(50))
-                    .padding(horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { showManage = true }) { Icon(Icons.Rounded.Tune, "资源管理") }
-                IconButton(onClick = { showSearch = !showSearch; if (!showSearch) query = "" }) { Icon(Icons.Rounded.Search, "搜索") }
-                IconButton(onClick = { showAdd = true }) { Icon(Icons.Rounded.Add, "添加资源") }
-                IconButton(onClick = { refreshSubscriptions(manual = true) }) {
-                    Icon(Icons.Rounded.Refresh, "测速刷新")
-                }
+    val liveFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    val name = displayName(context, uri) ?: "live.m3u"
+                    val dir = File(context.filesDir, "live-sources").apply { mkdirs() }
+                    val file = File(dir, md5(uri.toString()) + "-" + name)
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        file.outputStream().use { input.copyTo(it) }
+                    } ?: error("empty")
+                    file to name
+                }.getOrNull()
             }
-        }
-        if (showSearch) {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it },
-                placeholder = { Text("搜索资源名称或地址") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(14.dp),
-            )
-        }
-        // 分类胶囊
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (showAll) CategoryChip("全部 ${items.size}", category == null) { category = null }
-            ResKind.entries.forEach { kind ->
-                CategoryChip("${kind.label} ${counts[kind] ?: 0}", category == kind) { category = kind }
-            }
-        }
-
-        if (visible.isEmpty()) {
-            SettingsEmpty(
-                icon = Icons.Outlined.Layers, title = "暂无资源",
-                detail = "点右上角 + 添加 TVBox、直播、HTML 网页、文件或 ZIP 本地包",
-                action = "添加资源", onAction = { showAdd = true },
-                modifier = Modifier.padding(top = 40.dp),
-            )
-        } else when (layout) {
-            ResLayout.GRID -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(148.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 128.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(visible, key = { it.key }) { item ->
-                    ResourceCard(item, latency[item.key], testing[item.key] == true, avatars[item.key], grid = true,
-                        onClick = { setCurrent(item) },
-                        onSetCurrent = { setCurrent(item) },
-                        onEdit = { editItem(item, { editingCat = it }, { editingLive = it }, { editingPy = it }) },
-                        onTest = { testOne(item) },
-                        onAvatar = { avatarTarget = item.key; avatarPicker.launch(arrayOf("image/*")) },
-                        onDelete = { deleting = item })
-                }
-            }
-            ResLayout.LIST -> LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 128.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(visible, key = { it.key }) { item ->
-                    ResourceCard(item, latency[item.key], testing[item.key] == true, avatars[item.key], grid = false,
-                        onClick = { setCurrent(item) },
-                        onSetCurrent = { setCurrent(item) },
-                        onEdit = { editItem(item, { editingCat = it }, { editingLive = it }, { editingPy = it }) },
-                        onTest = { testOne(item) },
-                        onAvatar = { avatarTarget = item.key; avatarPicker.launch(arrayOf("image/*")) },
-                        onDelete = { deleting = item })
-                }
-            }
-            ResLayout.FOLDER -> LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 128.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                ResKind.entries.forEach { kind ->
-                    val group = visible.filter { it.kind == kind }
-                    if (group.isNotEmpty()) {
-                        item(key = "folder-" + kind.name) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                                Icon(Icons.Rounded.Folder, null, tint = settingsAccent(), modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("${kind.label} · ${group.size}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                            }
-                        }
-                        items(group.chunked(2), key = { kind.name + it.first().key }) { pair ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                pair.forEach { item ->
-                                    Box(Modifier.weight(1f)) {
-                                        ResourceCard(item, latency[item.key], testing[item.key] == true, avatars[item.key], grid = true,
-                                            onClick = { setCurrent(item) },
-                                            onSetCurrent = { setCurrent(item) },
-                                            onEdit = { editItem(item, { editingCat = it }, { editingLive = it }, { editingPy = it }) },
-                                            onTest = { testOne(item) },
-                                            onAvatar = { avatarTarget = item.key; avatarPicker.launch(arrayOf("image/*")) },
-                                            onDelete = { deleting = item })
-                                    }
-                                }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
+            if (copied != null) {
+                liveLocalPath = copied.first.absolutePath; liveLocalName = copied.second
+                liveUrl = ""; formError = null
+                if (liveName.isBlank()) liveName = copied.second.substringBeforeLast('.')
+            } else toast("本地配置读取失败")
         }
     }
-
-    if (showAdd) {
-        ModalBottomSheet(onDismissRequest = { showAdd = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-                Text("添加资源", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                Text("TVBox · 直播 · 网页 · 本地导入", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(14.dp))
-                AddRow(Icons.Rounded.Layers, SettingsTint.Blue, "TVBox 影视源", "填配置地址，聚合多站源") {
-                    showAdd = false; formName = ""; formUrl = ""; formError = null; addKind = AddKind.TVBOX
-                }
-                AddRow(Icons.Rounded.LiveTv, SettingsTint.Orange, "直播频道", "M3U / TXT 直播列表地址") {
-                    showAdd = false; addKind = AddKind.LIVE
-                }
-                AddRow(Icons.Rounded.Language, SettingsTint.Teal, "HTML 网页", "填网页地址或导入 .html") {
-                    showAdd = false; formName = ""; formUrl = ""; formError = null; addKind = AddKind.HTML
-                }
-                AddRow(Icons.Rounded.Code, SettingsTint.Purple, "自定义站源", "T0 / T1 / T4 接口链接") {
-                    showAdd = false; formName = ""; formUrl = ""; formError = null
-                    customKey = ""; customType = 4; customExt = ""; customHeader = ""
-                    addKind = AddKind.CUSTOM
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("从本地导入", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AddRow(Icons.Rounded.FolderOpen, SettingsTint.Blue, "导入文件", "py / php / 配置 / 猫源文件夹") {
-                    showAdd = false; addKind = AddKind.FILES
-                }
-                AddRow(Icons.Rounded.Folder, SettingsTint.Gray, "从 ZIP 本地包导入", "TVBox 本地包、drpy、猫源包") {
-                    showAdd = false; formName = ""; formUrl = ""; formError = null; addKind = AddKind.ZIP
-                }
-            }
-        }
+    fun countChannels(text: String): Int {
+        val ext = Regex("#EXTINF").findAll(text).count()
+        if (ext > 0) return ext
+        return text.lines().count { Regex("[,，]\\s*(https?|rtmp|rtsp)://").containsMatchIn(it) }
+    }
+    suspend fun fetchText(url: String, ua: String = ""): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val client = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+            val req = Request.Builder().url(url)
+                .apply { if (ua.isNotBlank()) header("User-Agent", ua) }.build()
+            client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
+        }.getOrNull()
     }
 
-    if (showManage) {
-        ModalBottomSheet(onDismissRequest = { showManage = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp).padding(bottom = 32.dp),
-            ) {
-                Text("资源管理", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(14.dp))
-                Text("排列方式", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ManageChip(Icons.Rounded.GridView, "网格", layout == ResLayout.GRID) {
-                        layout = ResLayout.GRID; Hawk.put("resource_layout", layout.name)
-                    }
-                    ManageChip(Icons.AutoMirrored.Rounded.ViewList, "列表", layout == ResLayout.LIST) {
-                        layout = ResLayout.LIST; Hawk.put("resource_layout", layout.name)
-                    }
-                    ManageChip(Icons.Rounded.Folder, "文件夹", layout == ResLayout.FOLDER) {
-                        layout = ResLayout.FOLDER; Hawk.put("resource_layout", layout.name)
-                    }
-                }
-                ManageSwitch("显示“全部”分组", "分类栏最前面显示全部", showAll) {
-                    showAll = it; Hawk.put("resource_show_all", it)
-                    if (!it && category == null) category = ResKind.CAT
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("排序", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                listOf(ResSort.DEFAULT to "默认顺序", ResSort.LATENCY to "按延迟（快到慢，未测速最后）", ResSort.NAME to "按名称")
-                    .forEach { (value, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .clickable { sort = value; Hawk.put("resource_sort", value.name) }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(label, Modifier.weight(1f), fontSize = 14.sp)
-                            if (sort == value) Icon(Icons.Rounded.CheckCircle, null, tint = settingsAccent(), modifier = Modifier.size(20.dp))
-                        }
-                    }
-                Spacer(Modifier.height(10.dp))
-                Text("订阅更新", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ManageSwitch("每日自动更新订阅", "打开资源页时距上次超过一天自动刷新", daily) {
-                    daily = it; Hawk.put("resource_daily_update", it)
-                }
+    // ===== 以下 UI 全部照定版 HTML zi-yuan-ye 重写（尺寸逐项量 HTML CSS）=====
+    val accent = Color(0xFFE89B1C)
+    fun openAdd(kind: AddKind) {
+        showAdd = false; formName = ""; formUrl = ""; formError = null
+        pendingUris = emptyList(); pendingSummary = ""
+        when (kind) {
+            AddKind.CUSTOM -> { customKey = ""; customType = 4; customExt = "" }
+            AddKind.LIVE -> {
+                liveName = ""; liveUrl = ""; liveUa = ""; liveEpg = ""; liveLogo = ""
+                liveLocalName = ""; liveLocalPath = ""; advOpen = false
+            }
+            else -> Unit
+        }
+        addKind = kind
+    }
+
+    Box(Modifier.fillMaxSize().adaptivePage()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 18.dp)) {
+            // .top / h1 33px / .toolbar 白胶囊 padding 5/6 按钮 40 图标 22
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("资源", fontSize = 33.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 4.dp))
+                Spacer(Modifier.weight(1f))
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = !refreshing) { refreshSubscriptions(manual = true) }
-                        .padding(vertical = 12.dp, horizontal = 4.dp),
+                    Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Refresh, null, tint = settingsAccent(), modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(if (refreshing) "正在刷新订阅源…" else "立即刷新订阅源", fontSize = 14.sp)
+                    ToolBtn(Icons.Rounded.Tune, "资源管理") { showBubble = false; showManage = true }
+                    ToolBtn(Icons.Rounded.Search, "搜索") {
+                        showSearch = !showSearch; if (!showSearch) query = ""
+                    }
+                    ToolBtn(Icons.Rounded.Add, "添加资源") { showBubble = false; showAdd = true }
+                    ToolBtn(Icons.Rounded.Refresh, "测速") {
+                        showBubble = false
+                        if (visible.isEmpty()) toast("当前分组没有可测速的源")
+                        else { toast("正在测速 ${visible.size} 个源…"); visible.forEach { testOne(it) } }
+                    }
+                    ToolBtn(Icons.Rounded.MoreHoriz, "更多") { showBubble = !showBubble }
+                }
+            }
+            // .cats margin 20/16 gap 10；.cat 白胶囊 padding 9/18 字 16 计数 15，选中橙
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(top = 20.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (showAll) CatChip("全部", items.size, category == null, accent) { category = null }
+                ResKind.entries.forEach { kind ->
+                    CatChip(kind.label, counts[kind] ?: 0, category == kind, accent) { category = kind }
+                }
+            }
+            if (showSearch) {
+                // .searchbar 白胶囊高 44 padding 0/16 gap 8 图标 18 字 15 margin-bottom 14
+                Row(
+                    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.Search, null, tint = Color(0xFF8A8798), modifier = Modifier.size(18.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("搜索资源", fontSize = 15.sp, color = Color(0xFF8A8798))
+                        BasicTextField(query, { query = it }, singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(
+                                fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface),
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+            if (visible.isEmpty()) {
+                Text("没有匹配的资源", fontSize = 14.sp, color = Color(0xFF8A8798),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            } else when (layout) {
+                ResLayout.GRID -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(bottom = 118.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(visible, key = { it.key }) { item ->
+                        ResourceCard(item, latency[item.key], testing[item.key] == true,
+                            avatars[item.key], presets[item.key] ?: -1, grid = true, accent = accent,
+                            onClick = { setCurrent(item) },
+                            onMore = { menuItem = item; confirmDelete = false })
+                    }
+                }
+                ResLayout.LIST -> LazyColumn(
+                    contentPadding = PaddingValues(bottom = 118.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(visible, key = { it.key }) { item ->
+                        ResourceCard(item, latency[item.key], testing[item.key] == true,
+                            avatars[item.key], presets[item.key] ?: -1, grid = false, accent = accent,
+                            onClick = { setCurrent(item) },
+                            onMore = { menuItem = item; confirmDelete = false })
+                    }
+                }
+                ResLayout.FOLDER -> LazyColumn(
+                    contentPadding = PaddingValues(bottom = 118.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    ResKind.entries.forEach { kind ->
+                        val group = visible.filter { it.kind == kind }
+                        if (group.isNotEmpty()) {
+                            item(key = "folder-" + kind.name) {
+                                val closed = closedFolders[kind.name] == true
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        closedFolders[kind.name] = !closed
+                                    }.padding(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        Modifier.size(38.dp).clip(RoundedCornerShape(11.dp))
+                                            .background(Color(0xFFF7E3C2)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.Folder, null, tint = Color(0xFFD9821E),
+                                            modifier = Modifier.size(20.dp))
+                                    }
+                                    Text(kind.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${group.size} 个", fontSize = 14.sp, color = Color(0xFF8A8798))
+                                    Spacer(Modifier.weight(1f))
+                                    Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Color(0xFFA5A2B3),
+                                        modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            if (closedFolders[kind.name] != true) {
+                                items(group, key = { it.key }) { item ->
+                                    Box(Modifier.padding(bottom = 10.dp)) {
+                                        ResourceCard(item, latency[item.key], testing[item.key] == true,
+                                            avatars[item.key], presets[item.key] ?: -1, grid = false, accent = accent,
+                                            onClick = { setCurrent(item) },
+                                            onMore = { menuItem = item; confirmDelete = false })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (showBubble) {
+            // .bubble top 74 right 16 白卡 radius 16 padding 13/16 字 14
+            Box(
+                Modifier.align(Alignment.TopEnd).statusBarsPadding()
+                    .padding(top = 74.dp, end = 16.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+                    .clickable { showBubble = false }
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+            ) {
+                Column {
+                    Text("资源", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "共 ${items.size} 个源 · 猫源 ${counts[ResKind.CAT] ?: 0} · 直播 ${counts[ResKind.LIVE] ?: 0} · Py ${counts[ResKind.PY] ?: 0} · 自定义 ${counts[ResKind.CUSTOM] ?: 0}",
+                        fontSize = 14.sp, color = Color(0xFF6D6A7A),
+                    )
                 }
             }
         }
     }
 
-    when (addKind) {
-        AddKind.TVBOX, AddKind.ZIP -> {
-            val zip = addKind == AddKind.ZIP
-            SettingsFormDialog(
-                icon = if (zip) Icons.Rounded.Folder else Icons.Rounded.Layers,
-                iconColor = if (zip) SettingsTint.Gray else SettingsTint.Blue,
-                title = if (zip) "从 ZIP 本地包导入" else "TVBox 影视源",
-                subtitle = if (zip) "TVBox 本地包、drpy、猫源包" else "填配置地址，聚合多站源",
-                confirmText = "添加", confirmEnabled = !localConfig.busy,
-                onConfirm = {
-                    if (formUrl.isBlank()) { formError = "填写配置地址，或者选择本地文件"; return@SettingsFormDialog }
-                    val name = formName.ifBlank { hostOf(formUrl) }
-                    addKind = null
-                    apiVm.save(null, name, formUrl.trim(), activity) { onApplied(); tick++; toast("已添加「$name」") }
-                    localConfig.onSaved(formUrl.trim())
-                },
-                onDismiss = { addKind = null },
-            ) {
-                SettingsFormField("名称", formName, { formName = it }, placeholder = "不填按地址自动起名")
-                Column {
-                    SettingsFormField("配置地址", formUrl, { formUrl = it; formError = null },
-                        placeholder = "https://… 或本地路径", error = formError, required = true,
-                        singleLine = false, maxLines = 3)
-                    LocalConfigReadMode(localConfig.mode, localConfig.onModeChange,
-                        enabled = !localConfig.busy, modifier = Modifier.padding(top = 14.dp))
-                    ConfigSourceActions(
-                        modifier = Modifier.padding(top = 10.dp), localEnabled = !localConfig.busy,
-                        onPaste = {
-                            val text = clipboard.getText()?.text?.trim()
-                            if (text.isNullOrBlank()) toast("剪贴板为空") else { formUrl = text; formError = null }
-                        },
-                        onLocal = localConfig.choose,
-                    )
-                }
-                SettingsFormHint(
-                    if (zip) "选择猫源 .zip 压缩包，自动解包并认 index.js.md5 入口。"
-                    else "支持 TVBox 配置链接、Node.js 接口和本地配置包。",
-                    tags = listOf("ZIP 猫源包", "JSON", "Node.js", "本地"),
-                )
+    // ---------- 添加抽屉（HTML 5 项 + 自定义站源）----------
+    if (showAdd) {
+        ResDrawer("添加资源", "TVBox · 直播 · 网页 · 本地导入", onDismiss = { showAdd = false }) {
+            GLabel("影视源", first = true)
+            DrawerGroup {
+                AddRow(Icons.Rounded.Layers, Color(0xFF3E8FE0), "TVBox 影视源", "填配置地址，聚合多站源") { openAdd(AddKind.TVBOX) }
+                AddRow(Icons.Rounded.LiveTv, accent, "直播频道", "M3U / TXT 直播列表地址") { openAdd(AddKind.LIVE) }
+                AddRow(Icons.Rounded.Language, Color(0xFF1FA8A0), "HTML 网页", "填网页地址或导入 .html") { openAdd(AddKind.HTML) }
+                AddRow(Icons.Rounded.Code, Color(0xFF8B6FD8), "自定义站源", "T0 / T1 / T4 接口链接") { openAdd(AddKind.CUSTOM) }
+            }
+            GLabel("从本地导入")
+            DrawerGroup {
+                AddRow(Icons.Rounded.FolderOpen, Color(0xFF3E8FE0), "导入文件", "py / php / 配置 / 猫源文件夹") { openAdd(AddKind.FILES) }
+                AddRow(Icons.Rounded.Folder, Color(0xFF8E8B9C), "从 ZIP 本地包导入", "TVBox 本地包、drpy、猫源包", last = true) { openAdd(AddKind.ZIP) }
             }
         }
-        AddKind.LIVE -> LiveConfigEditor(
-            original = null,
-            onDismiss = { addKind = null },
-            onSave = { entry, _ ->
-                LiveConfigStore.upsert(entry); LiveConfigStore.setCurrent(entry.id)
-                addKind = null; tick++; toast("已添加直播源")
-            },
-        )
-        AddKind.HTML -> SettingsFormDialog(
-            icon = Icons.Rounded.Language, iconColor = SettingsTint.Teal,
-            title = "HTML 网页", subtitle = "填网页地址，或导入本地 .html 文件",
-            confirmText = "添加",
-            onConfirm = {
-                if (formUrl.isBlank()) { formError = "填写网页地址，或者选择 .html 文件"; return@SettingsFormDialog }
-                val name = formName.ifBlank { hostOf(formUrl) }
+    }
+
+    // ---------- 管理抽屉 ----------
+    if (showManage) {
+        ResDrawer("资源管理", null, onDismiss = { showManage = false }) {
+            GLabel("资源排列", first = true)
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFECEAF1)).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                SegBtn(Icons.Rounded.GridView, "网格", layout == ResLayout.GRID, accent, Modifier.weight(1f)) {
+                    layout = ResLayout.GRID; Hawk.put("resource_layout", layout.name)
+                }
+                SegBtn(Icons.AutoMirrored.Rounded.ViewList, "列表", layout == ResLayout.LIST, accent, Modifier.weight(1f)) {
+                    layout = ResLayout.LIST; Hawk.put("resource_layout", layout.name)
+                }
+                SegBtn(Icons.Rounded.Folder, "文件夹", layout == ResLayout.FOLDER, accent, Modifier.weight(1f)) {
+                    layout = ResLayout.FOLDER; Hawk.put("resource_layout", layout.name)
+                }
+            }
+            GLabel("分组")
+            DrawerGroup {
+                ManageRow("显示“全部”分组", null, last = true) {
+                    ResSwitch(showAll, accent) {
+                        showAll = it; Hawk.put("resource_show_all", it)
+                        if (!it && category == null) category = ResKind.CAT
+                    }
+                }
+            }
+            Text("开启后分类栏最前面显示“全部”，一次看完所有资源；关闭后只按猫源、直播、Py 分组查看。",
+                fontSize = 12.sp, color = Color(0xFF9B98A9),
+                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 9.dp))
+            GLabel("排序")
+            DrawerGroup {
+                listOf(
+                    ResSort.DEFAULT to ("默认排序" to "按配置顺序"),
+                    ResSort.LATENCY to ("按延迟" to "从快到慢，未测速的排最后"),
+                    ResSort.NAME to ("按名称排序" to "按名字母顺序"),
+                ).forEachIndexed { i, (value, texts) ->
+                    ManageRow(texts.first, texts.second, last = i == 2,
+                        onClick = { sort = value; Hawk.put("resource_sort", value.name) }) {
+                        if (sort == value) Icon(Icons.Rounded.Check, null, tint = accent, modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+            GLabel("订阅更新")
+            DrawerGroup {
+                ManageRow("每日自动更新订阅", null) {
+                    ResSwitch(daily, accent) { daily = it; Hawk.put("resource_daily_update", it) }
+                }
+                ManageRow(if (refreshing) "正在刷新订阅源…" else "立即刷新订阅源", null,
+                    titleColor = Color(0xFFD9821E), last = true,
+                    onClick = { if (!refreshing) refreshSubscriptions(manual = true) }) {
+                    Text("立即拉取", fontSize = 12.sp, color = Color(0xFF9B98A9))
+                }
+            }
+        }
+    }
+
+    // ---------- 卡片三点菜单抽屉 ----------
+    menuItem?.let { item ->
+        val cur = items.firstOrNull { it.key == item.key } ?: item
+        ResDrawer(cur.name, null, onDismiss = { menuItem = null }) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Avatar(cur, avatars[cur.key], presets[cur.key] ?: -1, 52.dp, 15.dp)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(cur.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        if (cur.current) CurBadge(accent)
+                    }
+                    Text(
+                        (if (cur.current) "当前使用" else cur.sub) +
+                            hostOf(cur.url).takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
+                        fontSize = 13.sp, color = Color(0xFF8A8798),
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+                Text(latencyLabel(latency[cur.key], testing[cur.key] == true),
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    color = latencyColorOf(latency[cur.key], testing[cur.key] == true))
+            }
+            DrawerGroup {
+                AddRow(Icons.Rounded.CheckCircle, accent, "设为当前",
+                    if (cur.current) "正在使用" else "切换到这个源") {
+                    if (!cur.current) setCurrent(cur)
+                }
+                AddRow(Icons.Rounded.Edit, Color(0xFF3E8FE0), "编辑",
+                    if (cur.kind == ResKind.LIVE) "名称 / 地址 / UA / EPG / 台标" else "名称 / 地址 / 分组") {
+                    menuItem = null
+                    editItem(cur, { editingCat = it }, { editingLive = it }, { editingPy = it })
+                }
+                AddRow(Icons.Rounded.Speed, Color(0xFF1FA8A0), "点击测速",
+                    when {
+                        testing[cur.key] == true -> "测速中…"
+                        cur.url.startsWith("http") -> "请求地址计时"
+                        else -> "本地源响应计时"
+                    }) { testOne(cur) }
+                AddRow(Icons.Rounded.Image, Color(0xFFE05D8A), "换头像", "从相册选图", last = true) {
+                    avatarTarget = cur.key; avatarPicker.launch(arrayOf("image/*"))
+                }
+            }
+            GLabel("换头像图标")
+            DrawerGroup {
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PRESET_TILES.forEachIndexed { i, (icon, color) ->
+                        val on = avatars[cur.key] == null && (presets[cur.key] ?: -1) == i
+                        Box(
+                            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                                .background(color.copy(alpha = 0.18f))
+                                .then(if (on) Modifier.border(2.dp, accent, RoundedCornerShape(14.dp)) else Modifier)
+                                .clickable {
+                                    presets[cur.key] = i
+                                    avatars.remove(cur.key); ResourcePrefs.putAvatars(avatars)
+                                    val o = JSONObject(); presets.forEach { (k, v) -> o.put(k, v) }
+                                    Hawk.put("resource_presets", o.toString())
+                                    toast("头像图标已更换")
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(icon, null, tint = color, modifier = Modifier.size(25.dp)) }
+                    }
+                }
+            }
+            GLabel("危险操作")
+            DrawerGroup {
+                if (confirmDelete) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("删除「${cur.name}」？", fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFECEAF1))
+                                .clickable { confirmDelete = false }
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                        ) { Text("取消", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFC0392B))
+                                .clickable {
+                                    menuItem = null; confirmDelete = false
+                                    when (cur.kind) {
+                                        ResKind.CAT -> cur.apiLine?.let { line ->
+                                            if (LocalScriptSourceStore.isAggregate(line.url)) {
+                                                apiVm.removeCustomSources(activity) { onApplied(); tick++ }
+                                            } else apiVm.remove(line, activity) { onApplied(); tick++ }
+                                        }
+                                        ResKind.LIVE -> cur.live?.let { LiveConfigStore.delete(it.id); tick++ }
+                                        ResKind.PY, ResKind.CUSTOM -> cur.record?.let { r ->
+                                            apiVm.deleteCustomSource(activity, r.id) { onApplied(); tick++ }
+                                        }
+                                    }
+                                    toast("已删除「${cur.name}」")
+                                }
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                        ) { Text("删除", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+                    }
+                } else {
+                    AddRow(Icons.Rounded.Delete, Color(0xFF8E8B9C), "删除", "从资源列表移除",
+                        titleColor = Color(0xFFC0392B), last = true) { confirmDelete = true }
+                }
+            }
+        }
+    }
+
+    // ---------- 添加表单抽屉 ----------
+    when (addKind) {
+        AddKind.TVBOX -> ResDrawer("TVBox 影视源", "填配置地址，聚合多站源",
+            onDismiss = { addKind = null }, onBack = { addKind = null; showAdd = true }) {
+            ResField("名称（可留空）", formName, { formName = it }, "如：我的影视源")
+            ResField("配置地址", formUrl, { formUrl = it; formError = null }, "https://…/config.json",
+                hint = "添加时会拉取配置校验，并数出里面的站源个数。")
+            formError?.let { FormError(it) }
+            SaveBtn(if (formBusy) "正在拉取配置…" else "添加影视源", accent, enabled = !formBusy) {
+                val url = normUrl(formUrl)
+                if (url.isBlank()) { formError = "请填写配置地址"; return@SaveBtn }
+                formBusy = true
+                scope.launch {
+                    val text = fetchText(url)
+                    val sites = text?.let {
+                        runCatching { JSONObject(it.trim().trimStart('﻿')).optJSONArray("sites")?.length() }.getOrNull()
+                    }
+                    val name = formName.ifBlank { hostOf(url) }
+                    formBusy = false; addKind = null
+                    apiVm.save(null, name, url, activity) {
+                        onApplied(); tick++
+                        toast(when {
+                            sites != null -> "已添加「$name」，含 $sites 个站源"
+                            text != null -> "已添加「$name」（配置未能解析出站源数）"
+                            else -> "已添加「$name」（未能在线拉取校验）"
+                        })
+                    }
+                }
+            }
+        }
+        AddKind.LIVE -> ResDrawer("直播频道", "直播 JSON、m3u / txt 订阅，或含 lives 的 TVBox 配置",
+            onDismiss = { addKind = null }, onBack = { addKind = null; showAdd = true }) {
+            ResField("名称（可留空）", liveName, { liveName = it }, "如：央视直播")
+            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DuoBtn(Icons.Rounded.ContentPaste, "粘贴链接", Modifier.weight(1f)) {
+                    val text = clipboard.getText()?.text?.trim()
+                    if (text.isNullOrBlank()) {
+                        formError = "读不到剪贴板，请长按直播列表地址框手动粘贴。"
+                        toast("读不到剪贴板，请手动粘贴")
+                    } else { liveUrl = text; liveLocalPath = ""; liveLocalName = ""; formError = null; toast("已粘贴链接") }
+                }
+                DuoBtn(Icons.Rounded.Folder, "本地配置", Modifier.weight(1f)) {
+                    liveFilePicker.launch(arrayOf("*/*"))
+                }
+            }
+            ResField("直播列表地址", liveUrl, { liveUrl = it; formError = null }, "https://.../live.m3u",
+                hint = "添加时会拉取列表，数出频道个数。")
+            if (liveLocalName.isNotBlank()) SummaryBox("已选本地配置 ${liveLocalName}，点下面「添加」导入")
+            // 高级选项
+            Column(
+                Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { advOpen = !advOpen }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("高级选项", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("UA、节目单 EPG、台标地址", fontSize = 13.sp, color = Color(0xFF9B98A9),
+                            modifier = Modifier.padding(top = 3.dp))
+                    }
+                    Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Color(0xFFA5A2B3),
+                        modifier = Modifier.size(18.dp))
+                }
+                if (advOpen) {
+                    Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp)) {
+                        ResField("UA 可选", liveUa, { liveUa = it }, "例如：okhttp/3.15", adv = true)
+                        ResField("节目单 EPG 可选", liveEpg, { liveEpg = it }, "http://.../?ch={name}&date={date}", adv = true)
+                        ResField("台标 可选", liveLogo, { liveLogo = it }, "https://.../{name}.png", adv = true)
+                    }
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFFECEAF1)).padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Info, null, tint = Color(0xFF8A8798), modifier = Modifier.size(17.dp))
+                    listOf("JSON", "M3U", "TXT", "本地").forEach { tag ->
+                        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White)
+                            .padding(horizontal = 10.dp, vertical = 3.dp)) {
+                            Text(tag, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF55525F))
+                        }
+                    }
+                }
+                Text("保存前会先拉取一次，识别格式和子线路，并数出频道个数；本地文件在频道页加载时读取。",
+                    fontSize = 13.sp, color = Color(0xFF55525F), modifier = Modifier.padding(top = 9.dp))
+            }
+            formError?.let { FormError(it) }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { addKind = null }.padding(vertical = 15.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("取消", fontSize = 16.sp, fontWeight = FontWeight.Medium) }
+                Box(
+                    Modifier.weight(1.35f).clip(RoundedCornerShape(50)).background(accent)
+                        .clickable(enabled = !formBusy) {
+                            val url = normUrl(liveUrl)
+                            if (url.isBlank() && liveLocalPath.isBlank()) {
+                                formError = "请填写直播列表地址，或点本地配置选择文件"; return@clickable
+                            }
+                            formBusy = true
+                            scope.launch {
+                                val finalUrl = if (url.isNotBlank()) url else liveLocalPath
+                                val text = if (url.isNotBlank()) fetchText(url, liveUa.trim())
+                                    else withContext(Dispatchers.IO) {
+                                        runCatching { File(liveLocalPath).readText() }.getOrNull()
+                                    }
+                                val ch = text?.let { countChannels(it) } ?: 0
+                                val name = liveName.ifBlank {
+                                    if (url.isNotBlank()) hostOf(url) else liveLocalName.substringBeforeLast('.')
+                                }
+                                val entry = LiveConfigEntry(
+                                    id = "live_" + md5(finalUrl + System.currentTimeMillis()),
+                                    name = name, url = finalUrl,
+                                    ua = liveUa.trim(), epg = liveEpg.trim(), logo = liveLogo.trim(),
+                                )
+                                LiveConfigStore.upsert(entry); LiveConfigStore.setCurrent(entry.id)
+                                formBusy = false; addKind = null; tick++
+                                toast(when {
+                                    ch > 0 -> "已添加「$name」，共 $ch 个频道"
+                                    text != null -> "已添加「$name」（未数出频道）"
+                                    else -> "已添加「$name」（未能在线拉取校验）"
+                                })
+                            }
+                        }.padding(vertical = 15.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (formBusy) "正在拉取列表…" else "添加", fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold, color = Color.White)
+                }
+            }
+        }
+        AddKind.HTML -> ResDrawer("HTML 网页", "填网页地址，或导入本地 .html 文件",
+            onDismiss = { addKind = null }, onBack = { addKind = null; showAdd = true }) {
+            ResField("名称（可留空）", formName, { formName = it }, "如：我的网页源")
+            ResField("网页地址", formUrl, { formUrl = it; formError = null }, "https://…",
+                hint = "本地 .html 文件从下面导入，不用填地址。")
+            PickBtn(Icons.Rounded.Description, Color(0xFF1FA8A0), "导入 .html 文件",
+                "从本机选择一个 .html / .htm 文件") { htmlPicker.launch(arrayOf("text/html", "*/*")) }
+            if (formUrl.startsWith("file://")) SummaryBox("已选 ${formUrl.substringAfterLast('/')}，点下面「添加网页」导入")
+            formError?.let { FormError(it) }
+            SaveBtn("添加网页", accent) {
                 val url = formUrl.trim()
+                if (url.isBlank()) { formError = "请填写网页地址，或先导入 .html 文件"; return@SaveBtn }
+                val name = formName.ifBlank { hostOf(url) }
                 addKind = null
                 apiVm.addCustomHttpSource(activity, name, "html_" + md5(url).take(12), url, siteType = 7) { ok ->
                     tick++; if (ok) onApplied()
                     toast(if (ok) "已添加网页「$name」" else "添加失败")
                 }
-            },
-            onDismiss = { addKind = null },
-        ) {
-            SettingsFormField("名称", formName, { formName = it }, placeholder = "例如：我的网页")
-            Column {
-                SettingsFormField("网页地址", formUrl, { formUrl = it; formError = null },
-                    placeholder = "https://…", error = formError, required = true, singleLine = false, maxLines = 3)
-                ConfigSourceActions(
-                    modifier = Modifier.padding(top = 10.dp),
-                    onPaste = {
-                        val text = clipboard.getText()?.text?.trim()
-                        if (text.isNullOrBlank()) toast("剪贴板为空") else { formUrl = text; formError = null }
-                    },
-                    onLocal = { htmlPicker.launch(arrayOf("text/html", "*/*")) },
-                )
             }
-            SettingsFormHint("添加后在首页站源列表里点开，全屏打开网页。", tags = listOf("HTML", "本地"))
         }
-        AddKind.FILES -> SettingsFormDialog(
-            icon = Icons.Rounded.FolderOpen, iconColor = SettingsTint.Blue,
-            title = "导入文件", subtitle = "py / php / TVBox 配置 / 猫源文件夹",
-            confirmText = "关闭", dismissText = null,
-            onConfirm = { addKind = null }, onDismiss = { addKind = null },
-        ) {
-            AddRow(Icons.Rounded.Code, SettingsTint.Amber, "选择文件", "可多选 py / js / php / 配置文件") { importFiles() }
-            AddRow(Icons.Rounded.Folder, SettingsTint.Orange, "选择猫源文件夹", "整个猫源包文件夹（含 index.js）从这里导入") {
-                addKind = AddKind.TVBOX; formName = ""; formUrl = ""; formError = null
+        AddKind.FILES -> ResDrawer("导入文件", "py / php / TVBox 配置 / 猫源文件夹",
+            onDismiss = { addKind = null }, onBack = { addKind = null; showAdd = true }) {
+            PickBtn(Icons.Rounded.Description, Color(0xFF3E8FE0), "选择文件",
+                "可多选：.py / .php / .json 配置 / .js") { pickFiles() }
+            PickBtn(Icons.Rounded.Folder, accent, "选择猫源文件夹",
+                "整个猫源包文件夹（含 index.js）从这里导入") {
+                localConfig.onModeChange(LocalConfigImporter.Mode.COPY)
                 localConfig.chooseFolder()
             }
-            SettingsFormHint("py / js 进自定义站源聚合；配置文件作为一条接口添加；猫源文件夹自动认 index.js.md5 入口。")
+            if (pendingSummary.isNotBlank()) SummaryBox(pendingSummary)
+            if (pendingUris.isEmpty() && formUrl.isNotBlank()) {
+                SummaryBox("猫源文件夹 ${formName}，点下面「导入」导入")
+            }
+            formError?.let { FormError(it) }
+            SaveBtn("导入", accent, enabled = pendingUris.isNotEmpty() || formUrl.isNotBlank()) {
+                if (pendingUris.isNotEmpty()) doImportFiles()
+                else {
+                    val name = formName.ifBlank { hostOf(formUrl) }
+                    val url = formUrl.trim(); addKind = null; formUrl = ""
+                    apiVm.save(null, name, url, activity) { onApplied(); tick++; toast("已导入猫源文件夹「$name」") }
+                    localConfig.onSaved(url)
+                }
+            }
+        }
+        AddKind.ZIP -> ResDrawer("从 ZIP 本地包导入", "TVBox 本地包、drpy、猫源包",
+            onDismiss = { addKind = null }, onBack = { addKind = null; showAdd = true }) {
+            PickBtn(Icons.Rounded.Folder, Color(0xFF8E8B9C), "选择 ZIP 包",
+                "导入时读取包内文件清单校验") {
+                localConfig.onModeChange(LocalConfigImporter.Mode.COPY)
+                localConfig.choose()
+            }
+            if (formUrl.isNotBlank()) SummaryBox("已选 ${formName}，点下面「导入 ZIP 包」导入")
+            formError?.let { FormError(it) }
+            SaveBtn("导入 ZIP 包", accent, enabled = formUrl.isNotBlank() && !localConfig.busy) {
+                val name = formName.ifBlank { hostOf(formUrl) }
+                val url = formUrl.trim(); addKind = null; formUrl = ""
+                apiVm.save(null, name, url, activity) { onApplied(); tick++; toast("已导入「$name」") }
+                localConfig.onSaved(url)
+            }
         }
         AddKind.CUSTOM -> SettingsFormDialog(
             icon = Icons.Rounded.Code, iconColor = SettingsTint.Purple,
@@ -717,7 +1027,6 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 apiVm.addCustomHttpSource(
                     activity, name, customKey.trim(), formUrl.trim(), siteType = customType,
                     ext = customExt.trim().takeIf { it.isNotBlank() },
-                    header = customHeader.trim().takeIf { it.isNotBlank() },
                 ) { ok ->
                     tick++; if (ok) onApplied()
                     toast(if (ok) "已添加自定义站源「$name」" else "自定义站源参数无效或已存在")
@@ -729,24 +1038,12 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 placeholder = "给站源起一个名字", required = true)
             SettingsFormField("源 key", customKey, { customKey = it; formError = null },
                 placeholder = "唯一标识，不可与其它站源重复", required = true)
-            Column {
-                SettingsFormField("站源 API", formUrl, { formUrl = it; formError = null },
-                    placeholder = "https://…", error = formError, required = true,
-                    singleLine = false, maxLines = 3)
-                ConfigSourceActions(
-                    modifier = Modifier.padding(top = 10.dp),
-                    onPaste = {
-                        val text = clipboard.getText()?.text?.trim()
-                        if (text.isNullOrBlank()) toast("剪贴板为空") else { formUrl = text; formError = null }
-                    },
-                    onLocal = { toast("自定义站源填接口链接，本地文件走导入文件") },
-                )
-            }
-            CustomTypeSelector(customType) { customType = it }
+            SettingsFormField("站源 API", formUrl, { formUrl = it; formError = null },
+                placeholder = "https://…", error = formError, required = true,
+                singleLine = false, maxLines = 3)
+            CustomTypeSelector(customType, accent) { customType = it }
             SettingsFormField("ext 扩展参数", customExt, { customExt = it },
                 placeholder = "可填 JSON 或文本参数（可选）", singleLine = false, maxLines = 3)
-            SettingsFormField("header 请求头", customHeader, { customHeader = it },
-                placeholder = "{\"User-Agent\":\"...\"}（可选）", singleLine = false, maxLines = 3)
         }
         null -> Unit
     }
@@ -767,7 +1064,6 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
         var key by remember(record.id) { mutableStateOf(record.key) }
         var api by remember(record.id) { mutableStateOf(record.apiUrl.orEmpty()) }
         var ext by remember(record.id) { mutableStateOf(record.ext.orEmpty()) }
-        var header by remember(record.id) { mutableStateOf(record.header.orEmpty()) }
         var type by remember(record.id) { mutableIntStateOf(record.siteType ?: 4) }
         val isHttp = record.path.isBlank()
         SettingsFormDialog(
@@ -787,7 +1083,6 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                         apiUrl = if (isHttp) api.trim() else record.apiUrl,
                         siteType = if (isHttp) type else record.siteType,
                         ext = ext.trim().takeIf { it.isNotBlank() },
-                        header = header.trim().takeIf { it.isNotBlank() },
                     ),
                 ) { ok ->
                     tick++; if (ok) onApplied(); toast(if (ok) "已保存" else "保存失败")
@@ -801,45 +1096,468 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             if (isHttp) {
                 SettingsFormField("站源 API", api, { api = it }, placeholder = "https://…",
                     required = true, singleLine = false, maxLines = 3)
-                if (type in listOf(0, 1, 4)) CustomTypeSelector(type) { type = it }
+                if (type in listOf(0, 1, 4)) CustomTypeSelector(type, accent) { type = it }
             }
             SettingsFormField("ext 扩展参数", ext, { ext = it },
                 placeholder = "可填 JSON 或文本参数（可选）", singleLine = false, maxLines = 3)
-            SettingsFormField("header 请求头", header, { header = it },
-                placeholder = "{\"User-Agent\":\"...\"}（可选）", singleLine = false, maxLines = 3)
-        }
-    }
-
-    deleting?.let { item ->
-        BaseThemeOverlay {
-            AlertDialog(
-                onDismissRequest = { deleting = null },
-                containerColor = MaterialTheme.colorScheme.surface,
-                title = { Text("删除资源") },
-                text = { Text("确定要删除「${item.name}」吗？") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        deleting = null
-                        when (item.kind) {
-                            ResKind.CAT -> item.apiLine?.let { line ->
-                                if (LocalScriptSourceStore.isAggregate(line.url)) {
-                                    apiVm.removeCustomSources(activity) { onApplied(); tick++ }
-                                } else apiVm.remove(line, activity) { onApplied(); tick++ }
-                            }
-                            ResKind.LIVE -> item.live?.let { LiveConfigStore.delete(it.id); tick++ }
-                            ResKind.PY, ResKind.CUSTOM -> item.record?.let { r ->
-                                apiVm.deleteCustomSource(activity, r.id) { onApplied(); tick++ }
-                            }
-                        }
-                        toast("已删除「${item.name}」")
-                    }) { Text("删除", color = MaterialTheme.colorScheme.error) }
-                },
-                dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } },
-            )
         }
     }
 }
 
+// ===== HTML zi-yuan-ye 组件（尺寸照 CSS）=====
+
+private val PRESET_TILES = listOf(
+    Icons.Rounded.Layers to Color(0xFFD9821E),
+    Icons.Rounded.LiveTv to Color(0xFF5FA463),
+    Icons.Rounded.Tv to Color(0xFF8577C9),
+    Icons.Rounded.Book to Color(0xFFD29A35),
+    Icons.Rounded.Link to Color(0xFFD45D8A),
+    Icons.Rounded.Movie to Color(0xFFD29A35),
+)
+
+private fun kindTile(kind: ResKind): Pair<ImageVector, Color> = when (kind) {
+    ResKind.CAT -> Icons.Rounded.Layers to Color(0xFFD9821E)
+    ResKind.LIVE -> Icons.Rounded.LiveTv to Color(0xFF5FA463)
+    ResKind.PY -> Icons.Rounded.Book to Color(0xFFD29A35)
+    ResKind.CUSTOM -> Icons.Rounded.Link to Color(0xFFD45D8A)
+}
+
+private fun latencyLabel(ms: Long?, testing: Boolean): String = when {
+    testing -> "测速中…"
+    ms == null -> "未测速"
+    ms < 0 -> "超时"
+    else -> formatMs(ms)
+}
+
+private fun latencyColorOf(ms: Long?, testing: Boolean): Color = when {
+    testing || ms == null -> Color(0xFF8A8798)
+    ms < 0 -> Color(0xFFC0392B)
+    ms < 1000 -> Color(0xFF2E7D4F)
+    else -> Color(0xFFB96A12)
+}
+
+private fun normUrl(u: String): String {
+    val t = u.trim()
+    return if (t.isNotEmpty() && !Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE).containsMatchIn(t)) {
+        "https://$t"
+    } else t
+}
+
+@Composable
+private fun ToolBtn(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, desc, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+private fun CatChip(label: String, count: Int, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(50))
+            .background(if (selected) accent else MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Text(label, fontSize = 16.sp, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
+        Text("$count", fontSize = 15.sp, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun CurBadge(accent: Color) {
+    Box(
+        Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(accent)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) { Text("当前", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+}
+
+@Composable
+private fun Avatar(item: ResItem, path: String?, preset: Int, size: androidx.compose.ui.unit.Dp, radius: androidx.compose.ui.unit.Dp) {
+    val bitmap = remember(path) {
+        path?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+    }
+    if (bitmap != null) {
+        Image(bitmap, contentDescription = item.name, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(RoundedCornerShape(radius)))
+    } else {
+        val (icon, color) = if (preset in PRESET_TILES.indices) PRESET_TILES[preset] else kindTile(item.kind)
+        Box(
+            Modifier.size(size).clip(RoundedCornerShape(radius)).background(color.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = color, modifier = Modifier.size(size * 0.52f)) }
+    }
+}
+
+@Composable
+private fun ResourceCard(
+    item: ResItem,
+    latencyMs: Long?,
+    testing: Boolean,
+    avatarPath: String?,
+    preset: Int,
+    grid: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+) {
+    val cardBg = Color(0xFFECEAF1)
+    val latText = latencyLabel(latencyMs, testing)
+    val latColor = latencyColorOf(latencyMs, testing)
+    if (grid) {
+        // .card radius 20 padding 13/12/12；head tile 46 gap 8 name 15 sub 14 mt 9；
+        // lat mt 16 字 15；foot mt 9 字 12；more 46 图标 18 右上
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cardBg)
+                .then(if (item.current) Modifier.border(2.dp, accent, RoundedCornerShape(20.dp)) else Modifier)
+                .clickable(onClick = onClick)
+                .padding(start = 12.dp, end = 12.dp, top = 13.dp, bottom = 12.dp),
+        ) {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Avatar(item, avatarPath, preset, 46.dp, 13.dp)
+                    Column(Modifier.weight(1f).padding(end = 30.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.name, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false))
+                            if (item.current) CurBadge(accent)
+                        }
+                        Text(if (item.current) "当前使用" else item.sub, fontSize = 14.sp,
+                            color = Color(0xFF3D3D47), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 9.dp))
+                    }
+                }
+                Text(latText, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = latColor,
+                    modifier = Modifier.padding(top = 16.dp))
+                Row(
+                    Modifier.padding(top = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(Icons.Rounded.Layers, null, tint = Color(0xFF2A2A33), modifier = Modifier.size(14.dp))
+                    val host = hostOf(item.url)
+                    if (host.isNotBlank()) {
+                        Spacer(Modifier.width(5.dp))
+                        Icon(Icons.Rounded.Search, null, tint = Color(0xFF2A2A33), modifier = Modifier.size(14.dp))
+                        Text(host, fontSize = 12.sp, color = Color(0xFF33333D), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Text(item.sub, fontSize = 12.sp, color = Color(0xFF33333D), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-11).dp)
+                    .size(46.dp).clip(CircleShape).clickable(onClick = onMore),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.MoreHoriz, "${item.name} 更多操作",
+                    tint = Color(0xFF2A2A33), modifier = Modifier.size(18.dp))
+            }
+        }
+    } else {
+        // .rowcard radius 18 padding 12/14 gap 12 tile 46 name 16 meta 13 mt 3 lat 14 more 46/20
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cardBg)
+                .then(if (item.current) Modifier.border(2.dp, accent, RoundedCornerShape(18.dp)) else Modifier)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Avatar(item, avatarPath, preset, 46.dp, 12.dp)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.name, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))
+                    if (item.current) CurBadge(accent)
+                }
+                Text(
+                    (if (item.current) "当前使用" else item.sub) +
+                        hostOf(item.url).takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
+                    fontSize = 13.sp, color = Color(0xFF6D6A7A), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+            Text(latText, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = latColor)
+            Box(
+                Modifier.size(46.dp).clip(CircleShape).clickable(onClick = onMore),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.MoreHoriz, "${item.name} 更多操作",
+                    tint = Color(0xFF2A2A33), modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ResDrawer(
+    title: String,
+    subtitle: String?,
+    onDismiss: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp),
+        ) {
+            // .dhead padding 8/20/6（抽屉内边距 16，标题再缩 4）h2 21 dsub 13.5 x 38
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                if (onBack != null) {
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFE9E7F0))
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.ChevronRight, "返回", tint = Color(0xFF55525F),
+                            modifier = Modifier.size(17.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                    if (subtitle != null) {
+                        Text(subtitle, fontSize = 13.sp, color = Color(0xFF8A8798),
+                            modifier = Modifier.padding(top = 5.dp))
+                    }
+                }
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFE9E7F0))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Close, "关闭", tint = Color(0xFF55525F), modifier = Modifier.size(17.dp))
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun GLabel(text: String, first: Boolean = false) {
+    Text(text, fontSize = 13.sp, color = Color(0xFF8A8798),
+        modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = if (first) 6.dp else 16.dp, bottom = 8.dp))
+}
+
+@Composable
+private fun DrawerGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface),
+        content = content,
+    )
+}
+
+@Composable
+private fun AddRow(
+    icon: ImageVector,
+    color: Color,
+    name: String,
+    desc: String,
+    titleColor: Color = Color.Unspecified,
+    last: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 58.dp).clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(color),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+            Text(name, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                color = if (titleColor == Color.Unspecified) MaterialTheme.colorScheme.onSurface else titleColor)
+            Text(desc, fontSize = 13.sp, color = Color(0xFF9B98A9), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.ChevronRight, null, tint = Color(0xFFC4C1D1), modifier = Modifier.size(16.dp))
+        }
+        if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF0EEF5)))
+    }
+}
+
+@Composable
+private fun ManageRow(
+    title: String,
+    desc: String?,
+    titleColor: Color = Color.Unspecified,
+    last: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit,
+) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                    color = if (titleColor == Color.Unspecified) MaterialTheme.colorScheme.onSurface else titleColor)
+                if (desc != null) {
+                    Text(desc, fontSize = 12.sp, color = Color(0xFF9B98A9),
+                        modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            trailing()
+        }
+        if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF0EEF5)))
+    }
+}
+
+@Composable
+private fun SegBtn(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier.clip(RoundedCornerShape(11.dp))
+            .background(if (selected) accent else Color.Transparent)
+            .clickable(onClick = onClick).padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, tint = if (selected) Color.White else Color(0xFF55525F), modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) Color.White else Color(0xFF55525F))
+    }
+}
+
+@Composable
+private fun ResSwitch(checked: Boolean, accent: Color, onChange: (Boolean) -> Unit) {
+    Box(
+        Modifier.size(width = 50.dp, height = 30.dp).clip(RoundedCornerShape(50))
+            .background(if (checked) accent else Color(0xFFD8D5E2))
+            .clickable { onChange(!checked) },
+    ) {
+        Box(
+            Modifier.offset(x = if (checked) 23.dp else 3.dp, y = 3.dp)
+                .size(24.dp).clip(CircleShape).background(Color.White),
+        )
+    }
+}
+
+@Composable
+private fun ResField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    hint: String? = null,
+    adv: Boolean = false,
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 11.dp)) {
+        Text(label, fontSize = 13.sp,
+            color = if (adv) MaterialTheme.colorScheme.onSurface else Color(0xFF8A8798),
+            fontWeight = if (adv) FontWeight.Medium else FontWeight.Normal,
+            modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 7.dp))
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 47.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (adv) Color(0xFFF4F3F8) else MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (value.isEmpty()) Text(placeholder, fontSize = 15.sp, color = Color(0xFF9B98A9))
+            BasicTextField(value, onChange, singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface),
+                modifier = Modifier.fillMaxWidth())
+        }
+        if (hint != null) {
+            Text(hint, fontSize = 12.sp, color = Color(0xFF9B98A9),
+                modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp))
+        }
+    }
+}
+
+@Composable
+private fun SaveBtn(text: String, accent: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(50))
+            .background(accent.copy(alpha = if (enabled) 1f else 0.45f))
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 15.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+}
+
+@Composable
+private fun PickBtn(icon: ImageVector, color: Color, name: String, desc: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(bottom = 11.dp)
+            .clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(color),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(21.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(desc, fontSize = 12.sp, color = Color(0xFF9B98A9), modifier = Modifier.padding(top = 2.dp))
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = Color(0xFFC4C1D1), modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun DuoBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.heightIn(min = 68.dp).clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFFF7E3C2)).clickable(onClick = onClick)
+            .padding(top = 13.dp, bottom = 11.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, tint = Color(0xFFC97F0E), modifier = Modifier.size(23.dp))
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFC97F0E))
+    }
+}
+
+@Composable
+private fun SummaryBox(text: String) {
+    Box(
+        Modifier.fillMaxWidth().padding(bottom = 11.dp).clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFFECEAF1)).padding(horizontal = 14.dp, vertical = 12.dp),
+    ) { Text(text, fontSize = 13.sp, color = Color(0xFF3D3D47)) }
+}
+
+@Composable
+private fun FormError(text: String) {
+    Text(text, fontSize = 13.sp, color = Color(0xFFC0392B),
+        modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 10.dp))
+}
 
 private fun editItem(
     item: ResItem,
@@ -851,213 +1569,6 @@ private fun editItem(
         ResKind.CAT -> item.apiLine?.let(cat)
         ResKind.LIVE -> item.live?.let(live)
         ResKind.PY, ResKind.CUSTOM -> item.record?.let(py)
-    }
-}
-
-@Composable
-private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val accent = settingsAccent()
-    Box(
-        Modifier.clip(RoundedCornerShape(50))
-            .background(if (selected) accent else MaterialTheme.colorScheme.surfaceContainer)
-            .border(1.dp, if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    ) {
-        Text(label, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun AddRow(icon: ImageVector, color: Color, name: String, desc: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SettingsIconTile(icon, color, 40.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(desc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun ManageChip(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    val accent = settingsAccent()
-    Row(
-        Modifier.clip(RoundedCornerShape(12.dp))
-            .background(if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainer)
-            .border(1.dp, if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, fontSize = 13.sp, color = if (selected) accent else MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Composable
-private fun ManageSwitch(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp)
-            Text(desc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun ResourceCard(
-    item: ResItem,
-    latencyMs: Long?,
-    testing: Boolean,
-    avatarPath: String?,
-    grid: Boolean,
-    onClick: () -> Unit,
-    onSetCurrent: () -> Unit,
-    onEdit: () -> Unit,
-    onTest: () -> Unit,
-    onAvatar: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var menu by remember { mutableStateOf(false) }
-    val (icon, color) = when (item.kind) {
-        ResKind.CAT -> Icons.Rounded.Layers to SettingsTint.Orange
-        ResKind.LIVE -> Icons.Rounded.LiveTv to SettingsTint.Green
-        ResKind.PY -> Icons.Rounded.Code to SettingsTint.Purple
-        ResKind.CUSTOM -> Icons.Rounded.Link to SettingsTint.Teal
-    }
-    val latencyText = when {
-        testing -> "测速中…"
-        latencyMs == null -> "未测速"
-        latencyMs < 0 -> "超时"
-        else -> formatMs(latencyMs)
-    }
-    val latencyColor = when {
-        testing || latencyMs == null -> scheme.onSurfaceVariant
-        latencyMs < 0 -> scheme.error
-        latencyMs < 800 -> SettingsTint.Green
-        else -> SettingsTint.Orange
-    }
-    SettingsSurface(selected = item.current, onClick = onClick) {
-        if (grid) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp)) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(item, avatarPath, icon, color)
-                        Spacer(Modifier.weight(1f))
-                        CardMoreMenu(menu, { menu = it }, onSetCurrent, onEdit, onTest, onAvatar, onDelete)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (item.current) {
-                            Spacer(Modifier.width(5.dp))
-                            SettingsBadge("当前")
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(item.sub, fontSize = 11.sp, color = scheme.onSurfaceVariant, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(hostOf(item.url), fontSize = 11.sp, color = scheme.onSurfaceVariant.copy(alpha = 0.75f),
-                            maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
-                        Spacer(Modifier.width(8.dp))
-                        Text(latencyText, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = latencyColor)
-                    }
-                }
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Avatar(item, avatarPath, icon, color)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (item.current) {
-                            Spacer(Modifier.width(5.dp))
-                            SettingsBadge("当前")
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        listOf(item.sub, hostOf(item.url)).filter { it.isNotBlank() }.joinToString(" · "),
-                        fontSize = 11.sp, color = scheme.onSurfaceVariant, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(latencyText, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = latencyColor)
-                CardMoreMenu(menu, { menu = it }, onSetCurrent, onEdit, onTest, onAvatar, onDelete)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CardMoreMenu(
-    menu: Boolean,
-    onMenuChange: (Boolean) -> Unit,
-    onSetCurrent: () -> Unit,
-    onEdit: () -> Unit,
-    onTest: () -> Unit,
-    onAvatar: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Box {
-        IconButton(onClick = { onMenuChange(true) }, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.MoreVert, "更多操作",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-        }
-        BaseThemeOverlay {
-            DropdownMenu(expanded = menu, onDismissRequest = { onMenuChange(false) }) {
-                DropdownMenuItem(
-                    text = { Text("设为当前") },
-                    leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) },
-                    onClick = { onMenuChange(false); onSetCurrent() })
-                DropdownMenuItem(
-                    text = { Text("编辑") },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, null) },
-                    onClick = { onMenuChange(false); onEdit() })
-                DropdownMenuItem(
-                    text = { Text("点击测速") },
-                    leadingIcon = { Icon(Icons.Rounded.Speed, null) },
-                    onClick = { onMenuChange(false); onTest() })
-                DropdownMenuItem(
-                    text = { Text("换头像") },
-                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
-                    onClick = { onMenuChange(false); onAvatar() })
-                DropdownMenuItem(
-                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                    leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                    onClick = { onMenuChange(false); onDelete() })
-            }
-        }
-    }
-}
-@Composable
-private fun Avatar(item: ResItem, path: String?, icon: ImageVector, color: Color) {
-    val bitmap = remember(path) {
-        path?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
-    }
-    if (bitmap != null) {
-        Image(bitmap, contentDescription = item.name, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
-    } else {
-        SettingsIconTile(icon, color, 36.dp)
     }
 }
 
@@ -1085,7 +1596,7 @@ private fun md5(value: String): String =
 
 /** 站源类型选择器：T0 / T1 / T4（照接口配置自定义站源写法）。 */
 @Composable
-private fun CustomTypeSelector(selected: Int, onSelect: (Int) -> Unit) {
+private fun CustomTypeSelector(selected: Int, accent: Color, onSelect: (Int) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
         Text("站源类型", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
@@ -1096,17 +1607,17 @@ private fun CustomTypeSelector(selected: Int, onSelect: (Int) -> Unit) {
                     val active = selected == value
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                            .background(if (active) scheme.primary else scheme.onSurface.copy(alpha = 0.05f))
-                            .border(1.dp, if (active) scheme.primary else scheme.outlineVariant.copy(alpha = 0.7f),
+                            .background(if (active) accent else scheme.onSurface.copy(alpha = 0.05f))
+                            .border(1.dp, if (active) accent else scheme.outlineVariant.copy(alpha = 0.7f),
                                 RoundedCornerShape(12.dp))
                             .clickable { onSelect(value) }
                             .padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (active) scheme.onPrimary else scheme.onSurface)
+                            color = if (active) Color.White else scheme.onSurface)
                         Text(desc, fontSize = 11.sp,
-                            color = if (active) scheme.onPrimary.copy(alpha = 0.8f) else scheme.onSurfaceVariant)
+                            color = if (active) Color.White.copy(alpha = 0.8f) else scheme.onSurfaceVariant)
                     }
                 }
         }
