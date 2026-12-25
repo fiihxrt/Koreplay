@@ -111,7 +111,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
             SettingsSwitchRow(
                 title = "AI 总开关",
                 icon = Icons.Rounded.AutoAwesome, iconColor = SettingsTint.Purple,
-                subtitle = "关了观影助手不调大模型",
+                subtitle = "关了AI伴看不调大模型",
                 checked = tick.let { HubAiStore.enabled },
                 onCheckedChange = { HubAiStore.enabled = it; tick++ },
                 divider = false,
@@ -119,8 +119,8 @@ fun AiSettingsScreen(onBack: () -> Unit) {
         }
 
         SettingsGroup(
-            "观影助手",
-            footer = "没有单独入口开关之外的设置：配置好大模型后直接可用，入口在播放器「更多设置 → AI 观影助手」。" +
+            "AI伴看",
+            footer = "没有单独入口开关之外的设置：配置好大模型后直接可用，入口在播放器「更多设置 → AI伴看」。" +
                 "只把片名、集数和问题发给大模型，严格防剧透。",
         ) {
             SettingsSwitchRow(

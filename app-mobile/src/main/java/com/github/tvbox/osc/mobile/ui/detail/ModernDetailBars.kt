@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,8 +83,10 @@ internal fun ModernDetailTabRow(
         verticalAlignment = Alignment.Top,
     ) {
         // 页签多时横滑，右端渐隐，不会被右侧胶囊硬切
+        // 默认只露原前五页签，AI伴看在末尾向左滑才出（15sp/字 + 左右内边距 16）
+        val tabRowCap = tabs.take(5).sumOf { it.length * 15 + 16 }.dp
         LazyRow(
-            Modifier.weight(1f).horizontalFadingEdges(start = 0.dp, end = 18.dp),
+            Modifier.weight(1f, fill = false).widthIn(max = tabRowCap).horizontalFadingEdges(start = 0.dp, end = 18.dp),
             contentPadding = PaddingValues(end = 14.dp),
         ) {
             items(tabs.size) { index ->
@@ -113,6 +117,7 @@ internal fun ModernDetailTabRow(
                 }
             }
         }
+        Spacer(Modifier.weight(1f))
         // 胶囊中心对齐页签文字中心（文字行 36 高），而不是整条 44
         Box(Modifier.height(TabTextRow), contentAlignment = Alignment.Center) {
             Row(

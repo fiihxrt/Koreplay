@@ -120,6 +120,7 @@ import com.github.tvbox.osc.mobile.tmdb.TmdbImage
 import com.github.tvbox.osc.mobile.tmdb.TmdbImages
 import com.github.tvbox.osc.mobile.tmdb.TmdbStore
 import com.github.tvbox.osc.mobile.ui.image.rememberPicModel
+import com.github.tvbox.osc.mobile.ui.player.AiCompanionSheetContent
 import com.github.tvbox.osc.mobile.ui.image.rememberPicModelFade
 import com.github.tvbox.osc.mobile.ui.trailer.ImdbTrailerPreview
 import com.github.tvbox.osc.mobile.ui.trailer.rememberPreviewTrailer
@@ -160,6 +161,8 @@ private val Style2PlayGlyph = style2Glyph("Style2Play", "M8 5v14l11-7z", filled 
 private val Style2MatchGlyph = style2Glyph("Style2Match", "M21 21l-5-5 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0")
 private val Style2EpisodesGlyph = style2Glyph("Style2Episodes", "M4 7h2m4 0h10M4 12h2m4 0h10M4 17h2m4 0h10")
 private val Style2RefreshGlyph = style2Glyph("Style2Refresh", "M20 5v5h-5 M19.4 9a8 8 0 1 0 .2 6")
+// AI伴看：四角星芒（与设置/播放页 AutoAwesome 同语义，照本页线描 glyph 写法）
+private val Style2AiGlyph = style2Glyph("Style2Ai", "M11 3l1.7 5.3L18 10l-5.3 1.7L11 17l-1.7-5.3L4 10l5.3-1.7z M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z", 1.6f)
 private val Style2ChevronGlyph = style2Glyph("Style2Chevron", "M6 9l6 6 6-6", 2f)
 private val Style2FollowGlyph = style2Glyph("Style2Follow", "M4 6h16v15H4zM8 3v6m8-6v6M4 11h16m-12 5 2 2 5-5")
 private val Style2ReviewGlyph = style2Glyph("Style2Review", "M3 4h18v13H8l-5 4zM7 8h10M7 12h7")
@@ -172,6 +175,7 @@ private val Style2TrailerGlyph = ImageVector.Builder("Style2Trailer", 24.dp, 24.
 
 /** Native Compose implementation of style two. */
 @Suppress("UNUSED_PARAMETER")
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun TmdbStyle2Page(
     tmdbId: Int, isMovie: Boolean, vm: TmdbDetailViewModel, vodRef: TmdbVodRef?, canShowEpisodes: Boolean,
@@ -202,6 +206,7 @@ internal fun TmdbStyle2Page(
     var ratings by remember(tmdbId, isMovie) { mutableStateOf(JSONArray()) }
     var parentalGuide by remember(tmdbId, isMovie) { mutableStateOf(JSONArray()) }
     var synopsisOpen by remember(tmdbId, isMovie) { mutableStateOf(false) }
+    var aiCompanionOpen by remember(tmdbId, isMovie) { mutableStateOf(false) }
     var personOpen by remember(tmdbId, isMovie) { mutableIntStateOf(0) }
     var logoPreviewRequest by remember(tmdbId, isMovie) { mutableStateOf<Pair<Int, String>?>(null) }
     var galleryOpen by remember(tmdbId, isMovie) { mutableStateOf(false) }
@@ -509,6 +514,8 @@ internal fun TmdbStyle2Page(
                                 "zhuiju.follow" -> Style2FollowGlyph; "zhuiju.review" -> Style2ReviewGlyph; else -> action.icon
                             }, action.label) { onAction(action) }) }
                             add(Style2HeroAction(Style2RefreshGlyph, if (landscape) "切换剧照" else "切换海报", cycleArtwork))
+                            // 第 6 个：AI伴看。图标排默认只露前 5 个，向左滑才解锁它。
+                            add(Style2HeroAction(Style2AiGlyph, "AI伴看") { aiCompanionOpen = true })
                         }
                         val heroActions: @Composable () -> Unit = {
                             Style2HeroActions(secondary, if (landscape && vodRef == null) "搜索播放" else "播放", onPlay, landscape, if (compact) 8.dp else 12.dp)
@@ -632,6 +639,23 @@ internal fun TmdbStyle2Page(
             }
             picker?.let { request -> Style2PickerMenu(request, pickerHaze, pageOrigin, contentInsets) { picker = null } }
         }
+        if (aiCompanionOpen) {
+            androidx.compose.material3.ModalBottomSheet(onDismissRequest = { aiCompanionOpen = false }) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("AI伴看", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("防剧透 · 只聊当前集及之前", fontSize = 13.sp, color = Color.Gray)
+                        }
+                        Box(Modifier.size(36.dp).clip(CircleShape).clickable { aiCompanionOpen = false }, Alignment.Center) {
+                            Icon(Icons.Rounded.Close, "关闭", modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    AiCompanionSheetContent(title = state.title)
+                }
+            }
+        }
         if (synopsisOpen) TmdbStyle2SynopsisDialog(state = state, isMovie = isMovie, isLandscape = landscape, onDismiss = { synopsisOpen = false }, mediaData = rawMedia)
         if (personOpen > 0) TmdbStyle2PersonDialog(personId = personOpen, isLandscape = landscape, onDismiss = { personOpen = 0 }, onOpenItem = onOpenItem)
     }
@@ -640,7 +664,8 @@ internal fun TmdbStyle2Page(
 @Composable
 private fun Style2HeroActions(actions: List<Style2HeroAction>, playLabel: String, onPlay: () -> Unit, landscape: Boolean, margin: Dp) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = margin)) {
-        val secondaryWidth = minOf((actions.size * 39).dp, (maxWidth - 100.dp).coerceAtLeast(40.dp))
+        // 默认显示 5 个图标，第 6 个（AI伴看）向左滑动解锁，不挤播放钮
+        val secondaryWidth = minOf((minOf(actions.size, 5) * 39).dp, (maxWidth - 100.dp).coerceAtLeast(40.dp))
         val playWidth = (maxWidth - secondaryWidth - 12.dp).coerceIn(88.dp, 180.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (landscape) Arrangement.Start else Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.width(playWidth).height(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .125f))

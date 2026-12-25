@@ -97,7 +97,7 @@ internal fun ModernSettingsRoot(
             ModernCell("长按倍速", { go(SettingsPage.LongPressSpeed) }, icon = Icons.Rounded.Speed, iconTile = T.Pink, value = "${session.longPressSpeed}x", chevron = true)
             ModernCell("播放内核", { go(SettingsPage.Engine) }, icon = Icons.Rounded.SmartDisplay, iconTile = T.Indigo, value = if (session.engine == 1) "IJK" else "EXO", chevron = true)
             ModernCell("控件样式", { go(SettingsPage.Style) }, icon = Icons.Rounded.Palette, iconTile = T.Purple, value = if (PlaybackPrefs.cinema) "影院" else "经典", chevron = true)
-            ModernCell("AI 观影助手", { openAfterDismiss(PlayerSheet.AiCompanion) }, icon = Icons.Rounded.AutoAwesome, iconTile = T.Purple, value = "防剧透", chevron = true, divider = false)
+            ModernCell("AI伴看", { openAfterDismiss(PlayerSheet.AiCompanion) }, icon = Icons.Rounded.AutoAwesome, iconTile = T.Purple, value = "防剧透", chevron = true, divider = false)
         }
 
         ModernGroup(title = "弹幕", background = card, titleInset = 0.dp, modifier = Modifier.padding(top = 14.dp)) {

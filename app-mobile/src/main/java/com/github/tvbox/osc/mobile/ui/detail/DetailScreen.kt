@@ -22,6 +22,7 @@ import com.github.tvbox.osc.mobile.ui.player.PlayerSession
 import com.github.tvbox.osc.mobile.ui.player.EpisodeNameOverlay
 import com.github.tvbox.osc.mobile.ui.player.LocalPlayerPanelInline
 import com.github.tvbox.osc.mobile.ui.player.isPagePanel
+import com.github.tvbox.osc.mobile.ui.player.AiCompanionSheetContent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -307,12 +308,13 @@ fun DetailScreen(
     // 有 TMDB 匹配时在「简介」后插入「剧情」
     val tabs = remember(state.tmdb) {
         listOfNotNull("简介", if (state.tmdb != null) "剧情" else null) +
-            extensionDetailTabs.map { it.title } + listOf("推荐", "快搜")
+            extensionDetailTabs.map { it.title } + listOf("推荐", "快搜", "AI伴看")
     }
     val plotTabIndex = if (state.tmdb != null) 1 else -1
     val extensionTabStart = if (state.tmdb != null) 2 else 1
     val recommendTabIndex = tabs.indexOf("推荐")
     val quickSearchTabIndex = tabs.indexOf("快搜")
+    val aiCompanionTabIndex = tabs.indexOf("AI伴看")
     var tab by remember(tabs) { mutableIntStateOf(0) }
     var posterOpen by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(false) }
@@ -746,6 +748,17 @@ fun DetailScreen(
                             onRetry = onLoadRecommend,
                             onOpenItem = onOpenItem,
                         )
+
+                        aiCompanionTabIndex -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                                Text("AI伴看", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text("防剧透 · 只聊当前集及之前", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                            }
+                            AiCompanionSheetContent(
+                                title = state.info?.name.orEmpty(),
+                                episode = state.currentEpisode?.name.orEmpty(),
+                            )
+                        }
 
                         quickSearchTabIndex -> QuickSearchTab(
                             state = state,
@@ -1637,7 +1650,9 @@ private fun DetailTabRow(
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        // 默认只露原前五页签，AI伴看在末尾向左滑才出（13sp/字估宽）
+        val tabRowCap = (tabs.take(5).sumOf { it.length * 13 } + 4 * 18).dp
+        LazyRow(Modifier.weight(1f, fill = false).widthIn(max = tabRowCap), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             items(tabs.size) { index ->
                 val isSelected = index == selected
                 Column(
@@ -1671,6 +1686,7 @@ private fun DetailTabRow(
                 }
             }
         }
+        Spacer(Modifier.weight(1f))
         // 详情页 bar：弹幕搜索在左，弹幕开关在右（dm_on/dm_off 字体图标）。
         // 图标中心对齐页签文字中心（36dp 行），而不是整个 44dp bar
         Box(Modifier.height(36.dp)) {

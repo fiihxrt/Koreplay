@@ -35,20 +35,26 @@ private val CompanionQuickQuestions = listOf(
 )
 
 /**
- * AI 观影助手面板：播放页「更多设置 → AI 观影助手」。
+ * AI伴看面板：播放页「更多设置 → AI伴看」。
  * 只把片名、集数和问题发给大模型，防剧透在系统提示里锁死（见 hubAiCompanionAsk）。
  */
 @Composable
 internal fun AiCompanionSheetContent(session: PlayerSession) {
-    val scope = rememberCoroutineScope()
-    var question by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-
     // session.title 是「片名 · 集名」整串，和弹幕匹配同一拆法
-    val title = session.title.substringBefore(" · ").trim()
-    val episode = session.title.substringAfter(" · ", "").trim()
+    AiCompanionSheetContent(
+        title = session.title.substringBefore(" · ").trim(),
+        episode = session.title.substringAfter(" · ", "").trim(),
+    )
+}
+
+/** 详情页图标排与播放页共用同一面板：只传片名/集数，防剧透同口径。 */
+@Composable
+internal fun AiCompanionSheetContent(title: String, episode: String = "") {
+    val scope = rememberCoroutineScope()
+    var question by remember(title, episode) { mutableStateOf("") }
+    var answer by remember(title, episode) { mutableStateOf("") }
+    var error by remember(title, episode) { mutableStateOf("") }
+    var loading by remember(title, episode) { mutableStateOf(false) }
 
     fun ask(q: String) {
         val text = q.trim()
@@ -82,7 +88,7 @@ internal fun AiCompanionSheetContent(session: PlayerSession) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             !HubAiStore.companionEnabled -> Text(
-                "观影助手关着。去设置 → 播放 → AI 大模型打开「AI 伴看 · 防剧透」。",
+                "AI伴看关着。去设置 → 播放 → AI 大模型打开「AI 伴看 · 防剧透」。",
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -108,7 +114,7 @@ internal fun AiCompanionSheetContent(session: PlayerSession) {
                     OutlinedTextField(
                         value = question,
                         onValueChange = { question = it },
-                        label = { Text("问观影助手") },
+                        label = { Text("问AI伴看") },
                         placeholder = { Text("比如：这个角色是谁") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),

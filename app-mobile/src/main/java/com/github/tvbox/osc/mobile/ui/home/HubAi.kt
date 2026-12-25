@@ -76,7 +76,7 @@ object HubAiStore {
         get() = runCatching { Hawk.get<String>(KEY_PROVIDER, "custom") }.getOrNull().orEmpty().ifBlank { "custom" }
         set(value) { runCatching { Hawk.put(KEY_PROVIDER, value) } }
 
-    /** AI 总开关：关了观影助手与 AI 字幕翻译都不调大模型（字幕回退免费翻译） */
+    /** AI 总开关：关了AI伴看与 AI 字幕翻译都不调大模型（字幕回退免费翻译） */
     var enabled: Boolean
         get() = runCatching { Hawk.get<Boolean>(KEY_ENABLED, true) }.getOrNull() ?: true
         set(value) { runCatching { Hawk.put(KEY_ENABLED, value) } }
