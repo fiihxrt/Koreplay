@@ -23,6 +23,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Velocity
 
 import android.app.Activity
@@ -1003,13 +1005,18 @@ fun MobileRoot() {
                     NavPosition.SIDE -> shellWindow.wide || shellWindow.landscape
                 }
                 var hideAppNavigation by remember(tab.key) { mutableStateOf(false) }
+                // 主页轮播中间空白双击藏/显导航栏（横屏左栏、竖屏底栏），切 tab 自动恢复
+                var homeNavDoubleTapHidden by remember(tab.key) { mutableStateOf(false) }
+                LaunchedEffect(navigationConfig.doubleTapHideNav) {
+                    if (!navigationConfig.doubleTapHideNav) homeNavDoubleTapHidden = false
+                }
                 val setAppNavigationHidden: (Boolean) -> Unit = remember(tab.key) {
                     { hidden -> hideAppNavigation = hidden }
                 }
                 val density = LocalDensity.current
                 val imeVisible = WindowInsets.ime.getBottom(density) > 0
                 val showNav = !liveFullscreen && tab != Tab.ShortDrama && !imeVisible &&
-                    !(homeSubPage && tab == Tab.Home) && !hideAppNavigation &&
+                    !(homeSubPage && tab == Tab.Home) && !hideAppNavigation && !homeNavDoubleTapHidden &&
                     tab.extension?.hideShellNavigation != true
                 val endRail = customNav && navigationConfig.railOnRight
                 val railSize = if (customNav) navigationConfig.railWidthDp.dp else NavRailWidth
@@ -1403,6 +1410,56 @@ fun MobileRoot() {
                     onSelect = { startupNavigationResolved = true; tab = it },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
+
+                // 双击触发区：只占轮播中间空白（横向 30%~70%、纵向顶部 40%），
+                // 右侧海报卡和下方卡片不在区内不触发。只观察不消费手势，
+                // 单击、滑动照常传给轮播；滑动距离超限不算点击。
+                if (navigationConfig.doubleTapHideNav && tab == Tab.Home && !homeSubPage &&
+                    tmdbStack.isEmpty() && !imeVisible && !showPush && !showApiPicker &&
+                    openingItem == null && tmdbMatchLoading == null) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth(0.4f)
+                            .fillMaxHeight(0.4f)
+                            .pointerInput(Unit) {
+                                val slop = 18.dp.toPx()
+                                var downTime = 0L
+                                var downPos = Offset.Zero
+                                var downValid = false
+                                var lastTapTime = 0L
+                                var lastTapPos = Offset.Zero
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val change = event.changes.firstOrNull() ?: continue
+                                        if (change.pressed && !change.previousPressed) {
+                                            downTime = change.uptimeMillis
+                                            downPos = change.position
+                                            downValid = event.changes.size == 1
+                                        } else if (change.pressed && downValid &&
+                                            (change.position - downPos).getDistance() > slop) {
+                                            downValid = false
+                                        } else if (!change.pressed && change.previousPressed && downValid) {
+                                            val now = change.uptimeMillis
+                                            if (now - downTime <= 300 &&
+                                                (change.position - downPos).getDistance() <= slop) {
+                                                if (now - lastTapTime <= 350 &&
+                                                    (change.position - lastTapPos).getDistance() <= 48.dp.toPx()) {
+                                                    homeNavDoubleTapHidden = !homeNavDoubleTapHidden
+                                                    lastTapTime = 0L
+                                                } else {
+                                                    lastTapTime = now
+                                                    lastTapPos = change.position
+                                                }
+                                            }
+                                            downValid = false
+                                        }
+                                    }
+                                }
+                            },
+                    )
+                }
                 if (tab == Tab.Home && tmdbStack.isEmpty() && !homeSubPage && !imeVisible &&
                     !showPush && !showApiPicker && openingItem == null && tmdbMatchLoading == null) {
                     val starState = com.github.tvbox.osc.mobile.plugins.rememberOpenSourceStarState()

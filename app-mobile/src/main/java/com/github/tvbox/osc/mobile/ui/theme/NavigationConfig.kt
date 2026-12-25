@@ -90,6 +90,8 @@ data class NavigationConfig(
     val slidingVisibleItems: Int = 0,
     val hideOnScroll: Boolean = false,
     val reselectScrollTop: Boolean = false,
+    /** 主页轮播中间空白双击隐藏/显示导航栏（横屏侧栏、竖屏底栏），默认开 */
+    val doubleTapHideNav: Boolean = true,
     val quickAction: NavQuickAction = NavQuickAction.SEARCH,
     /** Optional built-in destinations are opt-in, so upgrades preserve the existing bar. */
     val optionalItems: Set<String> = emptySet(),

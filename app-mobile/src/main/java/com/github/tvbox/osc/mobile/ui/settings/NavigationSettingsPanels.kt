@@ -129,14 +129,16 @@ internal fun NavigationInteractionPanel(c: NavigationConfig) {
     }
     NavSection(
         "操作习惯",
-        onReset = { changeNav { it.copy(swipeToSwitch = false, hideOnScroll = false, reselectScrollTop = false) } },
+        onReset = { changeNav { it.copy(swipeToSwitch = false, hideOnScroll = false, reselectScrollTop = false, doubleTapHideNav = true) } },
     ) {
         SettingsSwitchRow("沿底栏滑动切换", c.swipeToSwitch, { v -> changeNav { it.copy(swipeToSwitch = v) } },
             subtitle = "在导航区域横向滑动到相邻页面")
         SettingsSwitchRow("滚动时自动收起", c.hideOnScroll, { v -> changeNav { it.copy(hideOnScroll = v) } },
             subtitle = "向下浏览收起，向上滚动重新显示；侧栏保持可见")
         SettingsSwitchRow("再次点击返回顶部", c.reselectScrollTop, { v -> changeNav { it.copy(reselectScrollTop = v) } },
-            subtitle = "对支持的主页面生效，不刷新页面内容", divider = false)
+            subtitle = "对支持的主页面生效，不刷新页面内容")
+        SettingsSwitchRow("双击隐藏导航栏", c.doubleTapHideNav, { v -> changeNav { it.copy(doubleTapHideNav = v) } },
+            subtitle = "主页轮播中间空白双击隐藏，再双击显示；横屏侧栏、竖屏底栏都生效", divider = false)
     }
 }
 

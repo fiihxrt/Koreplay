@@ -70,6 +70,7 @@ object NavigationCodec {
             addProperty("slidingVisibleItems", c.slidingVisibleItems)
             addProperty("hideOnScroll", c.hideOnScroll)
             addProperty("reselectScrollTop", c.reselectScrollTop)
+            addProperty("doubleTapHideNav", c.doubleTapHideNav)
             addProperty("quickAction", c.quickAction.name)
             add("optionalItems", strings(c.optionalItems))
             add("order", strings(c.order))
@@ -132,6 +133,7 @@ object NavigationCodec {
             slidingVisibleItems = o.int("slidingVisibleItems", d.slidingVisibleItems),
             hideOnScroll = o.bool("hideOnScroll", d.hideOnScroll),
             reselectScrollTop = o.bool("reselectScrollTop", d.reselectScrollTop),
+            doubleTapHideNav = o.bool("doubleTapHideNav", d.doubleTapHideNav),
             quickAction = o.enumValue("quickAction", d.quickAction),
             optionalItems = o.list("optionalItems", d.optionalItems.toList()).toSet(),
             order = o.list("order", d.order),
