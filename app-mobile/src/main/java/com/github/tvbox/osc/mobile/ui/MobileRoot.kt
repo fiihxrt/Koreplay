@@ -1015,11 +1015,10 @@ fun MobileRoot() {
                 }
                 val density = LocalDensity.current
                 val imeVisible = WindowInsets.ime.getBottom(density) > 0
-                // 原生逻辑：导航栏只属于 Tabs 页，进子页/详情/播放（独立 Page）自然没有；
-                // 页面转场期间 Tabs 分支与子页同时在场，showNav 若只看 tab 状态，
-                // 底栏会在转场中叠到子页内容上（设置子页返回时实测），转场跑完才露。
-                val showNav = page == Page.Tabs && !transition.isRunning &&
-                    !liveFullscreen && tab != Tab.ShortDrama && !imeVisible &&
+                // 原生逻辑：导航栏只画在 Tabs 分支里，子页/详情/播放是独立 Page 整页盖住，
+                // 转场时底栏随 Tabs 页一起滑入滑出（参考视频 1c6e97c4），不在这里按 page 藏。
+                // Tabs 页内弹层（调校/推荐货架）照原生 LocalSetAppNavigationHidden 置 hideAppNavigation。
+                val showNav = !liveFullscreen && tab != Tab.ShortDrama && !imeVisible &&
                     !(homeSubPage && tab == Tab.Home) && !hideAppNavigation && !homeNavDoubleTapHidden &&
                     tab.extension?.hideShellNavigation != true
                 val endRail = customNav && navigationConfig.railOnRight
