@@ -307,7 +307,7 @@ fun SettingsScreen(
                         icon = tab.icon,
                         iconColor = SettingsTint.Purple,
                         title = pluginDisplayName(tab.id, tab.label),
-                        value = "已安装",
+                        value = pluginDescription(tab.id),
                         onClick = { onOpenPluginTab("ext:" + tab.id) },
                     )
                 }
@@ -462,6 +462,17 @@ private fun wallpaperSubtitle(
 private fun versionName(context: Context): String = runCatching {
     context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 }.getOrDefault("")
+
+/** 插件分类行说明：原个性化组 GD 行的说明文字移到这里，不只写已安装。 */
+private fun pluginDescription(id: String): String = when {
+    id.startsWith("gdcomic") -> "神漫画/鸭鸭/瓜子/拷贝/漫小肆/包子/绅士"
+    id.startsWith("gdmusic") -> "web 版 Apple Music"
+    id.startsWith("gdnovel") -> "笔下文学/笔趣阁/明智屋/顶点小说/努努书坊"
+    id.startsWith("gdshua") -> "红果短剧/抖音精选"
+    id.startsWith("gdting") -> "酷我听书/懒人听书"
+    id.startsWith("huijing") -> "抖推/剧场/阅漫/听书/音乐"
+    else -> ""
+}
 
 /** 设置「插件」分类显示名：自写插件用 GD 名，其余用插件自己的 tab 名。 */
 private fun pluginDisplayName(id: String, label: String): String = when {
