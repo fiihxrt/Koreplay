@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-25 08:58",
+  "updatedAt": "2026-12-25 09:26",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.21",
           "abi": "universal",
           "versionCode": 1006021,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.21-0fa8965b0b25.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.21-fb5d34ca3387.apk",
           "size": 17181293,
-          "sha256": "0fa8965b0b254171442630d6497e75c6f50abaa03e25f5b238137836c38ef891"
+          "sha256": "fb5d34ca3387cf7204b007300ad5522783bf1eff2aaed030a462b4371e6a2145"
         }
       ]
     },
@@ -27,18 +27,18 @@
       "description": "首页、设置与播放界面",
       "versions": [
         {
-          "version": "1.0.12",
+          "version": "1.0.13",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.12-c501ab12ce71.koreplugin",
-          "size": 4845040,
-          "sha256": "c501ab12ce717b8bb91a953782b64b8898db7540674a229de09885b5dbbdeb43"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.13-afc9570f7a1f.koreplugin",
+          "size": 4845217,
+          "sha256": "afc9570f7a1f130c44028edfb608ff689fd8a2a88ee4d89683b19a34a8f62a63"
         },
         {
-          "version": "1.0.12",
+          "version": "1.0.13",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.12-923b10696fbc.koreplugin",
-          "size": 4844718,
-          "sha256": "923b10696fbc36ea424e2abc5eadbfdc5a5d844a19815568a350c0ab1e920007"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.13-d009e5685950.koreplugin",
+          "size": 4844898,
+          "sha256": "d009e5685950142141dcaba311ad3dcac3088a0ced9a6cea596aebebabbc94ac"
         }
       ]
     },
