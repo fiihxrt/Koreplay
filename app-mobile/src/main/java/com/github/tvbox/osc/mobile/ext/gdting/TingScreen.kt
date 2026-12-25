@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,10 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val port = remember { TingWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    // 保留的 WebView 回调重绑到当前组合，避免切回后历史回调失效（照 GD音乐）。
+    SideEffect {
+        GdTingKeepAlive.onHistoryChanged = { canGoBack = it }
+    }
     BackHandler(enabled = canGoBack || onBack != null) {
         val view = webView
         if (view != null && view.canGoBack()) {
@@ -69,10 +74,23 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                createTingWebView(ctx) { canGoBack = it }.also { view ->
-                    webView = view
-                    view.loadUrl("http://127.0.0.1:$port/Ting/")
+                // 保活（照 GD音乐）：回壳子首页再进插件复用保留的 WebView，
+                // 播放不断、迷你条还在，不重新加载页面。
+                GdTingKeepAlive.retained?.let { old ->
+                    (old.parent as? android.view.ViewGroup)?.removeView(old)
+                    webView = old
+                    canGoBack = old.canGoBack()
+                    old.onResume()
+                    old.requestLayout()
+                    GdTingKeepAlive.restoreMini(old)
+                    return@AndroidView old
                 }
+                createTingWebView(ctx) { GdTingKeepAlive.onHistoryChanged?.invoke(it) }
+                    .also { view ->
+                        webView = view
+                        GdTingKeepAlive.retained = view
+                        view.loadUrl("http://127.0.0.1:$port/Ting/")
+                    }
             },
         )
     }
@@ -359,5 +377,24 @@ private object TingWebServer {
         for ((k, v) in extra) head.append("$k: $v\r\n")
         head.append("\r\n")
         out.write(head.toString().toByteArray(Charsets.UTF_8))
+    }
+}
+
+/**
+ * GD听书保活（照 GD音乐 GdMusicKeepAlive）：WebView 实例保留不销毁，
+ * 回壳子首页/切 tab 再进插件播放不断、迷你条还在；页面侧播放状态另有
+ * localStorage 持久化（gdt_player），WebView 重建时恢复迷你条。
+ */
+object GdTingKeepAlive {
+    @Volatile var onHistoryChanged: ((Boolean) -> Unit)? = null
+    @Volatile var retained: WebView? = null
+
+    /** 切回插件恢复迷你条显示，不动播放。 */
+    fun restoreMini(view: WebView) {
+        view.evaluateJavascript(
+            "(function(){if(window.updateMini)updateMini();" +
+                "window.dispatchEvent(new Event('resize'));})()",
+            null,
+        )
     }
 }
