@@ -108,6 +108,10 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 GdMusicKeepAlive.retained?.let { old ->
                     (old.parent as? android.view.ViewGroup)?.removeView(old)
                     webView = old
+                    // 切回插件：WebView 保留但页面迷你条可能被藏/尺寸残留，恢复显示
+                    old.onResume()
+                    old.requestLayout()
+                    GdMusicKeepAlive.restoreMini(old)
                     return@AndroidView old
                 }
                 createAmWebView(
@@ -696,6 +700,22 @@ object GdMusicKeepAlive {
     @Volatile private var playing = false
     @Volatile private var serviceOn = false
 
+    /** 切回插件恢复插件内迷你条：有歌名就补 .show 并清 inline 残留，不动队列/播放。 */
+    fun restoreMini(view: WebView) {
+        view.evaluateJavascript(
+            "(function(){var m=document.getElementById('mini');" +
+                "var n=document.getElementById('miniName');" +
+                "var a=document.getElementById('audio');" +
+                "if(m&&n&&n.textContent&&n.textContent!=='未在播放'&&a&&a.src){" +
+                "m.classList.add('show');" +
+                "m.style.height='';m.style.minHeight='';m.style.width='';" +
+                "m.style.transform='';m.style.opacity='';m.style.visibility='visible';" +
+                "var d=document.querySelector('.dock');if(d)d.classList.remove('collapsed');" +
+                "}window.dispatchEvent(new Event('resize'));})()",
+            null,
+        )
+    }
+
     fun attach(context: Context, view: WebView) {
         appContext = context
         retained = view
@@ -731,7 +751,9 @@ object GdMusicKeepAlive {
                 runCatching {
                     val json = JSONObject(org.json.JSONTokener(raw).nextValue().toString())
                     val t = json.optString("title")
-                    val show = json.optBoolean("show") && t.isNotBlank() && t != "未在播放"
+                    val hasSong = t.isNotBlank() && t != "未在播放"
+                    if (hasSong && !json.optBoolean("show")) restoreMini(view)
+                    val show = hasSong
                     title = if (show) t else ""
                     playing = show && json.optBoolean("playing")
                     val state = JSONObject()
