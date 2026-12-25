@@ -453,6 +453,32 @@ internal class BackgroundPlaybackService : Service() {
             }
         }
 
+        /** GD音乐 WebView 保活：复用同一前台服务+媒体会话，状态/控制由插件回调。 */
+        fun enableMusic(
+            context: Context,
+            title: () -> String,
+            isPlaying: () -> Boolean,
+            play: () -> Unit,
+            pause: () -> Unit,
+            next: () -> Unit,
+        ) {
+            val appContext = context.applicationContext
+            val nextTarget = Target(
+                owner = "gdmusic",
+                currentTitle = title,
+                isPlaying = isPlaying,
+                currentDuration = { 0L },
+                currentPosition = { 0L },
+                play = play,
+                pause = pause,
+                seekTo = {},
+                disableBackground = { disableOwner(appContext, "gdmusic") },
+            )
+            start(context, playerSession = null, nextTarget = nextTarget, previous = {}, next = next)
+        }
+
+        fun disableMusic(context: Context) = disableOwner(context, "gdmusic")
+
         fun disable(context: Context, session: PlayerSession) {
             disableOwner(context, session)
         }

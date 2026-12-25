@@ -44,6 +44,9 @@ import java.net.Socket
 import java.net.URL
 import java.net.URLDecoder
 import java.util.concurrent.Executors
+import android.os.Handler
+import android.os.Looper
+import com.github.tvbox.osc.mobile.ui.player.BackgroundPlaybackService
 import java.util.zip.GZIPInputStream
 
 /**
@@ -102,6 +105,11 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
+                GdMusicKeepAlive.retained?.let { old ->
+                    (old.parent as? android.view.ViewGroup)?.removeView(old)
+                    webView = old
+                    return@AndroidView old
+                }
                 createAmWebView(
                     context = ctx,
                     onHistoryChanged = { canGoBack = it },
@@ -122,6 +130,7 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     },
                 ).also { view ->
                     webView = view
+                    GdMusicKeepAlive.attach(ctx.applicationContext, view)
                     view.loadUrl("http://127.0.0.1:$port/Music/")
                 }
             },
@@ -415,6 +424,30 @@ private object AmWebServer {
     private fun appJsWithPending(): ByteArray {
         val extra = """
             ;(function () {
+              // 歌词缓存+预取：接口实测2-3秒，重复点歌走localStorage秒出；
+              // 本首歌词回来后预取队列下一首。只包装歌词函数，不改UI。
+              try {
+                var cache = {};
+                try { cache = JSON.parse(localStorage.getItem("gd_lyric_cache") || "{}"); } catch (e) {}
+                function save() { try { localStorage.setItem("gd_lyric_cache", JSON.stringify(cache)); } catch (e) {} }
+                ["API_lyric","API_lyricNetease","API_lyricKuwo","API_lyricKugou","API_lyricMigu","API_lyricQishui"].forEach(function (name) {
+                  var orig = window[name];
+                  if (typeof orig !== "function" || orig._gdCached) return;
+                  var wrapped = function (arg) {
+                    var key = name + ":" + (arg && (arg.songmid || arg.id) || arg || "");
+                    if (cache[key] && cache[key].lyric) return Promise.resolve(cache[key]);
+                    return Promise.resolve(orig(arg)).then(function (r) {
+                      if (r && r.lyric) { cache[key] = r; save(); }
+                      return r;
+                    });
+                  };
+                  wrapped._gdCached = true;
+                  window[name] = wrapped;
+                });
+              } catch (e) {}
+            })();
+
+            ;(function () {
               function get(u) { return fetch(u).then(function (r) { return r.json(); })
                 .then(function (j) { if (!j.ok) throw new Error(j.error || "请求失败"); return j.data; }); }
               setTimeout(function () {
@@ -644,5 +677,86 @@ private object AmWebServer {
         for ((k, v) in extra) head.append("$k: $v\r\n")
         head.append("\r\n")
         out.write(head.toString().toByteArray(Charsets.UTF_8))
+    }
+}
+
+/**
+ * GD音乐保活+全局迷你条状态：WebView 实例保留不销毁，切 tab/返回壳子
+ * 播放不断；Handler 轮询页面 audio/#mini 状态写 Hawk 供壳子迷你条读，
+ * 播放中启动壳子前台服务+媒体会话（通知栏/锁屏控制），暂停停服务。
+ * 壳子/通知栏命令经 Hawk gdmusic_cmd 下发，这里执行页面按钮。
+ */
+object GdMusicKeepAlive {
+    @Volatile var retained: WebView? = null
+        private set
+    private var appContext: Context? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var polling = false
+    @Volatile private var title = ""
+    @Volatile private var playing = false
+    @Volatile private var serviceOn = false
+
+    fun attach(context: Context, view: WebView) {
+        appContext = context
+        retained = view
+        if (!polling) { polling = true; handler.post(poll) }
+    }
+
+    private val poll = object : Runnable {
+        override fun run() {
+            handler.postDelayed(this, 1000)
+            val view = retained ?: return
+            // 壳子迷你条/通知栏命令
+            val cmd = runCatching { Hawk.get("gdmusic_cmd", "") }.getOrDefault("")
+            if (cmd.isNotEmpty()) {
+                runCatching { Hawk.delete("gdmusic_cmd") }
+                val js = when (cmd) {
+                    "toggle" -> "document.getElementById('miniPlay')?.click()"
+                    "next" -> "document.getElementById('miniNext')?.click()"
+                    "open" -> "document.getElementById('mini')?.click()"
+                    else -> ""
+                }
+                if (js.isNotEmpty()) view.evaluateJavascript(js, null)
+            }
+            view.evaluateJavascript(
+                "(function(){var a=document.getElementById('audio');" +
+                    "var n=document.getElementById('miniName');" +
+                    "var sub=document.getElementById('miniArtist')||document.getElementById('miniSub');" +
+                    "var art=document.getElementById('miniArt');" +
+                    "var mini=document.getElementById('mini');" +
+                    "return JSON.stringify({title:n?n.textContent:'',artist:sub?sub.textContent:''," +
+                    "cover:art?art.src:'',playing:!!(a&&!a.paused&&!a.ended&&a.src)," +
+                    "show:!!(mini&&mini.classList.contains('show'))});})()",
+            ) { raw ->
+                runCatching {
+                    val json = JSONObject(org.json.JSONTokener(raw).nextValue().toString())
+                    val t = json.optString("title")
+                    val show = json.optBoolean("show") && t.isNotBlank() && t != "未在播放"
+                    title = if (show) t else ""
+                    playing = show && json.optBoolean("playing")
+                    val state = JSONObject()
+                        .put("title", title)
+                        .put("artist", if (show) json.optString("artist") else "")
+                        .put("cover", if (show) json.optString("cover") else "")
+                        .put("playing", playing)
+                    Hawk.put("gdmusic_state", state.toString())
+                    val ctx = appContext ?: return@runCatching
+                    if (playing && !serviceOn) {
+                        serviceOn = true
+                        BackgroundPlaybackService.enableMusic(
+                            ctx,
+                            title = { if (title.isBlank()) "GD音乐" else title },
+                            isPlaying = { playing },
+                            play = { Hawk.put("gdmusic_cmd", "toggle") },
+                            pause = { Hawk.put("gdmusic_cmd", "toggle") },
+                            next = { Hawk.put("gdmusic_cmd", "next") },
+                        )
+                    } else if (!playing && serviceOn) {
+                        serviceOn = false
+                        BackgroundPlaybackService.disableMusic(ctx)
+                    }
+                }
+            }
+        }
     }
 }

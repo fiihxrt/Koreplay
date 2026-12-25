@@ -1454,6 +1454,56 @@ fun MobileRoot() {
                         ),
                     )
                 }
+
+                // GD音乐全局迷你播放条：播放中返回壳子也在，点条回音乐播放页
+                if (tab.key != "gdmusic.home" && !imeVisible) {
+                    var gdState by remember { mutableStateOf("") }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            gdState = runCatching { Hawk.get("gdmusic_state", "") }.getOrDefault("")
+                            kotlinx.coroutines.delay(700)
+                        }
+                    }
+                    val gdJson = remember(gdState) {
+                        runCatching { org.json.JSONObject(gdState) }.getOrNull()
+                    }
+                    val gdTitle = gdJson?.optString("title").orEmpty()
+                    if (gdTitle.isNotBlank()) {
+                        val gdPlaying = gdJson?.optBoolean("playing") == true
+                        Row(
+                            Modifier.align(Alignment.BottomCenter)
+                                .padding(start = 16.dp, end = 16.dp, bottom = (bottomInset ?: (systemBottom + 96.dp)) + 8.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xE61C1C25))
+                                .clickable {
+                                    Hawk.put("gdmusic_cmd", "open")
+                                    Tab.all.firstOrNull { it.key == "gdmusic.home" }?.let { tab = it }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            coil3.compose.AsyncImage(
+                                model = gdJson?.optString("cover"),
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)),
+                            )
+                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                Text(gdTitle, color = Color.White, maxLines = 1, fontSize = 14.sp)
+                                Text(gdJson?.optString("artist").orEmpty(), color = Color(0xFF9A9AA8), maxLines = 1, fontSize = 12.sp)
+                            }
+                            Text(
+                                if (gdPlaying) "⏸" else "▶",
+                                color = Color.White, fontSize = 20.sp,
+                                modifier = Modifier.clickable { Hawk.put("gdmusic_cmd", "toggle") }.padding(8.dp),
+                            )
+                            Text(
+                                "⏭", color = Color.White, fontSize = 20.sp,
+                                modifier = Modifier.clickable { Hawk.put("gdmusic_cmd", "next") }.padding(8.dp),
+                            )
+                        }
+                    }
+                }
                 if (openingItem != null || tmdbMatchLoading != null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().statusBarsPadding().align(Alignment.TopCenter))
                 }
