@@ -65,7 +65,7 @@ fun NovelScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             onBack?.invoke()
         }
     }
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF4F5F8)).padding(bottom = bottomPadding)) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF4F5F8))) // 铺满含导航栏区不缩 WebView，底栏胶囊 safe-area 在页面内让位，无白边 {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -142,7 +142,7 @@ private fun createNovelWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.0"
+private const val PLUGIN_CACHE_VERSION = "1.0.1"
 
 private object NovelWebServer {
     @Volatile private var port = 0
