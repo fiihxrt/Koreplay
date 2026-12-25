@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-25 23:59",
+  "updatedAt": "2026-12-26 00:34",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.33",
           "abi": "universal",
           "versionCode": 1006033,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.33-ddbad2b6b019.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.33-c5b676a377da.apk",
           "size": 17185389,
-          "sha256": "ddbad2b6b019ae70d235bf895e1ce9d3ab50f8cbc9317e08f03473b10231b325"
+          "sha256": "c5b676a377da0939c0da5d38105bc6419de5311e85d0dc872573eb5a73644632"
         }
       ]
     },
@@ -29,17 +29,17 @@
         {
           "version": "1.0.31",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.31-b765e15e95dc.koreplugin",
-          "size": 5017772,
-          "sha256": "b765e15e95dcb54a3a094d81f644b4cd05c9b241ef8a4a9ed204ccf1587bc090",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.31-6cc8338b400f.koreplugin",
+          "size": 5017612,
+          "sha256": "6cc8338b400fb0121d6dcac08fe8ebd1a62a60afb654a8f38ab580e5a70a307e",
           "minHostVersion": "1.0.33"
         },
         {
           "version": "1.0.31",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.31-31c986d9c972.koreplugin",
-          "size": 5017449,
-          "sha256": "31c986d9c9724f29e49bcdd4ca0d73bbf297cb36cba92988682b784b57d14c30",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.31-ba01f247af58.koreplugin",
+          "size": 5017298,
+          "sha256": "ba01f247af58ebe4d9012de6c55e68e2a6dc3b4543e0d0b6c40b9c190fc02dbe",
           "minHostVersion": "1.0.33"
         }
       ]
@@ -299,19 +299,19 @@
       "description": "定版 HTML 转插件：抽屉切5源/推荐排行书架设置/详情/阅读器自动阅读真缓存无限续章，5 真实小说源",
       "versions": [
         {
-          "version": "1.0.0",
+          "version": "1.0.1",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdnovel-arm64-v8a-1.0.0-d069b7806b6b.koreplugin",
-          "size": 52002,
-          "sha256": "d069b7806b6b22b528d223748873ec9cb451857a562d464becf9fe64b4d0daa8",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdnovel-arm64-v8a-1.0.1-26f258c2958a.koreplugin",
+          "size": 52026,
+          "sha256": "26f258c2958aed28eece34a464aff281bf7a5ab2a572c2f206bdafa2c7054fd2",
           "minHostVersion": "1.0.33"
         },
         {
-          "version": "1.0.0",
+          "version": "1.0.1",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdnovel-armeabi-v7a-1.0.0-9f720f166217.koreplugin",
-          "size": 52004,
-          "sha256": "9f720f16621718411f09ab2234066a7113832c9235fbd4ee634b49a199cdc7bf",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdnovel-armeabi-v7a-1.0.1-af2a82a28516.koreplugin",
+          "size": 52026,
+          "sha256": "af2a82a2851636243e7fa13d3896ec52895fc3066f27cca308845a6009614f4a",
           "minHostVersion": "1.0.33"
         }
       ]
