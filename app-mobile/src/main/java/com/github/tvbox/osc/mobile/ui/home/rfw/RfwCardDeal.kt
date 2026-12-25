@@ -20,7 +20,7 @@ import androidx.compose.ui.zIndex
 val LocalRfwCardDeal = compositionLocalOf<State<Float>?> { null }
 
 /**
- * 第 [index] 张网格卡的飞牌变换：从上部牌摞（偏右、小角度旋转、缩放
+ * 第 [index] 张网格卡的飞牌变换：从顶部牌摞（居中、小角度旋转、缩放
  * [RfwCardDealSpec.STACK_SCALE]）错峰飞到自身网格位置回正，标题条最后淡入。
  *
  * 只用 graphicsLayer / 绘制阶段变换，不改布局、不锁滚动和点击：

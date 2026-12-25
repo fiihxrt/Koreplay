@@ -387,23 +387,26 @@ private fun RfwHomeViewport(
     // 滚动加载更多、页内切分类/筛选都不重播，关掉再进重播。数据超过窗口才到
     // （慢网、或进页后才切筛选）就放弃这次，不让后面的数据变化突然飞牌。
     val cardDealAnim = remember { androidx.compose.animation.core.Animatable(1f) }
-    var cardDealArmedAt by remember { mutableStateOf(0L) }
+    // 武装用会话号而不是时间戳做 effect key：旧写法在播放 effect 里把
+    // cardDealArmedAt 清零，key 变化把自己的协程取消，进度冻在 0，
+    // 真机就是一摞牌停在右侧、网格长时间黑空。会话号只在开页时变，
+    // 播没播过记在非 key 的状态里，改它不会取消正在播的动画。
+    var cardDealSession by remember { mutableStateOf(0) }
+    var cardDealPlayedSession by remember { mutableStateOf(0) }
+    val cardDealArmedAt = remember { longArrayOf(0L) }
     LaunchedEffect(showCategory) {
         if (showCategory && options.inspector == null && !options.booting) {
-            cardDealArmedAt = System.currentTimeMillis()
+            cardDealArmedAt[0] = System.currentTimeMillis()
             cardDealAnim.snapTo(0f)
-        } else {
-            cardDealArmedAt = 0L
+            cardDealSession++
         }
     }
-    LaunchedEffect(cardDealArmedAt, state.items.isNotEmpty()) {
-        val armedAt = cardDealArmedAt
-        if (armedAt > 0L && state.items.isNotEmpty()) {
-            cardDealArmedAt = 0L
-            if (System.currentTimeMillis() - armedAt <= RfwCardDealSpec.ARM_WINDOW_MS) {
+    LaunchedEffect(cardDealSession, state.items.isNotEmpty()) {
+        val session = cardDealSession
+        if (session > 0 && session != cardDealPlayedSession && state.items.isNotEmpty()) {
+            cardDealPlayedSession = session
+            if (System.currentTimeMillis() - cardDealArmedAt[0] <= RfwCardDealSpec.ARM_WINDOW_MS) {
                 cardDealAnim.snapTo(0f)
-                // 先让牌摞随页面滑入站稳一拍，再逐张飞出
-                kotlinx.coroutines.delay(120)
                 cardDealAnim.animateTo(
                     1f,
                     androidx.compose.animation.core.tween(

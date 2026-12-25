@@ -6,7 +6,7 @@ import kotlin.math.sin
 /**
  * 分类页飞牌展开的纯参数与几何（无 Compose 依赖，方便单测）。
  *
- * 进分类页时首屏前 [MAX_CARDS] 张海报卡先叠成一摞（集中在网格上部偏右、
+ * 进分类页时首屏前 [MAX_CARDS] 张海报卡先叠成一摞（集中在网格顶部居中、
  * 每张带一个确定的小角度旋转和几 dp 的错位、缩放略小），再逐张错峰
  * 飞到各自的网格位置回正；卡片下方的标题条在落位尾段才淡入。
  * 其余卡片不参与，直接出现在网格位置。
@@ -16,19 +16,19 @@ internal object RfwCardDealSpec {
     const val MAX_CARDS = 18
 
     /** 相邻两张的错峰间隔 */
-    const val STAGGER_MS = 32
+    const val STAGGER_MS = 24
 
     /** 单张从牌摞飞到落位的时长 */
-    const val CARD_MS = 540
+    const val CARD_MS = 440
 
-    /** 整段动画时长：最后一张落位为止（32*17+540 = 1084ms） */
+    /** 整段动画时长：最后一张落位为止（24*17+440 = 848ms） */
     const val TOTAL_MS = STAGGER_MS * (MAX_CARDS - 1) + CARD_MS
 
     /** 牌摞状态的缩放 */
-    const val STACK_SCALE = 0.85f
+    const val STACK_SCALE = 0.92f
 
-    /** 牌摞中心在视口宽度上的位置（偏右，和参照视频一致） */
-    const val STACK_CENTER_X_FRACTION = 0.68f
+    /** 牌摞中心在视口宽度上的位置（顶部居中，和参照视频一致） */
+    const val STACK_CENTER_X_FRACTION = 0.50f
 
     /** 标题条占卡高的比例（海报在上、标题在下时）；不在这个宽高比范围的卡不做标题条淡入 */
     const val TITLE_STRIP_FRACTION = 0.16f
@@ -58,22 +58,22 @@ internal object RfwCardDealSpec {
         return (v - floor(v)).toFloat()
     }
 
-    /** 牌摞里第 [index] 张的旋转角（度），-13..13，落位时回正到 0 */
-    fun rotationDeg(index: Int): Float = (hash(index, 1) * 2f - 1f) * 13f
+    /** 牌摞里第 [index] 张的旋转角（度），-9..9，落位时回正到 0 */
+    fun rotationDeg(index: Int): Float = (hash(index, 1) * 2f - 1f) * 9f
 
     /** 牌摞里每张的错位（dp），让摞的边缘能看出是一叠牌 */
     fun stackJitterDp(index: Int): Pair<Float, Float> =
         (hash(index, 2) * 2f - 1f) * 7f to (hash(index, 3) * 2f - 1f) * 5f
 
-    /** 标题条不透明度：卡飞到尾段（自身进度 0.72 起）才淡入，落位时全显 */
-    fun titleAlpha(cardT: Float): Float = ((cardT - 0.72f) / 0.28f).coerceIn(0f, 1f)
+    /** 标题条不透明度：卡飞到尾段（自身进度 0.65 起）才淡入，落位时全显 */
+    fun titleAlpha(cardT: Float): Float = ((cardT - 0.65f) / 0.35f).coerceIn(0f, 1f)
 
     fun hasTitleStrip(aspect: Float): Boolean = aspect in TITLE_ASPECT_MIN..TITLE_ASPECT_MAX
 
     /**
      * 第 [index] 张卡从牌摞中心到自身网格位置的平移量（dp，牌摞减落位）。
      * 坐标以网格内容区左上角为原点；牌摞中心在网格上部偏右，
-     * 纵向约在第一行卡的中心高处。
+     * 纵向在网格顶部上方，牌摞从上面飞进来。
      */
     fun stackOffsetDp(
         index: Int,
@@ -95,7 +95,7 @@ internal object RfwCardDealSpec {
         val targetCy = row * (cardH + mainSpacingDp) + cardH / 2f
         val (jx, jy) = stackJitterDp(index)
         val stackCx = viewportWidthDp * STACK_CENTER_X_FRACTION + jx
-        val stackCy = cardH * 0.55f + jy
+        val stackCy = cardH * 0.30f + jy
         return (stackCx - targetCx) to (stackCy - targetCy)
     }
 }

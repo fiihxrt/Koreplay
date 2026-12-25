@@ -36,28 +36,28 @@ class RfwCardDealTest {
     fun rotationSmallDeterministicAndTitleLast() {
         for (i in 0 until RfwCardDealSpec.MAX_CARDS) {
             val r = RfwCardDealSpec.rotationDeg(i)
-            assertTrue(abs(r) <= 13f)
+            assertTrue(abs(r) <= 9f)
             assertEquals(r, RfwCardDealSpec.rotationDeg(i), 0f)
         }
         // 标题条在飞行前段不显、落位时全显
         assertEquals(0f, RfwCardDealSpec.titleAlpha(0.5f), 0.001f)
-        assertEquals(0f, RfwCardDealSpec.titleAlpha(0.72f), 0.001f)
+        assertEquals(0f, RfwCardDealSpec.titleAlpha(0.65f), 0.001f)
         assertEquals(1f, RfwCardDealSpec.titleAlpha(1f), 0.001f)
         assertTrue(RfwCardDealSpec.hasTitleStrip(0.66f))
         assertFalse(RfwCardDealSpec.hasTitleStrip(3.6f))
     }
 
     @Test
-    fun stackIsUpperRightAndOffsetsLandOnGrid() {
+    fun stackIsTopCenterAndOffsetsLandOnGrid() {
         // 五彩石分类页三列参数：宽 360、边距 24、列距 16、行距 30、宽高比 0.66
         val offsets = (0 until RfwCardDealSpec.MAX_CARDS).map {
             RfwCardDealSpec.stackOffsetDp(it, 3, 360f, 24f, 16f, 30f, 0.66f)
         }
-        // 左上第一张要向右上飞回牌摞（偏移为正 x、负 y 不成立时至少 x 向右）
+        // 左上第一张向右上飞回顶部牌摞
         assertTrue(offsets[0].first > 0f)
         // 越靠下的行，牌摞相对落位的纵向偏移越向上（更负）
         assertTrue(offsets[15].second < offsets[0].second)
-        // 牌摞集中：所有卡的牌摞中心都落在视口上部偏右的一小块区域
+        // 牌摞集中：所有卡的牌摞中心都落在视口顶部居中的一小块区域
         val cardW = (360f - 48f - 32f) / 3f
         val cardH = cardW / 0.66f
         for (i in 0 until RfwCardDealSpec.MAX_CARDS) {
@@ -65,8 +65,8 @@ class RfwCardDealTest {
             val row = i / 3
             val cx = 24f + col * (cardW + 16f) + cardW / 2f + offsets[i].first
             val cy = row * (cardH + 30f) + cardH / 2f + offsets[i].second
-            assertTrue(cx in 360f * 0.55f..360f * 0.82f)
-            assertTrue(cy in 0f..cardH * 1.1f)
+            assertTrue(cx in 360f * 0.40f..360f * 0.60f)
+            assertTrue(cy in 0f..cardH * 0.6f)
         }
     }
 }
