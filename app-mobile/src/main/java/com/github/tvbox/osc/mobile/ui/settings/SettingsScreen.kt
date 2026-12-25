@@ -2,6 +2,7 @@ package com.github.tvbox.osc.mobile.ui.settings
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -121,6 +122,9 @@ fun SettingsScreen(
     var cacheSize by remember { mutableStateOf<String?>(null) }
     var showDisclaimer by remember { mutableStateOf(false) }
     var showOnlineSubCredential by remember { mutableStateOf(false) }
+    var showSubtitleCalibrator by remember { mutableStateOf(false) }
+    var showSubtitleDelay by remember { mutableStateOf(false) }
+    val subStore = com.github.tvbox.osc.mobile.ui.player.SubtitleStyleStore
     var onlineSubTick by remember { mutableIntStateOf(0) }
     val tmdbConfigured = remember { com.github.tvbox.osc.mobile.tmdb.TmdbApi.isConfigured }
     var installedPluginCount by remember { mutableStateOf<Int?>(null) }
@@ -221,9 +225,23 @@ fun SettingsScreen(
             // 单列时排在「播放」之后、「个性化」之前；宽屏双栏时在右栏顶部，和左栏高度更接近
             SettingsGroup(
                 "字幕",
-                footer = "字号、上移和样式下次起播生效。AI 翻译在播放器字幕面板里一键开关。",
+                footer = "与播放器字幕设置同一份，改一处另一处即时一致。AI 翻译在播放器字幕面板里一键开关。",
             ) {
                 ExtensionRows("字幕", before = true)
+                SettingsRow(
+                    icon = Icons.Rounded.Tune,
+                    iconColor = SettingsTint.Purple,
+                    title = "字幕样式与预览调校",
+                    value = "${subStore.size} / ${subStore.bottomDp}dp",
+                    onClick = { showSubtitleCalibrator = true },
+                )
+                SettingsRow(
+                    icon = Icons.Rounded.Subtitles,
+                    iconColor = SettingsTint.Green,
+                    title = "字幕延迟",
+                    value = if (subStore.delayMs == 0L) "0" else "+${subStore.delayMs / 1000.0}秒".replace(".0秒", "秒"),
+                    onClick = { showSubtitleDelay = true },
+                )
                 SettingsRow(
                     icon = Icons.Rounded.Subtitles,
                     iconColor = SettingsTint.Blue,
@@ -235,40 +253,11 @@ fun SettingsScreen(
                     onClick = { showOnlineSubCredential = true },
                     divider = hasTrailing("字幕"),
                 )
-                SettingsBlock {
-                    SettingsSlider(
-                        title = "字幕字号",
-                        valueLabel = "${subtitleStyle.size}",
-                        value = subtitleStyle.size.toFloat(),
-                        range = 12f..72f,
-                        steps = 59,
-                        onValueChange = { v ->
-                            updateSubtitleStyle { Hawk.put("mobile_sub_text_size", v.toInt().coerceIn(12, 72)) }
-                        },
-                    )
-                    SettingsSlider(
-                        title = "字幕上移",
-                        valueLabel = "${subtitleStyle.offsetPercent}%",
-                        value = subtitleStyle.offsetPercent.toFloat(),
-                        range = 0f..60f,
-                        steps = 59,
-                        onValueChange = { v ->
-                            updateSubtitleStyle { Hawk.put("mobile_sub_offset_percent", v.toInt().coerceIn(0, 60)) }
-                        },
-                    )
-                }
-                SettingsBlock(title = "字幕颜色") {
-                    SettingsChoices(
-                        listOf(0 to "白", 1 to "黄", 2 to "粉"),
-                        subtitleStyle.color,
-                        { style -> updateSubtitleStyle { Hawk.put("mobile_sub_color", style) } },
-                    )
-                }
                 SettingsSwitchRow(
                     title = "字幕描边",
                     subtitle = "给字幕加描边，亮背景下更清楚",
-                    checked = subtitleStyle.stroke,
-                    onCheckedChange = { on -> updateSubtitleStyle { Hawk.put("mobile_sub_stroke", on) } },
+                    checked = subStore.stroke,
+                    onCheckedChange = { on -> subStore.stroke = on },
                 )
                 ExtensionRows("字幕", before = false)
             }
@@ -364,6 +353,40 @@ fun SettingsScreen(
 
     if (showDisclaimer) {
         DisclaimerDialog(onDismiss = { showDisclaimer = false })
+    }
+    if (showSubtitleCalibrator) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color.Black)
+        ) {
+            com.github.tvbox.osc.mobile.ui.player.SubtitleStyleCalibrator {
+                showSubtitleCalibrator = false
+            }
+        }
+    }
+    if (showSubtitleDelay) {
+        AlertDialog(
+            onDismissRequest = { showSubtitleDelay = false },
+            title = { Text("字幕延迟") },
+            text = {
+                Column {
+                    listOf(0L, 500L, 1000L, 2000L, 3000L, 5000L).forEach { ms ->
+                        TextButton(onClick = {
+                            subStore.delayMs = ms
+                            showSubtitleDelay = false
+                        }) {
+                            Text(
+                                (if (subStore.delayMs == ms) "✓ " else "") +
+                                    if (ms == 0L) "0" else "+${ms / 1000.0}秒".replace(".0秒", "秒")
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSubtitleDelay = false }) { Text("取消") }
+            },
+        )
     }
     if (showOnlineSubCredential) {
         com.github.tvbox.osc.mobile.ui.player.OnlineSubtitleCredentialSheet(

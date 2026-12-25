@@ -64,10 +64,11 @@ private val CalGreen = Color(0xFF2ECC71)
  * 所有改动实时写回 PlayerSession 并持久化，真实字幕同款生效。
  */
 @Composable
-fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
+fun SubtitleStyleCalibrator(onDone: () -> Unit) {
+    val store = SubtitleStyleStore
     val density = LocalDensity.current
     var showNumeric by remember { mutableStateOf(false) }
-    val centered = session.subtitleOffsetXDp == 0
+    val centered = store.offsetXDp == 0
     // 全屏拦截：根层消费所有未被子控件消费的指针事件（Final pass），
     // 滑杆/按钮先收到，空白处拖动也不穿透到底层播放器触发 seek。
     BoxWithConstraints(
@@ -99,13 +100,13 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("字幕调校", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "高度 ${session.subtitleBottomDp}dp · " +
-                            if (centered) "中轴线居中 ✓" else "水平 ${if (session.subtitleOffsetXDp > 0) "+" else ""}${session.subtitleOffsetXDp}",
+                        "高度 ${store.bottomDp}dp · " +
+                            if (centered) "中轴线居中 ✓" else "水平 ${if (store.offsetXDp > 0) "+" else ""}${store.offsetXDp}",
                         color = Color(0xFF9AA0A6), fontSize = 11.sp,
                     )
                     Text("单指拖拽位置(中轴吸附) · 双指捏合字号", color = Color(0xFF9AA0A6), fontSize = 11.sp)
                 }
-                TextButton(onClick = { session.resetSubtitleStyle() }) {
+                TextButton(onClick = { store.reset() }) {
                     Text("重置", color = Color.White)
                 }
                 Button(
@@ -113,11 +114,11 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = CalOrange),
                 ) { Text("完成", color = Color.Black, fontWeight = FontWeight.Bold) }
             }
-            CalSlider("字号", session.subtitleSize.toFloat(), 12f..72f) {
-                session.setSubtitleTextSize(it.roundToInt(), persist = false)
+            CalSlider("字号", store.size.toFloat(), 12f..72f) {
+                store.size = it.roundToInt()
             }
-            CalSlider("粗细", session.subtitleWeight.toFloat(), 0f..100f) {
-                session.applySubtitleWeight(it.roundToInt(), persist = false)
+            CalSlider("粗细", store.weight.toFloat(), 0f..100f) {
+                store.weight = it.roundToInt()
             }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -132,17 +133,17 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
             if (showNumeric) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CalNumber("字号", session.subtitleSize, Modifier.weight(1f)) {
-                        session.setSubtitleTextSize(it)
+                    CalNumber("字号", store.size, Modifier.weight(1f)) {
+                        store.size = it
                     }
-                    CalNumber("距底", session.subtitleBottomDp, Modifier.weight(1f)) {
-                        session.applySubtitleBottomDp(it)
+                    CalNumber("距底", store.bottomDp, Modifier.weight(1f)) {
+                        store.bottomDp = it
                     }
-                    CalNumber("偏移", session.subtitleOffsetXDp, Modifier.weight(1f)) {
-                        session.applySubtitleOffsetX(it)
+                    CalNumber("偏移", store.offsetXDp, Modifier.weight(1f)) {
+                        store.offsetXDp = it
                     }
-                    CalNumber("粗细", session.subtitleWeight, Modifier.weight(1f)) {
-                        session.applySubtitleWeight(it)
+                    CalNumber("粗细", store.weight, Modifier.weight(1f)) {
+                        store.weight = it
                     }
                 }
             }
@@ -157,9 +158,9 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                     2 to ("天青黑边 · 透明底" to Color(0xFF7FDBFF)),
                 ).forEach { (preset, labelColor) ->
                     val (label, color) = labelColor
-                    val selected = session.subtitleColor == preset
+                    val selected = store.color == preset
                     TextButton(
-                        onClick = { session.applySubtitlePreset(preset) },
+                        onClick = { { store.color = preset; store.stroke = true } },
                         modifier = Modifier.clip(RoundedCornerShape(50))
                             .background(Color(0xFF242424))
                             .border(
@@ -174,14 +175,14 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
         // 状态胶囊 + 双语预览（可拖/可捏）
         Column(
             Modifier.align(Alignment.BottomCenter)
-                .padding(bottom = (16 + session.subtitleBottomDp).coerceAtMost(56).dp),
+                .padding(bottom = (16 + store.bottomDp).coerceAtMost(56).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 if (centered) {
-                    "中轴线已对齐 ✓ · 高度 ${session.subtitleBottomDp}dp · 字号 ${session.subtitleSize} · 粗细 ${session.subtitleWeight}"
+                    "中轴线已对齐 ✓ · 高度 ${store.bottomDp}dp · 字号 ${store.size} · 粗细 ${store.weight}"
                 } else {
-                    "高度 ${session.subtitleBottomDp}dp · 水平 ${session.subtitleOffsetXDp} · 字号 ${session.subtitleSize} · 粗细 ${session.subtitleWeight}"
+                    "高度 ${store.bottomDp}dp · 水平 ${store.offsetXDp} · 字号 ${store.size} · 粗细 ${store.weight}"
                 },
                 color = CalGreen, fontSize = 12.sp,
                 modifier = Modifier.clip(RoundedCornerShape(50))
@@ -189,33 +190,29 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                     .padding(horizontal = 14.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(6.dp))
-            val previewColor = when (session.subtitleColor) {
+            val previewColor = when (store.color) {
                 1 -> Color(0xFFFFE873)
                 2 -> Color(0xFF7FDBFF)
                 else -> Color.White
             }
             Column(
                 Modifier
-                    .offset { IntOffset((session.subtitleOffsetXDp * density.density).roundToInt(), 0) }
+                    .offset { IntOffset((store.offsetXDp * density.density).roundToInt(), 0) }
                     .clip(RoundedCornerShape(16.dp))
                     .border(1.dp, CalGreen, RoundedCornerShape(16.dp))
                     .padding(horizontal = 18.dp, vertical = 6.dp)
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             if (zoom != 1f) {
-                                session.setSubtitleTextSize(
-                                    (session.subtitleSize * zoom).roundToInt(), persist = false,
-                                )
+store.size = (store.size * zoom).roundToInt()
                             }
                             if (pan.x != 0f || pan.y != 0f) {
                                 val dxDp = (pan.x / density.density).roundToInt()
                                 val dyDp = (pan.y / density.density).roundToInt()
-                                var nextX = session.subtitleOffsetXDp + dxDp
+                                var nextX = store.offsetXDp + dxDp
                                 if (abs(nextX) <= 12) nextX = 0 // 中轴吸附
-                                session.applySubtitleOffsetX(nextX, persist = false)
-                                session.applySubtitleBottomDp(
-                                    session.subtitleBottomDp - dyDp, persist = false,
-                                )
+                                store.offsetXDp = nextX
+store.bottomDp = store.bottomDp - dyDp
                             }
                         }
                     },
@@ -224,13 +221,13 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                 Text(
                     "那晚的星光穿过银幕，落在了故事开始的地方",
                     color = previewColor, textAlign = TextAlign.Center,
-                    fontSize = (session.subtitleSize * 0.62f).sp,
-                    fontWeight = if (session.subtitleWeight >= 50) FontWeight.Bold else FontWeight.Normal,
+                    fontSize = (store.size * 0.62f).sp,
+                    fontWeight = if (store.weight >= 50) FontWeight.Bold else FontWeight.Normal,
                 )
                 Text(
                     "The starlight fell where the story began.",
                     color = previewColor, textAlign = TextAlign.Center,
-                    fontSize = (session.subtitleSize * 0.5f).sp,
+                    fontSize = (store.size * 0.5f).sp,
                 )
             }
         }

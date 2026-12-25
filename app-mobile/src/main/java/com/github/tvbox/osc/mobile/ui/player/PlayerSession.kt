@@ -201,7 +201,9 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         private set
     var subtitleOn by mutableStateOf(false)
         private set
-    var subtitleDelay by mutableLongStateOf(0L)
+    var subtitleDelay: Long
+        get() = SubtitleStyleStore.delayMs
+        set(value) { SubtitleStyleStore.delayMs = value }
         private set
     var videoDecode by mutableIntStateOf(PlaybackPrefs.videoDecode)
         private set
@@ -215,25 +217,30 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         private set
     var subtitlePosition by mutableIntStateOf(Hawk.get<Int>("mobile_sub_pos", 0))
         private set
-    var subtitleOffsetPercent by mutableIntStateOf(
-        Hawk.get<Int>("mobile_sub_offset_percent", (subtitleLift(subtitlePosition) * 100).toInt()).coerceIn(0, 60),
-    )
-        private set
-    var subtitleSize by mutableIntStateOf(Hawk.get<Int>("mobile_sub_text_size", 24).coerceIn(12, 72))
-        private set
-    var subtitleColor by mutableIntStateOf(Hawk.get<Int>("mobile_sub_color", 0))
-        private set
-    var subtitleStroke by mutableStateOf(Hawk.get<Boolean>("mobile_sub_stroke", false))
-        private set
+    var subtitleOffsetPercent: Int
+        get() = SubtitleStyleStore.offsetPercent
+        set(value) { SubtitleStyleStore.offsetPercent = value }
+    var subtitleSize: Int
+        get() = SubtitleStyleStore.size
+        set(value) { SubtitleStyleStore.size = value }
+    var subtitleColor: Int
+        get() = SubtitleStyleStore.color
+        set(value) { SubtitleStyleStore.color = value }
+    var subtitleStroke: Boolean
+        get() = SubtitleStyleStore.stroke
+        set(value) { SubtitleStyleStore.stroke = value }
     /** 字幕粗细 0-100（样式调校） */
-    var subtitleWeight by mutableIntStateOf(Hawk.get<Int>("mobile_sub_weight", 50).coerceIn(0, 100))
-        private set
+    var subtitleWeight: Int
+        get() = SubtitleStyleStore.weight
+        set(value) { SubtitleStyleStore.weight = value }
     /** 字幕距底 dp（样式调校） */
-    var subtitleBottomDp by mutableIntStateOf(Hawk.get<Int>("mobile_sub_bottom_dp", 24).coerceIn(0, 300))
-        private set
+    var subtitleBottomDp: Int
+        get() = SubtitleStyleStore.bottomDp
+        set(value) { SubtitleStyleStore.bottomDp = value }
     /** 字幕水平偏移 dp（样式调校，中轴吸附归零） */
-    var subtitleOffsetXDp by mutableIntStateOf(Hawk.get<Int>("mobile_sub_offset_x", 0).coerceIn(-200, 200))
-        private set
+    var subtitleOffsetXDp: Int
+        get() = SubtitleStyleStore.offsetXDp
+        set(value) { SubtitleStyleStore.offsetXDp = value }
     /** 样式调校全屏层开关 */
     var showSubtitleCalibrator by mutableStateOf(false)
     var danmakuLines by mutableIntStateOf(DanmuHelper.getMaxLine())
@@ -437,6 +444,8 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         applySubtitleWeight(subtitleWeight, persist = false)
         applySubtitleBottomDp(subtitleBottomDp, persist = false)
         applySubtitleOffsetX(subtitleOffsetXDp, persist = false)
+        applySubtitleStroke(subtitleStroke)
+        subtitleView.setSubtitleDelay(subtitleDelay.toInt())
         val danmuListener = DanmuStateListener { has -> hasDanmaku = has }
         danmuController = if (danmakuView is FrameDanmakuView) {
             danmakuView.setStatsEnabled(
@@ -1093,9 +1102,10 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     }
 
     /** 字幕描边（用阴影近似） */
-    fun toggleSubtitleStroke() {
-        subtitleStroke = !subtitleStroke
-        Hawk.put("mobile_sub_stroke", subtitleStroke)
+    fun toggleSubtitleStroke() = applySubtitleStroke(!subtitleStroke)
+
+    fun applySubtitleStroke(on: Boolean) {
+        subtitleStroke = on
         exoSubtitleView.setSubtitleStyle(subtitleColorValue, subtitleStroke)
         if (subtitleStroke) {
             subtitleView.setShadowLayer(3f, 0f, 0f, android.graphics.Color.BLACK)

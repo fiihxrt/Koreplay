@@ -650,16 +650,24 @@ fun PlayerHost(
         }
     }
 
+    val subStore = SubtitleStyleStore
+    LaunchedEffect(subStore.size, subStore.weight, subStore.bottomDp, subStore.offsetXDp,
+        subStore.color, subStore.stroke, subStore.delayMs, subStore.offsetPercent) {
+        session.setSubtitleTextSize(subStore.size, persist = false)
+        session.applySubtitleWeight(subStore.weight, persist = false)
+        session.applySubtitleBottomDp(subStore.bottomDp, persist = false)
+        session.applySubtitleOffsetX(subStore.offsetXDp, persist = false)
+        session.applySubtitleColor(subStore.color)
+        session.applySubtitleStroke(subStore.stroke)
+        session.applySubtitleOffset(subStore.offsetPercent, persist = false)
+        session.shiftSubtitle(0)
+    }
     LaunchedEffect(session.showSubtitleCalibrator) {
         if (session.showSubtitleCalibrator) controls = false
     }
     if (session.showSubtitleCalibrator) {
         Box(Modifier.fillMaxSize().zIndex(4f)) {
-            SubtitleStyleCalibrator(session) {
-                session.setSubtitleTextSize(session.subtitleSize)
-                session.applySubtitleWeight(session.subtitleWeight)
-                session.applySubtitleBottomDp(session.subtitleBottomDp)
-                session.applySubtitleOffsetX(session.subtitleOffsetXDp)
+            SubtitleStyleCalibrator {
                 session.showSubtitleCalibrator = false
             }
         }
