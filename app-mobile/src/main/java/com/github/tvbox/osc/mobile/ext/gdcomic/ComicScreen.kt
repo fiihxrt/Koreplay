@@ -68,7 +68,7 @@ fun ComicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             onBack?.invoke()
         }
     }
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(bottom = bottomPadding)) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF4F5F8)).padding(bottom = bottomPadding)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -86,7 +86,7 @@ private fun createComicWebView(context: Context, onHistoryChanged: (Boolean) -> 
     WebView(context).apply {
         // 照壳子原生 WebHome / GD音乐：AndroidView 默认 WRAP_CONTENT 会让
         // CSS 布局视口高度为 0 整屏白屏，必须 MATCH_PARENT。
-        setBackgroundColor(android.graphics.Color.BLACK)
+        setBackgroundColor(android.graphics.Color.rgb(244, 245, 248))
         layoutParams = android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -145,7 +145,7 @@ private fun createComicWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.0"
+private const val PLUGIN_CACHE_VERSION = "1.0.3"
 
 private object ComicWebServer {
     @Volatile private var port = 0
