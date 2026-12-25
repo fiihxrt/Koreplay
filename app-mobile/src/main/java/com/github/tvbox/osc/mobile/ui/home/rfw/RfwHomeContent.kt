@@ -393,14 +393,14 @@ private fun RfwHomeViewport(
     }
     var paletteRequest by remember { mutableStateOf(0) }
 
-    // 轮播条目：有首页推荐用推荐；没有推荐时主题拿首分区前 6 部兜底轮播，
+    // 轮播条目：有首页推荐用推荐前 5 部；没有推荐时主题拿首分区前 5 部兜底轮播，
     // 这批也要刮 TMDB 素材，否则兜底轮播永远没有简介/评分/多评分（五彩石真机实证）。
     val heroItems = remember(state.recommend, state.sections, state.classes) {
-        if (state.recommend.isNotEmpty()) state.recommend else {
+        if (state.recommend.isNotEmpty()) state.recommend.take(RfwHomeData.HERO_COUNT) else {
             val first = state.classes.firstOrNull {
                 it.id != com.github.tvbox.osc.mobile.data.RECOMMEND_TYPE_ID && !it.name.startsWith("http")
             }
-            first?.let { state.sections[it.id]?.items }.orEmpty().take(6)
+            first?.let { state.sections[it.id]?.items }.orEmpty().take(RfwHomeData.HERO_COUNT)
         }
     }
     // 轮播的 TMDB 素材：TMDB 集成和自动刮削都开着、而且主题里用到了 TMDB 字段才去查

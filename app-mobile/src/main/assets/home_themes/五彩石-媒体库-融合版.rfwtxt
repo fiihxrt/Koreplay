@@ -670,7 +670,7 @@ widget HeroProgressRecommend = Positioned(
   child: Row(
     mainAxisAlignment: "center",
     children: [
-      ...for item in data.home.home.recommend:
+      ...for item in data.home.home.heroRecommend:
         HeroProgressSlotForItem(item: item),
     ],
   ),
@@ -700,7 +700,7 @@ widget HeroProgressSection = Positioned(
   child: Row(
     mainAxisAlignment: "center",
     children: [
-      ...for item in args.section.items:
+      ...for item in args.section.heroItems:
         HeroProgressSlotOwn(item: item, current: args.item.index),
     ],
   ),
@@ -766,7 +766,7 @@ widget HeroFixedLeadRecommend = SizedBox(
     interval: 3200,
     viewportFraction: 1.0,
     children: [
-      ...for item in data.home.home.recommend:
+      ...for item in data.home.home.heroRecommend:
         GestureDetector(
           onTap: event "openRecommend" { index: item.index },
           child: Stack(
@@ -791,7 +791,7 @@ widget HeroFixedLeadSection = SizedBox(
     interval: 3200,
     viewportFraction: 1.0,
     children: [
-      ...for item in args.section.items:
+      ...for item in args.section.heroItems:
         GestureDetector(
           onTap: event "openSectionItem" { typeId: args.section.typeId, index: item.index },
           child: Stack(
@@ -809,7 +809,7 @@ widget HeroFixedLeadSection = SizedBox(
 widget HeroFixedFeedRecommend = PeekCarouselScene(
   fixed: true,
   backgrounds: [
-    ...for item in data.home.home.recommend:
+    ...for item in data.home.home.heroRecommend:
       HeroFixedPoster(item: item),
   ],
   child: ListView(
@@ -827,7 +827,7 @@ widget HeroFixedFeedRecommend = PeekCarouselScene(
 widget HeroFixedFeedSection = PeekCarouselScene(
   fixed: true,
   backgrounds: [
-    ...for item in args.section.items:
+    ...for item in args.section.heroItems:
       HeroFixedPoster(item: item),
   ],
   child: ListView(
@@ -857,7 +857,7 @@ widget HomeHero = switch data.home.hasRecommend {
             interval: 3200,
             viewportFraction: 1.0,
             children: [
-              ...for item in data.home.home.recommend:
+              ...for item in data.home.home.heroRecommend:
                 HeroSlide(item: item),
             ],
           ),
@@ -887,13 +887,13 @@ widget HomeHero = switch data.home.hasRecommend {
         activeColor: data.home.skin.accent,
         inactiveColor: 0x66FFFFFF,
         children: [
-          ...for item in data.home.home.recommend:
+          ...for item in data.home.home.heroRecommend:
             HeroSlide(item: item),
         ],
       ),
     },
   ),
-  // 无推荐（全部站源兜底）：第一个分区有内容就用它的前 6 部做轮播；
+  // 无推荐（全部站源兜底）：第一个分区有内容就用它的前 5 部做轮播；
   // 分区还没拉到 / 首分区为空时保持原来的 70 高空位，不闪坏布局
   false: switch data.home.sectionCount {
     0: SafeArea(bottom: false, child: SizedBox(height: 70.0)),
@@ -914,7 +914,7 @@ widget HomeHero = switch data.home.hasRecommend {
                     interval: 3200,
                     viewportFraction: 1.0,
                     children: [
-                      ...for item in section.items:
+                      ...for item in section.heroItems:
                         HeroSectionSlide(item: item, typeId: section.typeId, section: section),
                     ],
                   ),
@@ -941,7 +941,7 @@ widget HomeHero = switch data.home.hasRecommend {
                     activeColor: data.home.skin.accent,
                     inactiveColor: 0x66FFFFFF,
                     children: [
-                      ...for item in section.items:
+                      ...for item in section.heroItems:
                         HeroSectionSlide(item: item, typeId: section.typeId, section: section),
                     ],
                   ),

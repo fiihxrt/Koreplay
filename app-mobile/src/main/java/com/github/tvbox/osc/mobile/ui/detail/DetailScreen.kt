@@ -166,6 +166,7 @@ import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.VodItem
 import com.github.tvbox.osc.mobile.data.panGroupIndex
+import com.github.tvbox.osc.mobile.data.panLineLabel
 import com.github.tvbox.osc.mobile.data.panSourceGroups
 import com.github.tvbox.osc.mobile.ui.home.PosterCard
 import com.github.tvbox.osc.mobile.ui.image.rememberPicModel
@@ -2223,7 +2224,7 @@ private fun SourceSelector(
                     val index = indices[position]
                     val source = sources[index]
                     SourceChip(
-                        label = source.flag.ifBlank { "线路${index + 1}" },
+                        label = panLineLabel(source.flag).ifBlank { "线路${index + 1}" },
                         isSelected = index == selected,
                         warning = source.episodes.isEmpty(),
                         onClick = { onSelect(index) },

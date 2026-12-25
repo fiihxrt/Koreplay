@@ -78,6 +78,7 @@ import com.orhanobut.hawk.Hawk
 import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.panGroupIndex
+import com.github.tvbox.osc.mobile.data.panLineLabel
 import com.github.tvbox.osc.mobile.data.panSourceGroups
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -246,7 +247,7 @@ internal fun EpisodePanel(
                     label = "线路",
                     chips = indices.map { index ->
                         val source = sources[index]
-                        PanelChip(source.flag.ifBlank { "线路${index + 1}" }, index == sourceIndex, source.episodes.isEmpty())
+                        PanelChip(panLineLabel(source.flag).ifBlank { "线路${index + 1}" }, index == sourceIndex, source.episodes.isEmpty())
                     },
                     onPick = { position -> onSelectSource(indices[position]) },
                 )
@@ -508,7 +509,7 @@ private fun CompactEpisodeOptions(
             add(CompactEpisodeOption("sources-label", "线路"))
             groups[groupIndex].sourceIndices.forEach { index ->
                 val source = sources[index]
-                add(CompactEpisodeOption("source-" + index, source.flag.ifBlank { "线路" + (index + 1) },
+                add(CompactEpisodeOption("source-" + index, panLineLabel(source.flag).ifBlank { "线路" + (index + 1) },
                     selected = index == sourceIndex, warning = source.episodes.isEmpty(),
                     onClick = { onSelectSource(index) }))
             }

@@ -91,3 +91,38 @@ return grouped.map { (name, indices) -> PanSourceGroup(name, indices)}
 /** 当前线路所在组下标；sourceIndex 越界时回第一组 */
 internal fun panGroupIndex(groups: List<PanSourceGroup>, sourceIndex: Int): Int =
 groups.indexOfFirst { sourceIndex in it.sourceIndices}.takeIf { it >= 0}?: 0
+
+/**
+ * 第二排线路纯名：flag「变体·纯名」只显示纯名（夸克无限·正片2 → 正片2，
+ * 百度无限·4K → 4K）；旧 flag 无纯名时派生（夸克(无限)-2 → 正片2，
+ * 夸克免登 → 正片，光鸭云磁 → 云磁）。非网盘线原样返回。
+ * 第一排已显示网盘组，第二排再带变体名是重复（Kimura 2026-12-25 真机）。
+ */
+internal fun panLineLabel(flag: String): String {
+val t = flag.trim()
+if (t.isEmpty()) return t
+if (panGroupName(t) == null) return t
+val dot = t.indexOf('·')
+if (dot > 0) {
+val pure = t.substring(dot + 1).trim()
+if (pure.isNotEmpty()) return pure
+}
+val normalized = t.filterNot { it.isWhitespace() || it in "()（）[]《》" }.uppercase()
+for ((prefix, _) in PAN_PREFIXES) {
+if (!normalized.startsWith(prefix)) continue
+var rest = normalized.removePrefix(prefix)
+for (suffix in listOf("免登", "无限")) {
+if (rest.startsWith(suffix)) { rest = rest.removePrefix(suffix); break }
+}
+if (rest.isEmpty()) return "正片"
+val num = Regex("^-([0-9]+)$").matchEntire(rest)
+if (num != null) return "正片" + num.groupValues[1]
+val restPure = rest.trimStart('-', '_', '·', '.', '：', ':', '丨', '|', '/', '\\', '~', '～', '+', '＋')
+return when (restPure) {
+"", "云盘", "网盘", "分享", "云", "盘" -> "正片"
+"TO123" -> "秒传123"
+else -> restPure
+}
+}
+return t
+}

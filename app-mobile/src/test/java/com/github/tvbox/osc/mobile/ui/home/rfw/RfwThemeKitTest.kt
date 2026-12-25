@@ -174,6 +174,9 @@ class RfwThemeKitTest {
         assertTrue("轮播应当有简介", art.values.first().overview in collectStrings(root))
         val scene = findElements(root).first { it.type == "PeekCarouselScene" }
         assertEquals(true, scene.bool("fixed"))
+        // 上面海报轮播只显示 5 个（fixture 推荐 6 部）：背景、文案页、指示横线都是 5
+        assertEquals(5, scene.children("backgrounds").size)
+        assertEquals(5, findElements(root).first { it.type == "PeekCarousel" }.children().size)
 
         val fallback = RfwFixtures.state(hasRecommend = false)
         val sectionArt = fallback.sections.getValue("tv").items.associate { vod ->
@@ -186,6 +189,9 @@ class RfwThemeKitTest {
         assertTrue("无推荐兜底也应当固定背景", "PeekCarouselScene" in collectTypes(fallbackRoot))
         assertTrue("无推荐兜底也应当有多评分行", "PeekMdbRatings" in collectTypes(fallbackRoot))
         assertTrue("无推荐兜底也应当有简介", sectionArt.values.first().overview in collectStrings(fallbackRoot))
+        // 兜底轮播同样只显示 5 个（首分区预览 6 部，轮播取前 5）
+        assertEquals(5, findElements(fallbackRoot).first { it.type == "PeekCarouselScene" }.children("backgrounds").size)
+        assertEquals(5, findElements(fallbackRoot).first { it.type == "PeekCarousel" }.children().size)
     }
 
     private val emby = "百变Emby-多风格分区"

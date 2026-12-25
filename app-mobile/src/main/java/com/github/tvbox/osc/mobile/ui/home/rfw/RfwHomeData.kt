@@ -81,6 +81,8 @@ object RfwHomeData {
 
     /** 分区每行预览几部（data.home.sections[].items） */
     const val SECTION_PREVIEW = 6
+    /** 首页上面海报轮播只显示前 5 个（Kimura 2026-12-25 定）；分区行预览仍前 6、精选推荐行仍全量 */
+    const val HERO_COUNT = 5
 
     /** 源简介常带 <p> 等 HTML 标签和实体，主题只显纯文本 */
     fun cleanDes(raw: String): String = raw
@@ -133,7 +135,7 @@ object RfwHomeData {
         val filterHeaderSpacing = if (gridColumns == 3) 16.0 else 19.0
         val showFilterPanel = state.showFilters && filterGroups.isNotEmpty()
         val recommend = state.recommend
-        val activeRecommendIndex = if (recommend.isEmpty()) 0 else immersive.index.coerceIn(0, recommend.size - 1)
+        val activeRecommendIndex = if (recommend.isEmpty()) 0 else immersive.index.coerceIn(0, minOf(recommend.size, HERO_COUNT) - 1)
         val activeRecommend = recommend.getOrNull(activeRecommendIndex)
 
         // listData：PeekPro 在 Loading / Error 时 listData 为 null
@@ -242,6 +244,8 @@ object RfwHomeData {
                 "hasItems" to all.isNotEmpty(),
                 "count" to all.size.toLong(),
                 "items" to all.take(SECTION_PREVIEW).mapIndexed { j, v -> item(v, j) },
+                // 无推荐兜底轮播专用：首分区前 5 部（分区行 items 仍前 6）
+                "heroItems" to all.take(HERO_COUNT).mapIndexed { j, v -> item(v, j) },
                 "allItems" to all.mapIndexed { j, v -> item(v, j) },
             )
         }
@@ -351,6 +355,8 @@ object RfwHomeData {
                 "type" to 0L,
                 "hikerSkipEr" to false,
                 "recommend" to recommend.mapIndexed { i, v -> item(v, i) },
+                // 上面海报轮播专用：推荐前 5 部（精选推荐行 recommend 仍全量）
+                "heroRecommend" to recommend.take(HERO_COUNT).mapIndexed { i, v -> item(v, i) },
             ),
             // 壳子的 TMDB 开关：integration = TMDB 集成，autoScrape = 自动刮削，configured = 已配 Token；
             // enabled = 三个都满足，主题一般只判断它：switch data.home.tmdb.enabled { true: ..., false: ... }

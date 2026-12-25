@@ -51,6 +51,7 @@ import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.QualityItem
 import com.github.tvbox.osc.mobile.data.panGroupIndex
+import com.github.tvbox.osc.mobile.data.panLineLabel
 import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.ui.modern.EqualizerBars
 import com.github.tvbox.osc.mobile.ui.modern.ModernChip
@@ -114,16 +115,16 @@ internal fun ModernSourceSelector(
         Spacer(Modifier.height(16.dp))
         val indices = groups[groupIndex].sourceIndices
         ChipSection("线路", "${indices.size} 条", Modifier) {
-            items(indices.size) { position -> ModernSourceChip(sources, indices[position], selected, onSelect) }
+            items(indices.size) { position -> ModernSourceChip(sources, indices[position], selected, onSelect, pureLabel = true) }
         }
     }
 }
 
 @Composable
-private fun ModernSourceChip(sources: List<PlaySource>, index: Int, selected: Int, onSelect: (Int) -> Unit) {
+private fun ModernSourceChip(sources: List<PlaySource>, index: Int, selected: Int, onSelect: (Int) -> Unit, pureLabel: Boolean = false) {
     val source = sources[index]
     ModernChip(
-        label = source.flag.ifBlank { "线路${index + 1}" },
+        label = if (pureLabel) panLineLabel(source.flag).ifBlank { "线路${index + 1}" } else source.flag.ifBlank { "线路${index + 1}" },
         selected = index == selected,
         onClick = { onSelect(index) },
         height = 34.dp,

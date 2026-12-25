@@ -108,6 +108,22 @@ class RfwHomeDataTest {
     }
 
     @Test
+    fun heroCarouselListsAreCappedAtFive() {
+        // 上面海报轮播只显示 5 个：推荐路 heroRecommend、兜底路 section.heroItems 均截前 5；
+        // 精选推荐行 recommend 与分区行 items 不受影响（fixture 推荐 6 部、分区预览 6 部）
+        val data = home()
+        @Suppress("UNCHECKED_CAST")
+        val inner = data["home"] as Map<String, Any?>
+        assertEquals(6, (inner["recommend"] as List<*>).size)
+        assertEquals(5, (inner["heroRecommend"] as List<*>).size)
+        @Suppress("UNCHECKED_CAST")
+        val sections = data["sections"] as List<Map<String, Any?>>
+        assertTrue(sections.isNotEmpty())
+        assertEquals(6, (sections[0]["items"] as List<*>).size)
+        assertEquals(5, (sections[0]["heroItems"] as List<*>).size)
+    }
+
+    @Test
     fun loadingStateHasNoListData() {
         val loading = home(phase = LoadPhase.Loading)
         assertEquals(true, loading["loading"])

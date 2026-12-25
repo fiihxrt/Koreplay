@@ -52,6 +52,7 @@ import com.github.tvbox.osc.mobile.data.EpisodeMeta
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.QualityItem
 import com.github.tvbox.osc.mobile.data.panGroupIndex
+import com.github.tvbox.osc.mobile.data.panLineLabel
 import com.github.tvbox.osc.mobile.data.panSourceGroups
 import com.github.tvbox.osc.mobile.ui.detail.ModernRichEpisodeCell
 import com.github.tvbox.osc.mobile.ui.modern.EqualizerBars
@@ -131,7 +132,7 @@ internal fun ModernEpisodePanel(
             }
             val indices = panGroups[groupIndex].sourceIndices
             ChipRow {
-                items(indices.size) { position -> ModernPanelSourceChip(sources, indices[position], sourceIndex, onSelectSource) }
+                items(indices.size) { position -> ModernPanelSourceChip(sources, indices[position], sourceIndex, onSelectSource, pureLabel = true) }
             }
         }
         if (qualities.size > 1) ChipRow {
@@ -229,10 +230,10 @@ internal fun ModernEpisodePanel(
 }
 
 @Composable
-private fun ModernPanelSourceChip(sources: List<PlaySource>, index: Int, sourceIndex: Int, onSelectSource: (Int) -> Unit) {
+private fun ModernPanelSourceChip(sources: List<PlaySource>, index: Int, sourceIndex: Int, onSelectSource: (Int) -> Unit, pureLabel: Boolean = false) {
     val source = sources[index]
     ModernChip(
-        source.flag.ifBlank { "线路${index + 1}" },
+        if (pureLabel) panLineLabel(source.flag).ifBlank { "线路${index + 1}" } else source.flag.ifBlank { "线路${index + 1}" },
         index == sourceIndex,
         onClick = { onSelectSource(index) },
         trailing = if (source.episodes.isEmpty()) ({
