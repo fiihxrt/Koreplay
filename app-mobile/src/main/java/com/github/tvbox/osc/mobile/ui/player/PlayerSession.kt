@@ -204,7 +204,6 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     var subtitleDelay: Long
         get() = SubtitleStyleStore.delayMs
         set(value) { SubtitleStyleStore.delayMs = value }
-        private set
     var videoDecode by mutableIntStateOf(PlaybackPrefs.videoDecode)
         private set
     var audioDecode by mutableIntStateOf(PlaybackPrefs.audioDecode)
