@@ -405,7 +405,7 @@ widget RatingMark = Row(
 );
 
 // 评分 + 「年份 / 类型」连成一行；没有评分就只剩年份类型
-widget HeroMetaLine = Padding(
+widget HeroMetaLineContent = Padding(
   padding: [ 0.0, 16.0, 0.0, 0.0 ],
   child: Row(
     mainAxisSize: "min",
@@ -424,7 +424,7 @@ widget HeroMetaLine = Padding(
           true: switch args.item.genres {
             "": switch args.item.tmdbYear {
               "": switch args.item.remarks {
-                "": args.item.sourceName,
+                "": "",
                 default: args.item.remarks,
               },
               default: args.item.tmdbYear,
@@ -437,15 +437,15 @@ widget HeroMetaLine = Padding(
           false: switch args.item.typeName {
             "": switch args.item.year {
               "": switch args.item.remarks {
-                "": args.item.sourceName,
+                "": "",
                 default: args.item.remarks,
               },
               default: args.item.year,
             },
             default: switch args.item.year {
-              // 年份为空：这行退 remarks（集数）/站源名；简介行不再重复 remarks，见 HeroOverview
+              // 年份为空：这行退 remarks（集数），没有就空着不拿站源名凑；简介行不再重复 remarks，见 HeroOverview
               "": switch args.item.remarks {
-                "": args.item.sourceName,
+                "": "",
                 default: args.item.remarks,
               },
               default: [ args.item.year, "  /  ", args.item.typeName ],
@@ -459,6 +459,36 @@ widget HeroMetaLine = Padding(
     ],
   ),
 );
+
+// 元信息行没内容（无年份/类型/备注/源评分）整行收起不占位：兜底只显示剧名+指示点，
+// 不显示站源名、不留空行（Kimura 2026-12-25 定）。有内容才显 HeroMetaLineContent。
+widget HeroMetaTextGate = switch args.item.tmdb {
+  true: switch args.item.genres {
+    "": switch args.item.tmdbYear {
+      "": switch args.item.remarks {
+        "": SizedBoxShrink(),
+        default: HeroMetaLineContent(item: args.item),
+      },
+      default: HeroMetaLineContent(item: args.item),
+    },
+    default: HeroMetaLineContent(item: args.item),
+  },
+  false: switch args.item.year {
+    "": switch args.item.remarks {
+      "": SizedBoxShrink(),
+      default: HeroMetaLineContent(item: args.item),
+    },
+    default: HeroMetaLineContent(item: args.item),
+  },
+};
+
+widget HeroMetaLine = switch args.item.tmdbId {
+  0: switch args.item.rating {
+    "": HeroMetaTextGate(item: args.item),
+    default: HeroMetaLineContent(item: args.item),
+  },
+  default: HeroMetaTextGate(item: args.item),
+};
 
 widget HeroOverviewText = Padding(
   padding: [ 0.0, 14.0, 0.0, 0.0 ],

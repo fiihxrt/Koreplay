@@ -86,6 +86,30 @@ class RfwHomeDataTest {
     }
 
     @Test
+    fun posterCaptionDesAndRemarksAreHiddenInHero() {
+        // 无 TMDB 兜底：des/备注是「xx漫剧海报」海报说明时轮播文案区不显示，真简介照常
+        val state = RfwFixtures.state().let { s ->
+            s.copy(recommend = s.recommend.mapIndexed { i, v ->
+                when (i) {
+                    0 -> v.copy(name = "布衣枭雄", des = "布衣枭雄漫剧海报", note = "布衣枭雄海报")
+                    1 -> v.copy(des = "他站在海报前，想起十年前那个雨夜的故事。", note = "更新至3集")
+                    else -> v
+                }
+            })
+        }
+        @Suppress("UNCHECKED_CAST")
+        val data = RfwFixtures.data(state, 400.0)["home"] as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val recommend = (data["home"] as Map<String, Any?>)["recommend"] as List<Map<String, Any?>>
+        assertEquals("", recommend[0]["overview"])
+        assertEquals("", recommend[0]["subtitle"])
+        assertEquals("", recommend[0]["des"])
+        assertEquals("", recommend[0]["remarks"])
+        assertEquals("他站在海报前，想起十年前那个雨夜的故事。", recommend[1]["overview"])
+        assertEquals("更新至3集", recommend[1]["remarks"])
+    }
+
+    @Test
     fun ratingFallsBackToSourceScoreAndRemarks() {
         // 无 TMDB 素材：评分兜底 vod_score / 备注「评分:x」，备注不再重复显示
         val state = RfwFixtures.state().let { s ->

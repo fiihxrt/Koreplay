@@ -91,6 +91,23 @@ object RfwHomeData {
         .replace("&quot;", "\"").replace("&#39;", "'")
         .replace(Regex("\\s+"), " ").trim()
 
+    /**
+     * 海报说明不是简介：源 des/备注常是「布衣枭雄漫剧海报」这类生成海报的说明文案，
+     * 轮播文案区显示出来像假简介（Kimura 2026-12-25 真机指出）。短、无句读、以「海报」结尾
+     * 或与剧名相同才判为海报说明，真简介里提到海报的长句不受影响。
+     */
+    fun isPosterCaption(text: String, name: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty()) return false
+        if (t == name.trim()) return true
+        if (!t.endsWith("海报")) return false
+        if (t.any { it in "。！？；，、：:" }) return false
+        return t.length <= name.trim().length + 8 || t.length <= 16
+    }
+
+    /** 轮播简介兜底：源 des 去标签，海报说明当没有简介 */
+    fun heroDes(v: VodItem): String = cleanDes(v.des).takeUnless { isPosterCaption(it, v.name) }.orEmpty()
+
     /** 源评分：vod_score 优先，备注「评分:7.3」兜底（豆瓣推荐列表只有备注带分） */
     fun sourceRating(v: VodItem): String {
         val fromScore = v.score.trim().toDoubleOrNull()?.takeIf { it > 0 }
@@ -158,8 +175,10 @@ object RfwHomeData {
                 "name" to v.name,
                 "titleLogo" to tmdbArt?.logo.orEmpty(),
                 "pic" to v.pic,
-                // 备注只有「评分:x」时评分行已显星分，备注清空防元信息行重复「评分:7.3」
-                "remarks" to if (Regex("^评分[:：]?\\s*[0-9]+(?:\\.[0-9]+)?$").matches(v.note.trim())) "" else v.note,
+                // 备注只有「评分:x」时评分行已显星分，备注清空防元信息行重复「评分:7.3」；
+                // 备注是「xx海报」海报说明同样清空，轮播不拿它凑文案
+                "remarks" to if (Regex("^评分[:：]?\\s*[0-9]+(?:\\.[0-9]+)?$").matches(v.note.trim()) ||
+                    isPosterCaption(v.note, v.name)) "" else v.note,
                 "year" to (if (v.year > 0) v.year.toString() else v.yearText),
                 "typeName" to v.type,
                 "sourceName" to (siteNames[v.sourceKey] ?: ""),
@@ -198,10 +217,10 @@ object RfwHomeData {
                 "runtime" to tmdbArt?.runtime.orEmpty(),
                 "tagline" to tmdbArt?.tagline.orEmpty(),
                 // overview：TMDB 简介优先，无素材（红果短剧 TMDB 未收录）兜底源简介 des，去 HTML 标签
-                "overview" to tmdbArt?.overview.orEmpty().ifBlank { cleanDes(v.des) },
+                "overview" to tmdbArt?.overview.orEmpty().ifBlank { heroDes(v) },
                 "subtitle" to (tmdbArt?.let { it.tagline.ifBlank { it.overview } }.orEmpty()
-                    .ifBlank { cleanDes(v.des) }),
-                "des" to cleanDes(v.des),
+                    .ifBlank { heroDes(v) }),
+                "des" to heroDes(v),
             )
         }
 
