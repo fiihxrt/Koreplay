@@ -149,9 +149,17 @@ fun SettingsScreen(
     // 不认识的分组标题各自成组，放在「其他」前面
     val extensionEntries = remember { com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.settingsEntries }
     val knownGroups = setOf("内容源", "播放", "字幕", "个性化", "插件", "服务与存储", "其他")
-    // 自写插件（GD漫画/GD音乐/GD小说/GD刷刷/GD听书/汇璟，以后新增插件自动进「插件」分类）
-    val pluginTabs = remember { com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.navTabs }
-    fun extensionRows(group: String, before: Boolean) = extensionEntries.filter { it.group == group && (it.order < 0) == before }
+    // 自写插件（GD漫画/GD音乐/GD小说/GD刷刷/GD听书/汇璟，以后新增 gd* 自写插件自动进「插件」分类；
+    // 推荐/周历等非自写 tab 不进；插件卸载后 tab 不登记，行自然不出现）
+    fun isSelfWrittenPlugin(id: String) = id.startsWith("gd") || id.startsWith("huijing")
+    val pluginTabs = remember {
+        com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.navTabs
+            .filter { isSelfWrittenPlugin(it.id) }
+    }
+    // 自写插件在「插件」分类已有 tab 行，它登记的设置行（如个性化组里的 GD漫画/GD音乐…）不再重复显示
+    fun extensionRows(group: String, before: Boolean) = extensionEntries.filter {
+        it.group == group && (it.order < 0) == before && !isSelfWrittenPlugin(it.id)
+    }
     /** 本体最后一行后面还有扩展行时，它要画分隔线 */
     fun hasTrailing(group: String) = extensionRows(group, before = false).isNotEmpty()
     @Composable
@@ -327,9 +335,10 @@ fun SettingsScreen(
                 ExtensionRows("服务与存储", before = false)
             }
 
-            extensionEntries.map { it.group }.distinct().filter { it !in knownGroups }.forEach { group ->
+            extensionEntries.filter { !isSelfWrittenPlugin(it.id) }
+                .map { it.group }.distinct().filter { it !in knownGroups }.forEach { group ->
                 SettingsGroup(group) {
-                    val entries = extensionEntries.filter { it.group == group }
+                    val entries = extensionEntries.filter { it.group == group && !isSelfWrittenPlugin(it.id) }
                     entries.forEachIndexed { index, entry ->
                         SettingsRow(
                             icon = entry.icon,
