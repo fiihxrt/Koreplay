@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.github.tvbox.osc.mobile.ui.player.BackgroundPlaybackService
+import com.orhanobut.hawk.Hawk
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -88,7 +90,7 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 createTingWebView(ctx) { GdTingKeepAlive.onHistoryChanged?.invoke(it) }
                     .also { view ->
                         webView = view
-                        GdTingKeepAlive.retained = view
+                        GdTingKeepAlive.attach(ctx.applicationContext, view)
                         view.loadUrl("http://127.0.0.1:$port/Ting/")
                     }
             },
@@ -381,13 +383,22 @@ private object TingWebServer {
 }
 
 /**
- * GD听书保活（照 GD音乐 GdMusicKeepAlive）：WebView 实例保留不销毁，
- * 回壳子首页/切 tab 再进插件播放不断、迷你条还在；页面侧播放状态另有
- * localStorage 持久化（gdt_player），WebView 重建时恢复迷你条。
+ * GD听书永久保活（照 GD音乐 GdMusicKeepAlive）：WebView 实例保留不销毁，
+ * 回壳子首页/切 tab/切后台/锁屏播放不中断，再进迷你条还在；
+ * Handler 轮询页面播放状态写 Hawk，播放中启动壳子前台服务+媒体会话
+ * （通知栏/锁屏控制），暂停停服务；通知栏命令经 Hawk gdting_cmd 下发。
+ * 页面侧播放状态另有 localStorage 持久化（gdt_player），WebView 重建时恢复迷你条。
  */
 object GdTingKeepAlive {
     @Volatile var onHistoryChanged: ((Boolean) -> Unit)? = null
     @Volatile var retained: WebView? = null
+        private set
+    private var appContext: Context? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var polling = false
+    @Volatile private var title = ""
+    @Volatile private var playing = false
+    @Volatile private var serviceOn = false
 
     /** 切回插件恢复迷你条显示，不动播放。 */
     fun restoreMini(view: WebView) {
@@ -396,5 +407,57 @@ object GdTingKeepAlive {
                 "window.dispatchEvent(new Event('resize'));})()",
             null,
         )
+    }
+
+    fun attach(context: Context, view: WebView) {
+        appContext = context
+        retained = view
+        if (!polling) { polling = true; handler.post(poll) }
+    }
+
+    private val poll = object : Runnable {
+        override fun run() {
+            handler.postDelayed(this, 1000)
+            val view = retained ?: return
+            val cmd = runCatching { Hawk.get("gdting_cmd", "") }.getOrDefault("")
+            if (cmd.isNotEmpty()) {
+                runCatching { Hawk.delete("gdting_cmd") }
+                if (cmd in setOf("toggle", "next", "prev")) {
+                    view.evaluateJavascript("window.__gdtCmd&&__gdtCmd('$cmd')", null)
+                }
+            }
+            view.evaluateJavascript(
+                "window.__gdtState?__gdtState():'{}'",
+            ) { raw ->
+                runCatching {
+                    val json = JSONObject(org.json.JSONTokener(raw).nextValue().toString())
+                    val has = json.optBoolean("has")
+                    title = if (has) json.optString("title") else ""
+                    playing = has && json.optBoolean("playing")
+                    val state = JSONObject()
+                        .put("title", title)
+                        .put("ep", if (has) json.optInt("ep") else 0)
+                        .put("chName", if (has) json.optString("chName") else "")
+                        .put("cover", if (has) json.optString("cover") else "")
+                        .put("playing", playing)
+                    Hawk.put("gdting_state", state.toString())
+                    val ctx = appContext ?: return@runCatching
+                    if (playing && !serviceOn) {
+                        serviceOn = true
+                        BackgroundPlaybackService.enableMusic(
+                            ctx,
+                            title = { if (title.isBlank()) "GD听书" else title },
+                            isPlaying = { playing },
+                            play = { Hawk.put("gdting_cmd", "toggle") },
+                            pause = { Hawk.put("gdting_cmd", "toggle") },
+                            next = { Hawk.put("gdting_cmd", "next") },
+                        )
+                    } else if (!playing && serviceOn) {
+                        serviceOn = false
+                        BackgroundPlaybackService.disableMusic(ctx)
+                    }
+                }
+            }
+        }
     }
 }
