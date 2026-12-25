@@ -68,11 +68,11 @@ internal fun Modifier.rfwCardDeal(
                 } else {
                     // 海报部分照常画，底部标题条按 alpha 单独画一遍（落位尾段才淡入）
                     val split = size.height * (1f - RfwCardDealSpec.TITLE_STRIP_FRACTION)
-                    clipRect(bottom = split) { drawContent() }
+                    clipRect(bottom = split) { this@drawWithContent.drawContent() }
                     if (alpha > 0f) {
                         drawIntoCanvas { canvas ->
                             canvas.saveLayer(Rect(0f, split, size.width, size.height), Paint().apply { this.alpha = alpha })
-                            clipRect(top = split) { drawContent() }
+                            clipRect(top = split) { this@drawWithContent.drawContent() }
                             canvas.restore()
                         }
                     }
