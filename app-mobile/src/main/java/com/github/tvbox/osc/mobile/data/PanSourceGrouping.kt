@@ -80,7 +80,7 @@ return null
 * 分组时无网盘特征的线路归「其他」组，组序按各组首条线路的出现顺序。
 */
 internal fun panSourceGroups(sources: List<PlaySource>): List<PanSourceGroup>? {
-// 推荐聚合搜：线路带站源名时按站源分组，第一排站源、第二排该站源线路、第三排画质。
+// 推荐聚合搜四排：第一排站源、第二排网盘、第三排线路、第四排画质。
 // 单站源也出站源+线路两排，与聚合形态一致；无站源名的线路归「其他」不丢。
 if (sources.any { it.siteName.isNotBlank() }) {
 val grouped = LinkedHashMap<String, MutableList<Int>>()
@@ -110,6 +110,18 @@ grouped.getOrPut(name?: "其他") { mutableListOf()} += index
 return grouped.map { (name, indices) -> PanSourceGroup(name, indices)}
 }
 
+/** 聚合四排第二排：选中站源内按原线路网盘变体分组（夸克(免登)/百度(无限)/百度分开）；
+ * 非网盘线路归「其他」，第三排显示原线路名，不丢线路。 */
+internal fun aggregatePanGroups(sources: List<PlaySource>, indices: List<Int>): List<PanSourceGroup> {
+val grouped = LinkedHashMap<String, MutableList<Int>>()
+indices.forEach { index ->
+val source = sources[index]
+val name = panGroupName(source.origFlag.ifBlank { source.flag }) ?: "其他"
+grouped.getOrPut(name) { mutableListOf() } += index
+}
+return grouped.map { (name, list) -> PanSourceGroup(name, list) }
+}
+
 /** 当前线路所在组下标；sourceIndex 越界时回第一组 */
 internal fun panGroupIndex(groups: List<PanSourceGroup>, sourceIndex: Int): Int =
 groups.indexOfFirst { sourceIndex in it.sourceIndices}.takeIf { it >= 0}?: 0
@@ -120,9 +132,10 @@ groups.indexOfFirst { sourceIndex in it.sourceIndices}.takeIf { it >= 0}?: 0
  * 夸克免登 → 正片，光鸭云磁 → 云磁）。非网盘线原样返回。
  * 第一排已显示网盘组，第二排再带变体名是重复（Kimura 2026-12-25 真机）。
  */
-/** 聚合线路第二排显示原线路名（flag 是「站源名·原线路」）；普通线路走纯名剥离 */
+/** 聚合线路第三排显示纯名：原线路「变体·纯名」剥变体（第二排已显示网盘），
+ * 旧 flag 派生纯名（夸克(免登)→正片）；非网盘原样。普通线路同理。 */
 internal fun panLineLabel(source: PlaySource): String =
-if (source.siteName.isNotBlank()) source.origFlag.ifBlank { source.flag } else panLineLabel(source.flag)
+if (source.siteName.isNotBlank()) panLineLabel(source.origFlag.ifBlank { source.flag }) else panLineLabel(source.flag)
 
 internal fun panLineLabel(flag: String): String {
 val t = flag.trim()

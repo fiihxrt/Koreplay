@@ -50,6 +50,7 @@ import com.github.tvbox.osc.mobile.data.EpisodeDisplayMode
 import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.QualityItem
+import com.github.tvbox.osc.mobile.data.aggregatePanGroups
 import com.github.tvbox.osc.mobile.data.panGroupIndex
 import com.github.tvbox.osc.mobile.data.panLineLabel
 import com.github.tvbox.osc.mobile.tmdb.TmdbApi
@@ -112,8 +113,22 @@ internal fun ModernSourceSelector(
                 )
             }
         }
+        var indices = groups[groupIndex].sourceIndices
+        if (groups[groupIndex].aggregate) {
+            val panSub = aggregatePanGroups(sources, indices)
+            val panIndex = panGroupIndex(panSub, selected)
+            Spacer(Modifier.height(16.dp))
+            ChipSection("网盘", "${panSub.size} 个", Modifier) {
+                items(panSub.size) { index ->
+                    val group = panSub[index]
+                    ModernChip(label = group.name, selected = index == panIndex,
+                        onClick = { if (selected !in group.sourceIndices) onSelect(group.sourceIndices.first()) },
+                        height = 34.dp)
+                }
+            }
+            indices = panSub[panIndex].sourceIndices
+        }
         Spacer(Modifier.height(16.dp))
-        val indices = groups[groupIndex].sourceIndices
         ChipSection("线路", "${indices.size} 条", Modifier) {
             items(indices.size) { position -> ModernSourceChip(sources, indices[position], selected, onSelect, pureLabel = true) }
         }

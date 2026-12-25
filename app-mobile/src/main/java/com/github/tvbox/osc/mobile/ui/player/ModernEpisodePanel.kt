@@ -51,6 +51,7 @@ import com.github.tvbox.osc.mobile.ui.detail.ModernEpisodeCard
 import com.github.tvbox.osc.mobile.data.EpisodeMeta
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.QualityItem
+import com.github.tvbox.osc.mobile.data.aggregatePanGroups
 import com.github.tvbox.osc.mobile.data.panGroupIndex
 import com.github.tvbox.osc.mobile.data.panLineLabel
 import com.github.tvbox.osc.mobile.data.panSourceGroups
@@ -130,7 +131,19 @@ internal fun ModernEpisodePanel(
                     )
                 }
             }
-            val indices = panGroups[groupIndex].sourceIndices
+            var indices = panGroups[groupIndex].sourceIndices
+            if (panGroups[groupIndex].aggregate) {
+                val panSub = aggregatePanGroups(sources, indices)
+                val panIndex = panGroupIndex(panSub, sourceIndex)
+                ChipRow {
+                    items(panSub.size) { index ->
+                        val group = panSub[index]
+                        ModernChip(group.name, index == panIndex,
+                            onClick = { if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first()) })
+                    }
+                }
+                indices = panSub[panIndex].sourceIndices
+            }
             ChipRow {
                 items(indices.size) { position -> ModernPanelSourceChip(sources, indices[position], sourceIndex, onSelectSource, pureLabel = true) }
             }

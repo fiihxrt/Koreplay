@@ -77,6 +77,7 @@ import com.github.tvbox.osc.mobile.ui.detail.icon
 import com.orhanobut.hawk.Hawk
 import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
+import com.github.tvbox.osc.mobile.data.aggregatePanGroups
 import com.github.tvbox.osc.mobile.data.panGroupIndex
 import com.github.tvbox.osc.mobile.data.panLineLabel
 import com.github.tvbox.osc.mobile.data.panSourceGroups
@@ -242,7 +243,21 @@ internal fun EpisodePanel(
                         if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
                     },
                 )
-                val indices = panGroups[groupIndex].sourceIndices
+                // 聚合四排：站源与线路之间加网盘排；网盘三排不加
+                var indices = panGroups[groupIndex].sourceIndices
+                if (panGroups[groupIndex].aggregate) {
+                    val panSub = aggregatePanGroups(sources, indices)
+                    val panIndex = panGroupIndex(panSub, sourceIndex)
+                    PanelChipRow(
+                        label = "网盘",
+                        chips = panSub.mapIndexed { index, group -> PanelChip(group.name, index == panIndex) },
+                        onPick = { index ->
+                            val group = panSub[index]
+                            if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
+                        },
+                    )
+                    indices = panSub[panIndex].sourceIndices
+                }
                 PanelChipRow(
                     label = "线路",
                     chips = indices.map { index ->
@@ -506,8 +521,22 @@ private fun CompactEpisodeOptions(
                         if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
                     }))
             }
+            var lineIndices = groups[groupIndex].sourceIndices
+            if (groups[groupIndex].aggregate) {
+                val panSub = aggregatePanGroups(sources, lineIndices)
+                val panIndex = panGroupIndex(panSub, sourceIndex)
+                add(CompactEpisodeOption("agg-pan-label", "网盘"))
+                panSub.forEachIndexed { index, group ->
+                    add(CompactEpisodeOption("agg-pan-" + index, group.name,
+                        selected = index == panIndex,
+                        onClick = {
+                            if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
+                        }))
+                }
+                lineIndices = panSub[panIndex].sourceIndices
+            }
             add(CompactEpisodeOption("sources-label", "线路"))
-            groups[groupIndex].sourceIndices.forEach { index ->
+            lineIndices.forEach { index ->
                 val source = sources[index]
                 add(CompactEpisodeOption("source-" + index, panLineLabel(source).ifBlank { "线路" + (index + 1) },
                     selected = index == sourceIndex, warning = source.episodes.isEmpty(),

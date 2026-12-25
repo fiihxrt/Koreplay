@@ -65,9 +65,20 @@ class PanSourceGroupingTest {
         assertEquals(listOf(0, 1), groups[0].sourceIndices)
         assertEquals(listOf(2), groups[1].sourceIndices)
         assertEquals(true, groups[0].aggregate)
-        // 第二排显示原线路名，播放用原 flag
-        assertEquals("夸克·正片", panLineLabel(sources[0]))
+        // 四排：第二排网盘子分组，第三排纯名，播放用原 flag
+        val pan = aggregatePanGroups(sources, groups[0].sourceIndices)
+        assertEquals(listOf("夸克", "百度"), pan.map { it.name })
+        assertEquals(listOf(listOf(0), listOf(1)), pan.map { it.sourceIndices })
+        assertEquals(listOf("其他"), aggregatePanGroups(sources, groups[1].sourceIndices).map { it.name })
+        assertEquals("正片", panLineLabel(sources[0]))
         assertEquals("夸克·正片", sources[0].playFlag)
         assertEquals("官方线", panLineLabel(sources[2]))
+        // 旧 flag 变体分开：夸克(免登)/百度(无限)/百度 三组，纯名派生正片
+        val old = listOf("夸克(免登)", "百度(无限)", "百度").mapIndexed { i, f ->
+            PlaySource("花卷·$f", emptyList(), siteName = "花卷", siteKey = "c", origFlag = f)
+        }
+        assertEquals(listOf("夸克免登", "百度无限", "百度"),
+            aggregatePanGroups(old, old.indices.toList()).map { it.name })
+        assertEquals(listOf("正片", "正片", "正片"), old.map { panLineLabel(it) })
     }
 }

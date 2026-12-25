@@ -165,6 +165,7 @@ import com.github.tvbox.osc.mobile.data.LoadPhase
 import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.VodItem
+import com.github.tvbox.osc.mobile.data.aggregatePanGroups
 import com.github.tvbox.osc.mobile.data.panGroupIndex
 import com.github.tvbox.osc.mobile.data.panLineLabel
 import com.github.tvbox.osc.mobile.data.panSourceGroups
@@ -2215,10 +2216,25 @@ private fun SourceSelector(
                     )
                 }
             }
+            var indices = groups[groupIndex].sourceIndices
+            if (groups[groupIndex].aggregate) {
+                val panSub = aggregatePanGroups(sources, indices)
+                val panIndex = panGroupIndex(panSub, selected)
+                Spacer(Modifier.height(ItemTopGap))
+                SelectorTitle("网盘", immersive)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(panSub.size) { index ->
+                        val group = panSub[index]
+                        SourceChip(label = group.name, isSelected = index == panIndex, warning = false,
+                            onClick = { if (selected !in group.sourceIndices) onSelect(group.sourceIndices.first()) })
+                    }
+                }
+                indices = panSub[panIndex].sourceIndices
+            }
             Spacer(Modifier.height(ItemTopGap))
             SelectorTitle("线路", immersive)
             Spacer(Modifier.height(8.dp))
-            val indices = groups[groupIndex].sourceIndices
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(indices.size) { position ->
                     val index = indices[position]
