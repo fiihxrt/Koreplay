@@ -90,6 +90,10 @@ jobs:
             sleep 60
             [ "$i" = 4 ] && exit 1
           done
+      - name: Contract self-test plugins against this host
+        run: |
+          APK=$(find app-mobile/build/outputs/apk -name '*.apk' | head -1)
+          python3 tools/ci/check-plugin-contracts.py "$APK" app-mobile/build/outputs/mobile-plugins
       - name: Collect APK and plugins into repo layout
         run: |
           # Keep the previous plugins-dist generation: catalog URLs are
@@ -159,7 +163,7 @@ jobs:
                   'sha256': digest,
               }
               # 汇璟/GD音乐与本体同批升版，minHost 绑当前本体，先升本体再装插件
-              if pid in ('huijing', 'gdmusic', 'gdcomic'):
+              if pid in ('ui', 'huijing', 'gdmusic', 'gdcomic'):
                   ver['minHostVersion'] = json.load(open('tools/plugin-api/versions.json'))['hostVersion']
               entry['versions'].append(ver)
           ordered = [entries[k] for k in names if k in entries] + \
