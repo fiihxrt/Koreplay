@@ -35,10 +35,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -178,12 +178,12 @@ private suspend fun fetchHubAiPicks(historyTitles: List<String>, favoriteTitles:
         val request = Request.Builder()
             .url(hubAiEndpoint(HubAiStore.baseUrl))
             .header("Authorization", "Bearer ${HubAiStore.apiKey()}")
-            .post(body.toRequestBody("application/json".toMediaType()))
+            .post(RequestBody.create(MediaType.parse("application/json"), body))
             .build()
         client.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
+            val text = response.body()?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw IllegalStateException("接口返回 ${response.code}：${text.take(200)}")
+                throw IllegalStateException("接口返回 ${response.code()}：${text.take(200)}")
             }
             val content = JSONObject(text)
                 .optJSONArray("choices")?.optJSONObject(0)

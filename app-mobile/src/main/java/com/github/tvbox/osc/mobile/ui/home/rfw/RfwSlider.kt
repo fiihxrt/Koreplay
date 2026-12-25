@@ -10,7 +10,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.changedToUpOrCanceled
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import kotlin.math.round
@@ -74,7 +73,7 @@ internal fun RfwSlider(e: RfwElement, modifier: Modifier) {
                 while (!done) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (change.changedToUpOrCanceled()) {
+                    if (!change.pressed) {
                         apply(change.position.x, force = true)
                         done = true
                     } else {
