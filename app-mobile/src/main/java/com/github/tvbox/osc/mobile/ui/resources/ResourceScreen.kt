@@ -289,7 +289,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                     val req = Request.Builder().url(url).header("Range", "bytes=0-0")
                         .apply { item.live?.ua?.takeIf { it.isNotBlank() }?.let { header("User-Agent", it) } }
                         .build()
-                    client.newCall(req).execute().use { it.isSuccessful || it.code == 416 }
+                    client.newCall(req).execute().use { it.isSuccessful || it.code() == 416 }
                 }
                 else -> {
                     val file = LocalConfig.fromApi(url) ?: File(url)
