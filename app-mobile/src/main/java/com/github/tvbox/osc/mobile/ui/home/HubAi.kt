@@ -96,10 +96,20 @@ object HubAiStore {
         get() = runCatching { Hawk.get<String>(KEY_SUB_TARGET, "zh-CN") }.getOrNull().orEmpty().ifBlank { "zh-CN" }
         set(value) { runCatching { Hawk.put(KEY_SUB_TARGET, value) } }
 
-    /** 双语显示：开=译文在上原文在下一起显示，关=只显示译文 */
+    /**
+     * 双语显示：开=译文在上原文在下一起显示，关=只显示译文。
+     * 与 AI 翻译开关互相独立；包一层 Compose 状态，面板里切换即时刷新，
+     * 不包状态时点了界面不重组、看起来像和翻译开关互斥。
+     */
+    private val subBilingualState = mutableStateOf(
+        runCatching { Hawk.get<Boolean>(KEY_SUB_BILINGUAL, true) }.getOrNull() ?: true
+    )
     var subBilingual: Boolean
-        get() = runCatching { Hawk.get<Boolean>(KEY_SUB_BILINGUAL, true) }.getOrNull() ?: true
-        set(value) { runCatching { Hawk.put(KEY_SUB_BILINGUAL, value) } }
+        get() = subBilingualState.value
+        set(value) {
+            subBilingualState.value = value
+            runCatching { Hawk.put(KEY_SUB_BILINGUAL, value) }
+        }
 
     /** 本地 Ollama / 局域网地址可不填密钥，其余服务商必须有密钥才算已配置 */
     val configured: Boolean

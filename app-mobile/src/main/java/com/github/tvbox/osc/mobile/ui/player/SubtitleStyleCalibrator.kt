@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -101,7 +103,7 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                             if (centered) "中轴线居中 ✓" else "水平 ${if (session.subtitleOffsetXDp > 0) "+" else ""}${session.subtitleOffsetXDp}",
                         color = Color(0xFF9AA0A6), fontSize = 11.sp,
                     )
-                    Text("单指拖拽位置(中轴吸附) · 双指捏合字号", color = Color(0xFF9AA0A6), fontSize = 11.sp)
+                    Text("单指拖拽位置(中轴吸附) · 双指捏合字号", color = Color(0xFF9AA0A6), fontSize = 11.sp, maxLines = 1, softWrap = false)
                 }
                 TextButton(onClick = { session.resetSubtitleStyle() }) {
                     Text("重置", color = Color.White)
@@ -181,7 +183,7 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
                 } else {
                     "高度 ${session.subtitleBottomDp}dp · 水平 ${session.subtitleOffsetXDp} · 字号 ${session.subtitleSize} · 粗细 ${session.subtitleWeight}"
                 },
-                color = CalGreen, fontSize = 12.sp,
+                color = CalGreen, fontSize = 12.sp, maxLines = 1, softWrap = false,
                 modifier = Modifier.clip(RoundedCornerShape(50))
                     .border(1.dp, CalGreen, RoundedCornerShape(50))
                     .padding(horizontal = 14.dp, vertical = 4.dp),
@@ -239,29 +241,21 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
 private fun CalSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(34.dp)) {
         Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.width(40.dp))
-        val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-        Canvas(
-            Modifier.weight(1f).height(28.dp)
-                .pointerInput(range) {
-                    fun emit(x: Float) {
-                        val f = (x / size.width).coerceIn(0f, 1f)
-                        onChange(range.start + f * (range.endInclusive - range.start))
-                    }
-                    detectDragGestures(
-                        onDragStart = { emit(it.x) },
-                        onDrag = { change, _ -> change.consume(); emit(change.position.x) },
-                    )
-                }
-        ) {
-            val cy = size.height / 2f
-            drawLine(Color(0xFF444444), Offset(0f, cy), Offset(size.width, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(CalOrange, Offset(0f, cy), Offset(size.width * fraction, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(Color.White, radius = 8.dp.toPx(), center = Offset(size.width * fraction, cy))
-        }
+        // 原生 Slider：自绘 Canvas 拖动会被面板 verticalScroll 抢走，数值不动
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            valueRange = range,
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = CalOrange,
+                inactiveTrackColor = Color(0xFF444444),
+            ),
+        )
         Text("${value.roundToInt()}", color = CalOrange, fontSize = 14.sp, modifier = Modifier.width(36.dp), textAlign = TextAlign.End)
     }
 }
-
 
 @Composable
 private fun CalNumber(label: String, value: Int, modifier: Modifier, onCommit: (Int) -> Unit) {
