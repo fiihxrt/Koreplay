@@ -65,7 +65,8 @@ fun NovelScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             onBack?.invoke()
         }
     }
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF4F5F8))) // 铺满含导航栏区不缩 WebView，底栏胶囊 safe-area 在页面内让位，无白边 {
+    // 铺满含导航栏区不缩 WebView，底栏胶囊 safe-area 在页面内让位，无白边
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF4F5F8))) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
