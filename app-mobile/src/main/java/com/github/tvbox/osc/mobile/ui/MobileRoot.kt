@@ -1015,9 +1015,12 @@ fun MobileRoot() {
                 }
                 val density = LocalDensity.current
                 val imeVisible = WindowInsets.ime.getBottom(density) > 0
-                val showNav = !liveFullscreen && tab != Tab.ShortDrama && !imeVisible &&
+                // 原生逻辑：导航栏只属于 Tabs 页，进子页/详情/播放（独立 Page）自然没有；
+                // 页面转场期间 Tabs 分支与子页同时在场，showNav 若只看 tab 状态，
+                // 底栏会在转场中叠到子页内容上（设置子页返回时实测），转场跑完才露。
+                val showNav = page == Page.Tabs && !transition.isRunning &&
+                    !liveFullscreen && tab != Tab.ShortDrama && !imeVisible &&
                     !(homeSubPage && tab == Tab.Home) && !hideAppNavigation && !homeNavDoubleTapHidden &&
-                    com.github.tvbox.osc.mobile.ui.adaptive.AppNavigationHideRequests.count == 0 &&
                     tab.extension?.hideShellNavigation != true
                 val endRail = customNav && navigationConfig.railOnRight
                 val railSize = if (customNav) navigationConfig.railWidthDp.dp else NavRailWidth

@@ -31,7 +31,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,11 +44,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -66,6 +68,15 @@ private val CalGreen = Color(0xFF2ECC71)
  */
 @Composable
 fun SubtitleStyleCalibrator(onDone: () -> Unit) {
+    // 照原生写法藏壳子导航栏：MobileRoot 在 Tabs 页提供 LocalSetAppNavigationHidden，
+    // 子页面 LaunchedEffect 把 hideAppNavigation 置真，showNav 随之关（原生 RecommendScreen 同款）。
+    // 调校层自己发，播放页/设置页两个入口都覆盖；详情页是独立 Page 本来就没有导航栏。
+    val setAppNavigationHidden = com.github.tvbox.osc.mobile.ui.adaptive.LocalSetAppNavigationHidden.current
+    androidx.compose.runtime.LaunchedEffect(setAppNavigationHidden) { setAppNavigationHidden(true) }
+    DisposableEffect(setAppNavigationHidden) {
+        onDispose { setAppNavigationHidden(false) }
+    }
+    BackHandler { onDone() }
     val store = SubtitleStyleStore
     val density = LocalDensity.current
     var showNumeric by remember { mutableStateOf(false) }
@@ -271,26 +282,32 @@ private fun CalNumber(label: String, value: Int, modifier: Modifier, onCommit: (
     )
 }
 
-/** 预览字粗细：填充层 + 同色描边层叠加，描边宽随粗细 0..100 连续变化。 */
+/** 预览字粗细：单层 FILL_AND_STROKE 同色描边加粗（照弹幕编辑器写法）。
+ * 以前填充层+描边层两个 Text 叠加，真机两层错位出重影；单层同位置绘制不重影。 */
 @Composable
 private fun WeightedPreviewText(text: String, color: Color, fontSizeSp: Float, weight: Int) {
     val density = LocalDensity.current
-    val strokePx = with(density) { fontSizeSp.sp.toPx() } * (weight.coerceIn(0, 100) / 100f) * 0.07f
-    Box(contentAlignment = Alignment.Center) {
-        if (strokePx > 0.5f) {
-            Text(
-                text, textAlign = TextAlign.Center,
-                style = TextStyle(
-                    color = color, fontSize = fontSizeSp.sp,
-                    fontWeight = FontWeight.Bold,
-                    drawStyle = Stroke(width = strokePx),
-                ),
-            )
-        }
-        Text(
-            text, color = color, textAlign = TextAlign.Center,
-            fontSize = fontSizeSp.sp,
-            fontWeight = if (weight >= 50) FontWeight.Bold else FontWeight.Normal,
-        )
+    val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    val textSizePx = with(density) { fontSizeSp.sp.toPx() }
+    val strokePx = textSizePx * (weight.coerceIn(0, 100) / 100f) * 0.07f
+    val widthPx = remember(text, textSizePx, weight) {
+        paint.typeface = if (weight >= 50) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+        paint.textSize = textSizePx
+        paint.measureText(text)
+    }
+    Canvas(
+        Modifier
+            .width(with(density) { (widthPx + strokePx * 2).toDp() })
+            .height(with(density) { (textSizePx * 1.35f).toDp() })
+    ) {
+        paint.typeface = if (weight >= 50) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+        paint.textSize = textSizePx
+        paint.color = color.toArgb()
+        paint.style = android.graphics.Paint.Style.FILL_AND_STROKE
+        paint.strokeWidth = strokePx
+        paint.strokeJoin = android.graphics.Paint.Join.ROUND
+        val x = (size.width - paint.measureText(text)) / 2f
+        val y = size.height / 2f - (paint.ascent() + paint.descent()) / 2f
+        drawContext.canvas.nativeCanvas.drawText(text, x, y, paint)
     }
 }

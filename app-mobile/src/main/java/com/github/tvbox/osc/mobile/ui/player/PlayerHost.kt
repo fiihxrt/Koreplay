@@ -662,12 +662,13 @@ fun PlayerHost(
         if (session.showSubtitleCalibrator) controls = false
     }
     // 播放全屏/弹层/调校层打开时藏壳子底栏，不叠压预览字幕；都关了恢复
-    val hideShellNav = fullscreen || sheet != PlayerSheet.None || session.showSubtitleCalibrator
-    DisposableEffect(hideShellNav) {
-        if (hideShellNav) com.github.tvbox.osc.mobile.ui.adaptive.AppNavigationHideRequests.acquire()
-        onDispose {
-            if (hideShellNav) com.github.tvbox.osc.mobile.ui.adaptive.AppNavigationHideRequests.release()
-        }
+    val hideShellNav = fullscreen || sheet != PlayerSheet.None // 调校层自己发藏栏请求，覆盖设置页入口
+    // 照原生 LocalSetAppNavigationHidden：状态归 MobileRoot 的 hideAppNavigation 管，
+    // 不用全局引用计数（计数会和页面/tab 的 remember 状态脱节、漏发入口就失效）。
+    val setAppNavigationHidden = com.github.tvbox.osc.mobile.ui.adaptive.LocalSetAppNavigationHidden.current
+    LaunchedEffect(hideShellNav, setAppNavigationHidden) { setAppNavigationHidden(hideShellNav) }
+    DisposableEffect(setAppNavigationHidden) {
+        onDispose { setAppNavigationHidden(false) }
     }
     if (session.showSubtitleCalibrator) {
         // 返回逐级：调校层开着先只关调校回播放，不退详情/主页。
