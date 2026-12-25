@@ -68,7 +68,9 @@ fun ComicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             onBack?.invoke()
         }
     }
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF4F5F8)).padding(bottom = bottomPadding)) {
+    // 铺满含导航栏区：不加 bottom padding（否则胶囊下方露白条），
+    // 页面底栏靠 CSS safe-area-inset-bottom 让位，背景与页面同色。
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF4F5F8))) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
