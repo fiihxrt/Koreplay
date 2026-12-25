@@ -361,7 +361,7 @@ private fun displayUrl(url: String): String = com.github.tvbox.osc.mobile.ui.loc
 // ---------------------------------------------------------------- 编辑
 
 @Composable
-private fun LiveConfigEditor(
+internal fun LiveConfigEditor(
     original: LiveConfigEntry?,
     onDismiss: () -> Unit,
     onSave: (LiveConfigEntry, Boolean) -> Unit,

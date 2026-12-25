@@ -77,11 +77,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
@@ -216,8 +218,9 @@ private class Tab private constructor(
         val Home = Tab("home", "首页", Icons.Outlined.Home, Icons.Rounded.Home, 0)
         val Channel = Tab("channel", "频道", Icons.Outlined.LiveTv, Icons.Rounded.LiveTv, 30)
         val ShortDrama = Tab("shortDrama", "短剧", Icons.Outlined.Movie, Icons.Rounded.Movie, 40)
+        val Resources = Tab("resources", "资源", Icons.Outlined.Layers, Icons.Rounded.Layers, 90)
         val Settings = Tab("settings", "设置", Icons.Outlined.Settings, Icons.Rounded.Settings, 100)
-        private val builtins = listOf(Home, Channel, ShortDrama, Settings)
+        private val builtins = listOf(Home, Channel, ShortDrama, Resources, Settings)
 
         fun of(tab: com.github.tvbox.osc.mobile.extension.NavTab) =
             Tab("ext:" + tab.id, tab.label, tab.icon, tab.activeIcon, tab.order, tab)
@@ -1247,6 +1250,7 @@ fun MobileRoot() {
                                             "home" -> 0xe4ce
                                             "channel" -> 0xe387
                                             "shortDrama" -> 0xe40d
+                                            "resources" -> 0xe53b
                                             "settings" -> 0xe57f
                                             else -> 0xe08f
                                         },
@@ -1267,6 +1271,11 @@ fun MobileRoot() {
                                 active = tab == Tab.ShortDrama && page == Page.Tabs && !showApiPicker && tmdbStack.isEmpty(),
                                 onExit = { tab = Tab.Home },
                                 onOpenApi = { showApiPicker = true },
+                            )
+
+                            Tab.Resources -> com.github.tvbox.osc.mobile.ui.resources.ResourceScreen(
+                                onApplied = { activity?.let { homeVm.load(it, force = true) } },
+                                apiVm = apiVm,
                             )
 
                             Tab.Settings -> SettingsScreen(
