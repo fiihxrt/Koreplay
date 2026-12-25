@@ -10,7 +10,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +64,8 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             onBack?.invoke()
         }
     }
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF4F5F8)).padding(bottom = bottomPadding)) {
+    // 铺满含导航栏区不缩 WebView，底栏胶囊 safe-area 在页面内让位，无白条（照 GD小说）
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFF4F5F8))) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -143,7 +143,7 @@ private fun createTingWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.2"
+private const val PLUGIN_CACHE_VERSION = "1.0.3"
 
 private object TingWebServer {
     @Volatile private var port = 0
