@@ -221,17 +221,19 @@ fun SettingsScreen(
             // 单列时排在「播放」之后、「个性化」之前；宽屏双栏时在右栏顶部，和左栏高度更接近
             SettingsGroup(
                 "字幕",
-                footer = "字幕翻译在播放器字幕面板里也能一键开关，切换即时生效；字号、上移和样式下次起播生效。" +
-                    "译文联网获取，翻不了时只显示原文，不影响播放。",
+                footer = "字号、上移和样式下次起播生效。AI 翻译在播放器字幕面板里一键开关。",
             ) {
                 ExtensionRows("字幕", before = true)
-                SettingsSwitchRow(
-                    title = "字幕翻译（双语）",
+                SettingsRow(
                     icon = Icons.Rounded.Subtitles,
-                    iconColor = SettingsTint.Teal,
-                    subtitle = "外挂 / 内嵌外文字幕下方补一行中文译文；已是中文的字幕不重复翻译",
-                    checked = PlaybackPrefs.subtitleTranslate,
-                    onCheckedChange = { PlaybackPrefs.subtitleTranslate = it },
+                    iconColor = SettingsTint.Blue,
+                    title = "在线字幕搜刮凭据",
+                    value = onlineSubTick.let {
+                        if (com.github.tvbox.osc.mobile.ui.player.OnlineSubtitleStore.configured)
+                            "已配置" else "未配置"
+                    },
+                    onClick = { showOnlineSubCredential = true },
+                    divider = hasTrailing("字幕"),
                 )
                 SettingsBlock {
                     SettingsSlider(
@@ -267,17 +269,6 @@ fun SettingsScreen(
                     subtitle = "给字幕加描边，亮背景下更清楚",
                     checked = subtitleStyle.stroke,
                     onCheckedChange = { on -> updateSubtitleStyle { Hawk.put("mobile_sub_stroke", on) } },
-                )
-                SettingsRow(
-                    icon = Icons.Rounded.Subtitles,
-                    iconColor = SettingsTint.Blue,
-                    title = "在线字幕搜刮凭据",
-                    value = onlineSubTick.let {
-                        if (com.github.tvbox.osc.mobile.ui.player.OnlineSubtitleStore.configured)
-                            "已配置" else "未配置"
-                    },
-                    onClick = { showOnlineSubCredential = true },
-                    divider = hasTrailing("字幕"),
                 )
                 ExtensionRows("字幕", before = false)
             }

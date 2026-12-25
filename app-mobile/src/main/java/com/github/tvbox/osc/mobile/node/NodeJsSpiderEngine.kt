@@ -679,6 +679,14 @@ object NodeJsSpiderEngine : NodePlugin {
 
     /** 停止本地登记和管理器中除目标接口外的所有 Worker。 */
     private suspend fun stopOtherWorkersLocked(target: String) {
+        // 先记下旧包占的固定端口，停完等端口真释放再启动新包；
+        // 子进程（sing-box/PanSou 等）不随 Worker 退出，占着端口时回收。
+        val occupiedBefore = collectOccupiedPorts(cacheDirFor(App.getInstance(), target), 0)
+            .filter { port ->
+                // 目标包自己常驻复用时它的端口不算占用，别等自己释放/误杀子进程
+                val self = runningInstances[target]
+                self == null || (port != self.port && port != self.messagePort)
+            }.toSet()
         runningInstances.keys
             .filter { it != target }
             .toList()
@@ -687,6 +695,15 @@ object NodeJsSpiderEngine : NodePlugin {
                     .onFailure { Log.w(TAG, "stop old node worker failed url=$oldUrl: ${it.message}") }
             }
         NodeServiceManager.stopOtherServices(serviceId(target))
+        if (occupiedBefore.isNotEmpty()) {
+            var still = waitPortsFree(occupiedBefore, 5_000L)
+            if (still.isNotEmpty()) {
+                Log.w(TAG, "ports still occupied after stopping other workers: $still, killing package child processes")
+                killPackageChildProcesses()
+                still = waitPortsFree(still.toSet(), 3_000L)
+                if (still.isNotEmpty()) Log.w(TAG, "ports still occupied after killing children: $still")
+            }
+        }
     }
 
     /** Ports the stale workers were seen listening on, minus our own message servers. */

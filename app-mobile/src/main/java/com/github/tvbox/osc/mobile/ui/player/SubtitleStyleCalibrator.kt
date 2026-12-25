@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +62,18 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
     val density = LocalDensity.current
     var showNumeric by remember { mutableStateOf(false) }
     val centered = session.subtitleOffsetXDp == 0
-    Box(Modifier.fillMaxSize()) {
+    // 全屏拦截：根层消费所有未被子控件消费的指针事件（Final pass），
+    // 滑杆/按钮先收到，空白处拖动也不穿透到底层播放器触发 seek。
+    Box(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    event.changes.forEach { it.consume() }
+                }
+            }
+        },
+    ) {
         // 中轴虚线（用细条近似）
         Box(
             Modifier.align(Alignment.TopCenter).fillMaxSize().padding(horizontal = 0.dp),
@@ -69,7 +83,9 @@ fun SubtitleStyleCalibrator(session: PlayerSession, onDone: () -> Unit) {
         }
         Column(
             Modifier.align(Alignment.TopCenter).padding(top = 24.dp, start = 16.dp, end = 16.dp)
-                .width(560.dp).clip(RoundedCornerShape(24.dp)).background(CalPanel)
+                .fillMaxWidth().widthIn(max = 560.dp)
+                .clip(RoundedCornerShape(24.dp)).background(CalPanel)
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -379,19 +379,11 @@ fun PlayerHost(
         }
         AndroidView(factory = { session.host }, modifier = Modifier.fillMaxSize())
 
-        if (session.showSubtitleCalibrator) {
-            SubtitleStyleCalibrator(session) {
-                session.setSubtitleTextSize(session.subtitleSize)
-                session.applySubtitleWeight(session.subtitleWeight)
-                session.applySubtitleBottomDp(session.subtitleBottomDp)
-                session.applySubtitleOffsetX(session.subtitleOffsetXDp)
-                session.showSubtitleCalibrator = false
-            }
-        }
-
+        // 调校层在主 Box 之后渲染（见下方），手势层调校期间停用，
+        // 否则排在后面的 GestureLayer 盖住调校层，拖滑杆/预览全被当成快进快退。
         GestureLayer(
             session = session,
-            enabled = started && !locked && !pip,
+            enabled = started && !locked && !pip && !session.showSubtitleCalibrator,
             fullscreen = fullscreen,
             onToggleControls = { controls = !controls },
             onHud = { hud = it },
@@ -655,6 +647,21 @@ fun PlayerHost(
                     .background(Color.Black.copy(alpha = 0.55f))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
+        }
+    }
+
+    LaunchedEffect(session.showSubtitleCalibrator) {
+        if (session.showSubtitleCalibrator) controls = false
+    }
+    if (session.showSubtitleCalibrator) {
+        Box(Modifier.fillMaxSize().zIndex(4f)) {
+            SubtitleStyleCalibrator(session) {
+                session.setSubtitleTextSize(session.subtitleSize)
+                session.applySubtitleWeight(session.subtitleWeight)
+                session.applySubtitleBottomDp(session.subtitleBottomDp)
+                session.applySubtitleOffsetX(session.subtitleOffsetXDp)
+                session.showSubtitleCalibrator = false
+            }
         }
     }
 
