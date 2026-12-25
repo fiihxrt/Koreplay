@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -97,7 +98,7 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             onBack?.invoke()
         }
     }
-    Box(Modifier.fillMaxSize().padding(bottom = bottomPadding)) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(bottom = bottomPadding)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -137,6 +138,7 @@ private fun createAmWebView(
     // 照壳子原生 WebHome（NodeWebviewScreen.configure）：AndroidView 默认
     // WRAP_CONTENT 会让 WebView 把 CSS 布局视口高度固定为 0，页面整屏白屏
     // （1.0.9/1.0.10 真机白屏根因）。必须 MATCH_PARENT。
+    setBackgroundColor(android.graphics.Color.BLACK)
     layoutParams = android.view.ViewGroup.LayoutParams(
         android.view.ViewGroup.LayoutParams.MATCH_PARENT,
         android.view.ViewGroup.LayoutParams.MATCH_PARENT,

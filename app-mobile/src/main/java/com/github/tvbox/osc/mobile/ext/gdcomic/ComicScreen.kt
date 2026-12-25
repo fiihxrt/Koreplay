@@ -7,6 +7,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -67,7 +68,7 @@ fun ComicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             onBack?.invoke()
         }
     }
-    Box(Modifier.fillMaxSize().padding(bottom = bottomPadding)) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(bottom = bottomPadding)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -85,6 +86,7 @@ private fun createComicWebView(context: Context, onHistoryChanged: (Boolean) -> 
     WebView(context).apply {
         // 照壳子原生 WebHome / GD音乐：AndroidView 默认 WRAP_CONTENT 会让
         // CSS 布局视口高度为 0 整屏白屏，必须 MATCH_PARENT。
+        setBackgroundColor(android.graphics.Color.BLACK)
         layoutParams = android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
