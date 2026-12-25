@@ -53,7 +53,7 @@ object JsMusicApi {
             val eps = lines[i].split('#').mapNotNull { part ->
                 val entry = part.trim()
                 if (entry.isEmpty()) return@mapNotNull null
-                val sep = entry.lastIndexOf('$')
+                val sep = entry.indexOf('$')
                 val name = if (sep >= 0) entry.substring(0, sep).trim() else ""
                 val epId = if (sep >= 0) entry.substring(sep + 1).trim() else entry
                 if (epId.isEmpty()) null
@@ -83,6 +83,21 @@ object JsMusicApi {
             )
         } catch (e: Exception) {
             throw IllegalStateException("JS音乐源取播放地址失败（猫源未运行？）：${e.message}")
+        }
+        // gymusic 真音频在 extra.audio / urls[0].audioUrl，url 是海报 HLS 不能喂 audio
+        val extraAudio = json.optJSONObject("extra")?.optString("audio")?.trim().orEmpty()
+        val urlsAudio = json.optJSONArray("urls")?.optJSONObject(0)
+            ?.optString("audioUrl")?.trim().orEmpty()
+        if (extraAudio.isNotEmpty() || urlsAudio.isNotEmpty()) {
+            val u = extraAudio.ifEmpty { urlsAudio }
+            return JsPlay(
+                url = if (u.startsWith("/")) "http://127.0.0.1:36987$u" else u,
+                lyric = json.optString("lrc").ifEmpty { json.optString("lyric") },
+                headers = emptyMap(),
+            )
+        }
+        if (json.optInt("parse", 0) == 1) {
+            throw IllegalStateException("该源 play 只返回网页地址、需嗅探，GD音乐无法直接播放")
         }
         val urlNode = json.opt("url")
         val urls = when (urlNode) {

@@ -354,6 +354,8 @@ private object AmWebServer {
             path == "/Music/jsplay" -> jsPlay(out, rawPath)
             path.startsWith("/website/guangyapan/") -> forwardOrDirect(out, rawPath)
             // 网盘歌单/歌词缓存/封面预取都在猫包本地服务上，原样转发。
+            path.startsWith("/spider/panpl/") && queryOf(rawPath)["fileId"]?.startsWith("js:") == true ->
+                jsStream(out, rawPath, headers)
             path.startsWith("/spider/panpl/") -> forwardCat(out, method, rawPath, headers, body)
             // 其余 web 用到的路由原样转猫包 1344，全对齐 web；
             // 猫包没开才 404，不假装有数据。
@@ -424,7 +426,8 @@ private object AmWebServer {
                       return { id: "js:" + p.sourceKey + ":" + x.id, songmid: "js:" + x.id,
                         name: x.name, artist: d.artist || d.title || "",
                         album: d.title || "", cover: d.cover || p.pic || "",
-                        pic: d.cover || p.pic || "", source: "js", _jsKey: p.sourceKey, _jsSong: x.id };
+                        pic: d.cover || p.pic || "", source: "pan", _jsKey: p.sourceKey, _jsSong: x.id,
+                        _pan: { fileId: "js:" + p.sourceKey + ":" + x.id, gcid: "", ext: ".mp3", fileName: x.name } };
                     });
                     if (!songs.length) throw new Error("JS音乐源无歌曲");
                     return get("/Music/jsplay?key=" + encodeURIComponent(p.sourceKey) +
@@ -502,6 +505,28 @@ private object AmWebServer {
                     .put("lyric", play.lyric).put("headers", headers),
             )
         }.onFailure { jsFail(out, it) }
+    }
+
+    /** JS 音乐源音频流：play 拿真实地址后带头 Range 代理，下一首同样走这里。 */
+    private fun jsStream(out: OutputStream, rawPath: String, headers: Map<String, String>) {
+        runCatching {
+            val fileId = queryOf(rawPath)["fileId"] ?: throw IllegalStateException("缺少 fileId")
+            val rest = fileId.removePrefix("js:")
+            val key = rest.substringBefore(':')
+            val song = rest.substringAfter(':', "")
+            val play = JsMusicApi.play(key, song)
+            val conn = URL(play.url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 8_000
+            conn.readTimeout = 60_000
+            conn.instanceFollowRedirects = true
+            headers["range"]?.let { conn.setRequestProperty("Range", it) }
+            play.headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            streamResponse(out, conn)
+        }.onFailure {
+            runCatching {
+                respond(out, 502, "text/plain", (it.message ?: "js stream failed").toByteArray())
+            }
+        }
     }
 
     /** 网易/汽水转发：先转猫包本地服务，猫包没开就本地直连目标。 */

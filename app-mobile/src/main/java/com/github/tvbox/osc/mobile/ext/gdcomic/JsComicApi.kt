@@ -55,7 +55,7 @@ object JsComicApi {
             val eps = lines[i].split('#').mapNotNull { part ->
                 val entry = part.trim()
                 if (entry.isEmpty()) return@mapNotNull null
-                val sep = entry.lastIndexOf('$')
+                val sep = entry.indexOf('$')
                 val name = if (sep >= 0) entry.substring(0, sep).trim() else ""
                 val epId = if (sep >= 0) entry.substring(sep + 1).trim() else entry
                 if (epId.isEmpty()) null
@@ -92,6 +92,21 @@ object JsComicApi {
     }
 
     private fun parseImages(json: JSONObject): List<String> {
+        // drpy/TVBox 漫画源正牌形态：url = "pics://图1&&图2"（或 comic://）
+        val rawUrl = json.optString("url").trim()
+        if (rawUrl.startsWith("pics://") || rawUrl.startsWith("comic://")) {
+            val rest = rawUrl.substringAfter("://").trim()
+            val list = if (rest.startsWith("{")) {
+                val o = runCatching { JSONObject(rest) }.getOrNull()
+                val arr = o?.optJSONArray("pics") ?: o?.optJSONArray("images")
+                if (arr == null) emptyList()
+                else (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }
+            } else rest.split("&&").map { it.trim() }.filter { it.isNotEmpty() }
+            if (list.isNotEmpty()) return list.map(::absCat)
+        }
+        if (json.optInt("parse", 0) == 1) {
+            throw IllegalStateException("该源 play 只返回网页地址、需嗅探，阅读器无法直接取页图")
+        }
         for (field in listOf("pics", "images", "pages", "pic", "img")) {
             val node = json.opt(field) ?: continue
             val list = when (node) {
@@ -125,10 +140,8 @@ object JsComicApi {
         s.split(Regex("[#|\\n]")).map { it.trim() }.filter { it.isNotEmpty() }
 
     private fun looksLikeImage(u: String): Boolean =
-        u.startsWith("http") && Regex(
-            "\\.(webp|jpg|jpeg|png|gif)(\\?|$)|/img|image",
-            RegexOption.IGNORE_CASE,
-        ).containsMatchIn(u)
+        (u.startsWith("http") || u.startsWith("/")) &&
+            !Regex("\\.(html?|php|aspx?)(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(u)
 
     private fun absCat(u: String): String =
         if (u.startsWith("/")) "http://127.0.0.1:36987$u" else u
