@@ -159,6 +159,77 @@ class RfwHomeDataTest {
         assertEquals(true, ready["hasMore"])
     }
 
+    private fun historyItem(
+        title: String,
+        episode: String = "第1集",
+        positionMs: Long = 218_000L,
+        durationMs: Long = 2_778_000L,
+    ) = com.github.tvbox.osc.mobile.data.HistoryItem(
+        historyApi = "api",
+        vodInfo = com.github.tvbox.osc.bean.VodInfo().apply {
+            id = title
+            name = title
+            pic = "https://example.com/$title.jpg"
+            watchedEpisodeName = episode
+            playPosition = positionMs
+            totalDuration = durationMs
+            sourceKey = "site"
+        },
+        updateTime = 0L,
+        sourceName = "测试源",
+    )
+
+    @Test
+    fun continueWatchingTakesFirstFiveRealHistoryWithProgress() {
+        // 7 条真历史只给前 5 条；第 1 条照参照图「第1集 · 03:38 / 46:18」
+        val history = (0 until 7).map { historyItem("剧$it") }
+        val data = RfwHomeData.build(
+            RfwFixtures.state(), "test", 400.0, 890.0, RfwImmersive(), RfwSchemeColors.Baseline,
+            history = history,
+        )
+        assertEquals(true, data["hasContinueWatching"])
+        assertEquals(5L, data["continueWatchingCount"])
+        @Suppress("UNCHECKED_CAST")
+        val items = data["continueWatching"] as List<Map<String, Any?>>
+        assertEquals(5, items.size)
+        assertEquals(0L, items[0]["index"])
+        assertEquals(4L, items[4]["index"])
+        assertEquals("剧0", items[0]["name"])
+        assertEquals("https://example.com/剧0.jpg", items[0]["pic"])
+        assertEquals("第1集", items[0]["episodeName"])
+        assertEquals(218_000L, items[0]["playPosition"])
+        assertEquals(2_778_000L, items[0]["totalDuration"])
+        assertEquals(true, items[0]["hasProgress"])
+        assertEquals(218_000.0 / 2_778_000.0, items[0]["progressRatio"] as Double, 0.000001)
+        assertEquals("03:38", items[0]["watchedLabel"])
+        assertEquals("46:18", items[0]["totalLabel"])
+        assertEquals("第1集 · 03:38 / 46:18", items[0]["progressLabel"])
+        assertTrue("openHistoryItem" in RfwSchema.EVENTS)
+    }
+
+    @Test
+    fun continueWatchingEmptyAndNoProgressStayHonest() {
+        // 无历史：空列表 + hasContinueWatching=false，主题保留入口行、不出假条目
+        val empty = home()
+        assertEquals(false, empty["hasContinueWatching"])
+        assertEquals(0L, empty["continueWatchingCount"])
+        assertTrue((empty["continueWatching"] as List<*>).isEmpty())
+        // 没进度（如 iso 文件名行）：只显集名/文件名，不出时长、进度比例 0
+        val items = RfwHomeData.continueWatchingItems(
+            listOf(historyItem("恐怖游轮", episode = "恐怖游轮.iso [22.65GB]", positionMs = 0L, durationMs = 0L)),
+        )
+        assertEquals(1, items.size)
+        assertEquals(false, items[0]["hasProgress"])
+        assertEquals(0.0, items[0]["progressRatio"])
+        assertEquals("", items[0]["watchedLabel"])
+        assertEquals("恐怖游轮.iso [22.65GB]", items[0]["progressLabel"])
+        // 超过总时长比例封顶 1，不画出轨道外
+        val over = RfwHomeData.continueWatchingItems(
+            listOf(historyItem("剧", positionMs = 3_000_000L, durationMs = 2_778_000L)),
+        )
+        assertEquals(1.0, over[0]["progressRatio"])
+    }
+
     @Test
     fun sourceTopBackdrop() {
         assertEquals(0xFF080712L, RfwHomeData.sourceTopBackdropColor("widget root = Container(color: 0xFF080712, child: X());"))

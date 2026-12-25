@@ -2047,80 +2047,22 @@ widget MediaLibrary = switch data.home.sectionCount {
 };
 
 
+// 高度滑杆：壳子原生 Slider，可拖动（点轨道也跳），steps 是分段数（档位数 - 1），
+// onChanged 把拖动新值回写 state，大海报/媒体库卡片高度拖动时实时变。
 widget HeroHeightSlider = Column(
   mainAxisSize: "min",
   crossAxisAlignment: "start",
   children: [
     Text(text: "大海报", style: { color: 0xFFFFFFFF, fontSize: 17.0, fontWeight: "w500", height: 1.1 }),
     SizedBox(height: 10.0),
-    SizedBox(
-      height: 36.0,
-      child: Stack(
-        fit: "expand",
-        children: [
-          Align(
-            alignment: { x: 0.0, y: 0.0 },
-            child: Container(height: 3.0, decoration: { type: "box", color: 0x33FFFFFF, borderRadius: [ { x: 2.0 } ] }),
-          ),
-          FractionallySizedBox(
-            alignment: { x: -1.0, y: 0.0 },
-            widthFactor: switch state.heroPct {
-        35.0: 0.000,
-        37.5: 0.071,
-        40.0: 0.143,
-        42.5: 0.214,
-        45.0: 0.286,
-        47.5: 0.357,
-        50.0: 0.429,
-        52.5: 0.500,
-        55.0: 0.571,
-        57.5: 0.643,
-        60.0: 0.714,
-        62.5: 0.786,
-        65.0: 0.857,
-        67.5: 0.929,
-        70.0: 1.000,
-              default: 0.571,
-            },
-            child: Stack(
-              fit: "expand",
-              children: [
-                Align(
-                  alignment: { x: 0.0, y: 0.0 },
-                  child: Container(height: 3.0, decoration: { type: "box", color: 0xFFF2B33D, borderRadius: [ { x: 2.0 } ] }),
-                ),
-                Align(
-                  alignment: { x: 1.0, y: 0.0 },
-                  child: Container(
-                    width: 22.0, height: 22.0,
-                    decoration: {
-                      type: "box", color: 0xFFF2B33D, borderRadius: [ { x: 11.0 } ],
-                      boxShadow: [ { color: 0x66000000, blurRadius: 8.0, offset: { x: 0.0, y: 2.0 } } ],
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Row(children: [
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 35.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 37.5, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 40.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 42.5, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 45.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 47.5, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 50.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 52.5, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 55.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 57.5, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 60.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 62.5, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 65.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 67.5, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.heroPct = 70.0, child: Container(color: 0x00000000))),
-          ]),
-        ],
-      ),
+    Slider(
+      value: state.heroPct,
+      min: 35.0,
+      max: 70.0,
+      steps: 14,
+      activeColor: 0xFFF2B33D,
+      inactiveColor: 0x33FFFFFF,
+      onChanged: set state.heroPct = state.heroPct,
     ),
     Row(
       mainAxisAlignment: "spaceBetween",
@@ -2138,84 +2080,14 @@ widget LibHeightSlider = Column(
   children: [
     Text(text: "媒体库卡片", style: { color: 0xFFFFFFFF, fontSize: 17.0, fontWeight: "w500", height: 1.1 }),
     SizedBox(height: 10.0),
-    SizedBox(
-      height: 36.0,
-      child: Stack(
-        fit: "expand",
-        children: [
-          Align(
-            alignment: { x: 0.0, y: 0.0 },
-            child: Container(height: 3.0, decoration: { type: "box", color: 0x33FFFFFF, borderRadius: [ { x: 2.0 } ] }),
-          ),
-          FractionallySizedBox(
-            alignment: { x: -1.0, y: 0.0 },
-            widthFactor: switch state.libH {
-        64.0: 0.000,
-        68.0: 0.053,
-        72.0: 0.105,
-        76.0: 0.158,
-        80.0: 0.211,
-        84.0: 0.263,
-        88.0: 0.316,
-        92.0: 0.368,
-        96.0: 0.421,
-        100.0: 0.474,
-        104.0: 0.526,
-        108.0: 0.579,
-        112.0: 0.632,
-        116.0: 0.684,
-        120.0: 0.737,
-        124.0: 0.789,
-        128.0: 0.842,
-        132.0: 0.895,
-        136.0: 0.947,
-        140.0: 1.000,
-              default: 0.474,
-            },
-            child: Stack(
-              fit: "expand",
-              children: [
-                Align(
-                  alignment: { x: 0.0, y: 0.0 },
-                  child: Container(height: 3.0, decoration: { type: "box", color: 0xFFF2B33D, borderRadius: [ { x: 2.0 } ] }),
-                ),
-                Align(
-                  alignment: { x: 1.0, y: 0.0 },
-                  child: Container(
-                    width: 22.0, height: 22.0,
-                    decoration: {
-                      type: "box", color: 0xFFF2B33D, borderRadius: [ { x: 11.0 } ],
-                      boxShadow: [ { color: 0x66000000, blurRadius: 8.0, offset: { x: 0.0, y: 2.0 } } ],
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Row(children: [
-          Expanded(child: GestureDetector(onTap: set state.libH = 64.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 68.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 72.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 76.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 80.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 84.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 88.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 92.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 96.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 100.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 104.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 108.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 112.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 116.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 120.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 124.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 128.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 132.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 136.0, child: Container(color: 0x00000000))),
-          Expanded(child: GestureDetector(onTap: set state.libH = 140.0, child: Container(color: 0x00000000))),
-          ]),
-        ],
-      ),
+    Slider(
+      value: state.libH,
+      min: 64.0,
+      max: 140.0,
+      steps: 19,
+      activeColor: 0xFFF2B33D,
+      inactiveColor: 0x33FFFFFF,
+      onChanged: set state.libH = state.libH,
     ),
     Row(
       mainAxisAlignment: "spaceBetween",

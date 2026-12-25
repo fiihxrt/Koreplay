@@ -309,6 +309,9 @@ fun MobileRoot() {
     }
     var showApiPicker by remember { mutableStateOf(false) }
     var showPush by rememberSaveable { mutableStateOf(false) }
+    // 个人中枢 AI：配置页 / 今天看什么推荐
+    var showAiConfig by remember { mutableStateOf(false) }
+    var showAiToday by remember { mutableStateOf(false) }
     var pendingLocalVideo by rememberSaveable { mutableStateOf<String?>(null) }
     // NodeJS：配置页 + 内置 WebView（配置中心）
     var nodeWebviewUrl by remember { mutableStateOf<String?>(null) }
@@ -391,6 +394,8 @@ fun MobileRoot() {
     val searchVm: com.github.tvbox.osc.mobile.data.SearchViewModel = viewModel()
     val libraryVm: com.github.tvbox.osc.mobile.data.LibraryViewModel = viewModel()
     LaunchedEffect(activeApiUrl) { libraryVm.loadHistory(activeApiUrl.trim()) }
+    // 首页抽屉继续观看的真历史（与历史页同一份 LibraryViewModel 数据，原历史页形态/删除不动）
+    val libraryState by libraryVm.state.collectAsStateWithLifecycle()
     val vodLinkVm: com.github.tvbox.osc.mobile.data.VodLinkCategoryViewModel = viewModel()
     val vodLinkState by vodLinkVm.state.collectAsStateWithLifecycle()
     val browseVm: com.github.tvbox.osc.mobile.data.FolderBrowseViewModel = viewModel()
@@ -630,9 +635,10 @@ fun MobileRoot() {
         )
     }
 
-    // Opening is owned by the library page; a second tap replaces an outstanding lookup.
-    var libraryRequest by remember { mutableStateOf<Pair<VodItem, HistoryItem?>?>(null) }
-    fun openLibraryItem(item: VodItem, history: HistoryItem? = null) {
+    // Opening is owned by the entry page (历史/收藏页，或首页抽屉继续观看 fromHome=true 时的 Tabs);
+    // a second tap replaces an outstanding lookup.
+    var libraryRequest by remember { mutableStateOf<Triple<VodItem, HistoryItem?, Page>?>(null) }
+    fun openLibraryItem(item: VodItem, history: HistoryItem? = null, fromHome: Boolean = false) {
         if (history != null && history.historyApi != RoomDataManger.currentHistoryApi()) return
         val source = com.github.tvbox.osc.api.ApiConfig.get().getSource(item.sourceKey)
         if (item.sourceKey.isNotEmpty() && source == null) {
@@ -643,12 +649,15 @@ fun MobileRoot() {
             page = Page.Search
             return
         }
-        libraryRequest = item to history
+        libraryRequest = Triple(item, history, when {
+            fromHome -> Page.Tabs
+            history == null -> Page.Favorite
+            else -> Page.History
+        })
     }
 
     LaunchedEffect(libraryRequest, page, activeApiUrl) {
-        val (item, history) = libraryRequest ?: return@LaunchedEffect
-        val origin = if (history == null) Page.Favorite else Page.History
+        val (item, history, origin) = libraryRequest ?: return@LaunchedEffect
         fun stillOnEntry() = page == origin && (history == null || history.historyApi == RoomDataManger.currentHistoryApi())
         if (stillOnEntry()) {
             val fixed = if (item.id.isBlank() && item.name.isNotBlank()) {
@@ -1148,12 +1157,46 @@ fun MobileRoot() {
                                     navForward = true
                                     page = Page.History
                                 },
+                                // 抽屉继续观看：当前接口的真历史前 5 条；接口切换中历史还没对上时给空，不串旧接口记录
+                                continueWatching = if (libraryState.historyApi == activeApiUrl.trim()) {
+                                    libraryState.history.take(5)
+                                } else emptyList(),
+                                onOpenHistoryItem = { openLibraryItem(it.vodItem, it, fromHome = true) },
                                 onFavorite = {
                                     navForward = true
                                     page = Page.Favorite
                                 },
                                 onEnsureSections = homeVm::ensureSections,
                                 onSubPageChanged = { homeSubPage = it },
+                                onOpenSettings = { startupNavigationResolved = true; tab = Tab.Settings },
+                                onOpenAiConfig = { showAiConfig = true },
+                                onOpenAiToday = { showAiToday = true },
+                                onOpenPage = { key ->
+                                    val tabKey = key.removePrefix("page:")
+                                    Tab.all.firstOrNull { it.key == tabKey }?.let { target ->
+                                        startupNavigationResolved = true
+                                        page = Page.Tabs
+                                        tab = target
+                                    }
+                                },
+                                // 快捷入口可添加区「页面」组：本体 tab + 已装扩展 tab（不可见/无短剧源的不出）
+                                pageEntries = Tab.all.filter { entry ->
+                                    (entry != Tab.ShortDrama || shortDramaAvailable) &&
+                                        runCatching { entry.extension?.visible() ?: true }.getOrDefault(false)
+                                }.map { entry ->
+                                    com.github.tvbox.osc.mobile.ui.home.rfw.HubQuickEntry(
+                                        id = if (entry == Tab.Settings) "settings" else "page:" + entry.key,
+                                        label = entry.label,
+                                        icon = when (entry.key) {
+                                            "home" -> 0xe4ce
+                                            "channel" -> 0xe387
+                                            "shortDrama" -> 0xe40d
+                                            "settings" -> 0xe57f
+                                            else -> 0xe08f
+                                        },
+                                        group = com.github.tvbox.osc.mobile.ui.home.rfw.HubQuickEntries.GROUP_PAGE,
+                                    )
+                                },
                             )
 
                             Tab.Channel -> LiveScreen(
@@ -1965,6 +2008,29 @@ fun MobileRoot() {
                 OpenSourceLetterPrefs.markDestroyed()
                 showOpenSourceLetter = false
             },
+        )
+    }
+
+    if (showAiConfig) {
+        com.github.tvbox.osc.mobile.ui.home.HubAiConfigDialog(onDismiss = { showAiConfig = false })
+    }
+
+    if (showAiToday) {
+        com.github.tvbox.osc.mobile.ui.home.HubAiTodayDialog(
+            historyTitles = libraryState.history.take(20).map { it.vodInfo.name.orEmpty() }.filter { it.isNotBlank() },
+            favoriteTitles = libraryState.favorites.take(20).map { it.name }.filter { it.isNotBlank() },
+            onPick = { title ->
+                showAiToday = false
+                searchVm.onInput(title)
+                searchVm.search(title)
+                navForward = true
+                page = Page.Search
+            },
+            onOpenConfig = {
+                showAiToday = false
+                showAiConfig = true
+            },
+            onDismiss = { showAiToday = false },
         )
     }
 

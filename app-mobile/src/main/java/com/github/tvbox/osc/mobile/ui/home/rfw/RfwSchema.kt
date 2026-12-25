@@ -93,18 +93,32 @@ object RfwSchema {
         "PeekDrawer" to mapOf(
             "open" to "B", "side" to "S", "onDismiss" to "E", "scrimColor" to "C", "duration" to "I", "child" to "W",
         ),
+        // 壳子扩展：可拖动滑杆。steps 是分段数（档位数 - 1），onChanged 写 set state 回写新值（见 RfwSlider）
+        "Slider" to mapOf(
+            "value" to "D", "min" to "D", "max" to "D", "steps" to "I", "onChanged" to "E",
+            "activeColor" to "C", "inactiveColor" to "C", "thumbColor" to "C", "height" to "D",
+        ),
+        // 壳子扩展：长按拖动换位置的瓷砖网格，松手 onReorder 带 from/to 下标（见 RfwReorderGrid）
+        "PeekReorderGrid" to mapOf(
+            "columns" to "I", "onReorder" to "E", "children" to "WL",
+        ),
     )
 
     /** _handleEvent 认识的事件 */
     val EVENTS: Set<String> = setOf(
         "showNativeAppBar", "selectType", "selectFilter", "toggleFilters", "showCategoryPicker", "showFilterPicker",
         "cycleDisplayStyle", "showDisplayStylePicker", "openSearch", "openPush", "openHistory", "openFavorite",
+        // 壳子扩展：抽屉继续观看条目，{ index } 为 data.home.continueWatching 下标，进详情续播
+        "openHistoryItem",
         "showSourcePicker", "showApiConfigPicker", "openItem", "openRecommend", "longPressItem", "refresh", "loadMore",
         "navigateBack",
         // 壳子扩展：二级分类页、分区条目、回到顶部
         "openCategory", "closeCategory", "openSectionItem", "scrollToTop",
         // 壳子扩展：多风格切换、强制刷新接口（接口按钮的长按会自动补上，也可以自己绑）
         "selectSkin", "refreshApi",
+        // 壳子扩展：个人中枢快捷入口自定义（增删/调序/拖动，顺序落盘）与设置/AI 配置/今天看什么/真页面
+        "quickAdd", "quickRemove", "quickMove", "quickReorder",
+        "openSettings", "openAiConfig", "openAiToday", "openPage",
     )
 
     /** 主题里常用到的字段名在 data.home 里的位置，给“字段拼错”提示用 */

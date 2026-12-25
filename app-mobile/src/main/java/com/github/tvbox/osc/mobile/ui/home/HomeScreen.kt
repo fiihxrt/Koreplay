@@ -110,9 +110,19 @@ fun HomeScreen(
     onSearch: () -> Unit = {},
     onPush: () -> Unit,
     onHistory: () -> Unit = {},
+    /** 真历史前几条喂主题抽屉继续观看；点条目照历史页续播 */
+    continueWatching: List<com.github.tvbox.osc.mobile.data.HistoryItem> = emptyList(),
+    onOpenHistoryItem: (com.github.tvbox.osc.mobile.data.HistoryItem) -> Unit = {},
     onFavorite: () -> Unit = {},
     onEnsureSections: () -> Unit = {},
     onSubPageChanged: (Boolean) -> Unit = {},
+    /** 个人中枢快捷入口：设置 / AI 配置 / 今天看什么 / 真页面 + 页面目录 */
+    onOpenSettings: () -> Unit = {},
+    onOpenAiConfig: () -> Unit = {},
+    onOpenAiToday: () -> Unit = {},
+    onOpenPage: (String) -> Unit = {},
+    pageEntries: List<com.github.tvbox.osc.mobile.ui.home.rfw.HubQuickEntry> =
+        com.github.tvbox.osc.mobile.ui.home.rfw.HubQuickEntries.BUILTIN_PAGES,
 ) {
     // 自定义 .rfwtxt 主题优先：按 DIY 里的规则（接口/站源/分类/横竖屏/设备/深浅色/时段）选出生效主题；
     // 首次加载中也交给主题：喂一份占位数据，画成主题自己版式的骨架（见 RfwSkeleton）；出错、没配接口、主题解析失败仍走原生首页
@@ -183,10 +193,15 @@ fun HomeScreen(
                 onSearch = onSearch,
                 onPush = onPush,
                 onHistory = onHistory,
+                onOpenHistoryItem = onOpenHistoryItem,
                 onFavorite = onFavorite,
                 onEnsureSections = { if (!booting) onEnsureSections() },
                 onSubPage = onSubPageChanged,
                 onRefreshApi = onRefreshApi,
+                onOpenSettings = onOpenSettings,
+                onOpenAiConfig = onOpenAiConfig,
+                onOpenAiToday = onOpenAiToday,
+                onOpenPage = onOpenPage,
             ),
             modifier = Modifier.fillMaxSize(),
             options = com.github.tvbox.osc.mobile.ui.home.rfw.RfwHostOptions(
@@ -194,6 +209,9 @@ fun HomeScreen(
                 barIcons = rfwResolved?.first?.barIcons ?: com.github.tvbox.osc.mobile.ui.home.rfw.RfwBarIcons.Auto,
                 booting = booting,
             ),
+            // 骨架期不喂历史，免得占位首页抽屉先出真条目、数据到了又跳
+            history = if (booting) emptyList() else continueWatching,
+            pageEntries = pageEntries,
         )
         if (rfwSites) {
             SitePickerDialog(

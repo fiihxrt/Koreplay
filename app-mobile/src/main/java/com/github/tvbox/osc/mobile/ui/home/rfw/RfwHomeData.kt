@@ -1,5 +1,6 @@
 package com.github.tvbox.osc.mobile.ui.home.rfw
 
+import com.github.tvbox.osc.mobile.data.HistoryItem
 import com.github.tvbox.osc.mobile.data.HomeUiState
 import com.github.tvbox.osc.mobile.data.LoadPhase
 import com.github.tvbox.osc.mobile.data.VodItem
@@ -77,12 +78,58 @@ object RfwHomeData {
         "gridView" to 0xe2eaL,
         "swap" to 0xe625L,
         "menu" to 0xe3dcL,
+        "settings" to 0xe57fL,
+        "home" to 0xe318L,
+        "liveTv" to 0xe387L,
+        "movie" to 0xe40dL,
+        "aiConfig" to 0xe5c5L,
     )
 
     /** 分区每行预览几部（data.home.sections[].items） */
     const val SECTION_PREVIEW = 6
     /** 首页上面海报轮播只显示前 5 个（Kimura 2026-12-25 定）；分区行预览仍前 6、精选推荐行仍全量 */
     const val HERO_COUNT = 5
+    /** 个人中枢抽屉「继续观看」显示前 5 条真历史（Kimura 2026-12-25 定） */
+    const val CONTINUE_WATCHING_COUNT = 5
+
+    /** 时长格式与历史页 formatDuration 一致：秒 -> HH:MM:SS 或 MM:SS */
+    fun durationLabel(ms: Long): String {
+        val seconds = (ms / 1000L).coerceAtLeast(0L)
+        val hours = seconds / 3600
+        val mins = (seconds % 3600) / 60
+        val secs = seconds % 60
+        return if (hours > 0) "%02d:%02d:%02d".format(hours, mins, secs)
+        else "%02d:%02d".format(mins, secs)
+    }
+
+    /**
+     * 继续观看条目（data.home.continueWatching）：真历史前 5 条，不造假、无历史就是空列表。
+     * progressLabel 照参照图「第1集 · 03:38 / 46:18」；没进度（playPosition/totalDuration 任一为 0）
+     * 只显集名/文件名、不出时长，hasProgress=false 时主题不画进度条。
+     */
+    fun continueWatchingItems(history: List<HistoryItem>): List<Map<String, Any?>> =
+        history.take(CONTINUE_WATCHING_COUNT).mapIndexed { index, entry ->
+            val info = entry.vodInfo
+            val episode = entry.watchedText.orEmpty()
+            val watched = info.playPosition.coerceAtLeast(0L)
+            val total = info.totalDuration.coerceAtLeast(0L)
+            val timeLabel = if (entry.hasProgress) "${durationLabel(watched)} / ${durationLabel(total)}" else ""
+            linkedMapOf(
+                "index" to index.toLong(),
+                "name" to info.name.orEmpty(),
+                "pic" to info.pic.orEmpty(),
+                "episodeName" to episode,
+                "watchedText" to episode,
+                "sourceName" to entry.sourceName.orEmpty(),
+                "playPosition" to watched,
+                "totalDuration" to total,
+                "hasProgress" to entry.hasProgress,
+                "progressRatio" to entry.progressRatio.toDouble(),
+                "watchedLabel" to if (entry.hasProgress) durationLabel(watched) else "",
+                "totalLabel" to if (entry.hasProgress) durationLabel(total) else "",
+                "progressLabel" to listOf(episode, timeLabel).filter { it.isNotBlank() }.joinToString(" · "),
+            )
+        }
 
     /** 源简介常带 <p> 等 HTML 标签和实体，主题只显纯文本 */
     fun cleanDes(raw: String): String = raw
@@ -139,6 +186,12 @@ object RfwHomeData {
         skin: RfwSkins.Resolved = RfwSkins.Resolved.None,
         /** 首页首次加载中，[state] 是 RfwSkeleton 生成的占位数据 */
         booting: Boolean = false,
+        /** 真历史（LibraryViewModel.state.history，已按最近观看排序）；只取前 5 条进 continueWatching */
+        history: List<HistoryItem> = emptyList(),
+        /** 个人中枢快捷入口已添加顺序（用户自定义，壳子落盘）；null = 默认 12 格 */
+        quickIds: List<String>? = null,
+        /** 真页面目录（本体 tab + 扩展 tab），宿主传入；快捷入口可添加区「页面」组 */
+        pageEntries: List<HubQuickEntry> = HubQuickEntries.BUILTIN_PAGES,
     ): Map<String, Any?> {
         val width = viewportWidth
         val height = viewportHeight
@@ -449,6 +502,39 @@ object RfwHomeData {
             "hasMore" to (listReady && page < pageCount),
             "items" to items.mapIndexed { i, v -> item(v, i) },
             "hasRecommend" to recommend.isNotEmpty(),
+            // 【壳子扩展】个人中枢抽屉继续观看：真历史前 5 条（海报/剧名/集名/已看/总时长/进度比例），
+            // 无历史为空列表 + hasContinueWatching=false，主题保留入口行、不出假条目。
+            // 点条目发 event "openHistoryItem" { index }，index 即本列表下标。
+            "continueWatching" to continueWatchingItems(history),
+            "continueWatchingCount" to minOf(history.size, CONTINUE_WATCHING_COUNT).toLong(),
+            "hasContinueWatching" to history.isNotEmpty(),
+            // 【壳子扩展】个人中枢快捷入口自定义：已添加（用户顺序）+ 可添加两组（页面/快捷入口）。
+            // 增删调序拖动发 quickAdd/quickRemove/quickMove/quickReorder，壳子改顺序落盘后这里立即重算。
+            "quickEntries" to HubQuickEntries.addedItems(
+                quickIds ?: HubQuickEntries.DEFAULT_IDS, HubQuickEntries.catalog(pageEntries),
+            ),
+            "quickEntryCount" to HubQuickEntries.sanitize(
+                quickIds ?: HubQuickEntries.DEFAULT_IDS, HubQuickEntries.catalog(pageEntries),
+            ).size.toLong(),
+            "quickAvailablePages" to HubQuickEntries.availableItems(
+                quickIds ?: HubQuickEntries.DEFAULT_IDS, HubQuickEntries.catalog(pageEntries),
+                HubQuickEntries.GROUP_PAGE,
+            ),
+            "quickAvailableActions" to HubQuickEntries.availableItems(
+                quickIds ?: HubQuickEntries.DEFAULT_IDS, HubQuickEntries.catalog(pageEntries),
+                HubQuickEntries.GROUP_ACTION,
+            ),
+            "quickEntryCountLabel" to HubQuickEntries.sanitize(
+                quickIds ?: HubQuickEntries.DEFAULT_IDS, HubQuickEntries.catalog(pageEntries),
+            ).size.toString(),
+            "quickAvailablePageCount" to HubQuickEntries.availableItems(
+                quickIds ?: HubQuickEntries.DEFAULT_IDS, HubQuickEntries.catalog(pageEntries),
+                HubQuickEntries.GROUP_PAGE,
+            ).size.toLong(),
+            "quickAvailableActionCount" to HubQuickEntries.availableItems(
+                quickIds ?: HubQuickEntries.DEFAULT_IDS, HubQuickEntries.catalog(pageEntries),
+                HubQuickEntries.GROUP_ACTION,
+            ).size.toLong(),
             "immersive" to linkedMapOf(
                 "enabled" to (activeRecommend != null),
                 "index" to immersive.index.toLong(),

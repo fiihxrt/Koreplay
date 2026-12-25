@@ -223,6 +223,8 @@ private fun RfwNodeContent(e: RfwElement, modifier: Modifier) {
         "PeekStickyGrid" -> PeekStickyGrid(e, modifier)
         "PeekDrawer" -> PeekDrawer(e, modifier)
         "PeekMorph" -> PeekMorph(e, modifier)
+        "Slider" -> RfwSlider(e, modifier)
+        "PeekReorderGrid" -> RfwReorderGrid(e, modifier)
         else -> RfwUnknown(e, modifier)
     }
 }

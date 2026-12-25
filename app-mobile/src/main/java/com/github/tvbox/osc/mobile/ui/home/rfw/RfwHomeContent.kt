@@ -76,6 +76,8 @@ data class RfwHomeCallbacks(
     val onSearch: () -> Unit = {},
     val onPush: () -> Unit = {},
     val onHistory: () -> Unit = {},
+    /** 抽屉继续观看条目：照历史页行为进详情续播（openHistoryItem { index } 解析出的真历史条目） */
+    val onOpenHistoryItem: (com.github.tvbox.osc.mobile.data.HistoryItem) -> Unit = {},
     val onFavorite: () -> Unit = {},
     /** 主题用到 data.home.sections 时请求宿主拉分区预览 */
     val onEnsureSections: () -> Unit = {},
@@ -83,6 +85,11 @@ data class RfwHomeCallbacks(
     val onSubPage: (Boolean) -> Unit = {},
     /** 长按接口按钮：强制重新拉取接口配置和首页（和原生首页长按 logo 一样） */
     val onRefreshApi: () -> Unit = {},
+    /** 个人中枢快捷入口：设置页 / AI 配置页 / 今天看什么（AI 推荐）/ 真页面（key 为 page:home、page:ext:<id> 等） */
+    val onOpenSettings: () -> Unit = {},
+    val onOpenAiConfig: () -> Unit = {},
+    val onOpenAiToday: () -> Unit = {},
+    val onOpenPage: (String) -> Unit = {},
 )
 
 /** 主题里声明了这个组件，就作为二级分类页（openCategory 打开） */
@@ -112,7 +119,14 @@ private class RfwNav(
 )
 
 /** _handleEvent */
-private fun dispatch(event: RfwEvent, state: HomeUiState, callbacks: RfwHomeCallbacks, nav: RfwNav, openRecommend: (Int) -> Unit) {
+private fun dispatch(
+    event: RfwEvent,
+    state: HomeUiState,
+    callbacks: RfwHomeCallbacks,
+    nav: RfwNav,
+    history: List<com.github.tvbox.osc.mobile.data.HistoryItem> = emptyList(),
+    openRecommend: (Int) -> Unit,
+) {
     val args = event.arguments
     fun index(): Int? = RfwValues.strictLong(args["index"])?.toInt()
     when (event.name) {
@@ -141,7 +155,14 @@ private fun dispatch(event: RfwEvent, state: HomeUiState, callbacks: RfwHomeCall
         "openSearch" -> callbacks.onSearch()
         "openPush" -> callbacks.onPush()
         "openHistory" -> callbacks.onHistory()
+        // index 与 data.home.continueWatching 同序（真历史前 5 条）；越界不动作
+        "openHistoryItem" -> index()?.let { history.take(RfwHomeData.CONTINUE_WATCHING_COUNT).getOrNull(it) }
+            ?.let(callbacks.onOpenHistoryItem)
         "openFavorite" -> callbacks.onFavorite()
+        "openSettings" -> callbacks.onOpenSettings()
+        "openAiConfig" -> callbacks.onOpenAiConfig()
+        "openAiToday" -> callbacks.onOpenAiToday()
+        "openPage" -> (args["key"] as? String)?.let(callbacks.onOpenPage)
         "showSourcePicker" -> callbacks.onOpenSitePicker()
         "showApiConfigPicker" -> callbacks.onOpenApi()
         "openItem" -> index()?.let { state.items.getOrNull(it) }?.let(callbacks.onOpenItem)
@@ -203,6 +224,10 @@ fun RfwHomeContent(
     callbacks: RfwHomeCallbacks,
     modifier: Modifier = Modifier,
     options: RfwHostOptions = RfwHostOptions(),
+    /** 真历史（最近观看排序），喂 data.home.continueWatching 前 5 条；预览/无历史传空 */
+    history: List<com.github.tvbox.osc.mobile.data.HistoryItem> = emptyList(),
+    /** 真页面目录（本体 tab + 扩展 tab），喂快捷入口可添加区「页面」组 */
+    pageEntries: List<HubQuickEntry> = HubQuickEntries.BUILTIN_PAGES,
 ) {
     val rail = if (options.avoidNavRail) com.github.tvbox.osc.mobile.ui.adaptive.LocalNavRailInset.current else 0.dp
     val endRail = if (options.avoidNavRail) com.github.tvbox.osc.mobile.ui.adaptive.LocalNavRailEndInset.current else 0.dp
@@ -233,7 +258,7 @@ fun RfwHomeContent(
             LocalViewConfiguration provides flutterGestures,
             LocalRfwInspector provides options.inspector,
         ) {
-            RfwHomeContentInner(compiled, effectiveState, callbacks, hosted, options)
+            RfwHomeContentInner(compiled, effectiveState, callbacks, hosted, options, history, pageEntries)
         }
     }
     val fallback = (com.github.tvbox.osc.mobile.ui.wallpaper.LocalWallpaperBaseScheme.current ?: MaterialTheme.colorScheme).surface
@@ -304,8 +329,10 @@ private fun RfwHomeContentInner(
     callbacks: RfwHomeCallbacks,
     modifier: Modifier,
     options: RfwHostOptions,
+    history: List<com.github.tvbox.osc.mobile.data.HistoryItem>,
+    pageEntries: List<HubQuickEntry>,
 ) = BoxWithConstraints(modifier, propagateMinConstraints = true) {
-    RfwHomeViewport(compiled, state, callbacks, options, maxWidth.value.toDouble(), maxHeight.value.toDouble())
+    RfwHomeViewport(compiled, state, callbacks, options, maxWidth.value.toDouble(), maxHeight.value.toDouble(), history, pageEntries)
 }
 
 @Composable
@@ -316,6 +343,8 @@ private fun RfwHomeViewport(
     options: RfwHostOptions,
     width: Double,
     height: Double,
+    history: List<com.github.tvbox.osc.mobile.data.HistoryItem>,
+    pageEntries: List<HubQuickEntry>,
 ) {
     val context = LocalContext.current
     // 主题自己铺满整屏、画自己的底色，壁纸在它下面看不到：给主题的系统配色（data.home.theme、占位色、默认文字色）
@@ -325,6 +354,7 @@ private fun RfwHomeViewport(
     val scope = rememberCoroutineScope()
     val currentState by rememberUpdatedState(state)
     val currentCallbacks by rememberUpdatedState(callbacks)
+    val currentHistory by rememberUpdatedState(history)
 
     // 主题本地状态（state.xxx / set state.xxx），换主题清空
     val stateStore = remember(compiled) { RfwStateStore() }
@@ -575,8 +605,11 @@ private fun RfwHomeViewport(
                 if (path == null) art else art.copy(logo = com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(path, "w500"))
             }
         }
-        val data = remember(state, refresh.holding, immersive, schemeColors, width, height, compiled, displayArt, tmdbFlags, showCategory, skin, options.booting) {
-            mapOf("home" to RfwHomeData.build(refresh.shown(state), compiled.theme.name, width, height, immersive, schemeColors, displayArt, tmdbFlags, showCategory, skin, options.booting))
+        // 个人中枢快捷入口自定义顺序：启动读落盘值，增删调序拖动改完立即落盘 + data 重算
+        val quickCatalog = remember(pageEntries) { HubQuickEntries.catalog(pageEntries) }
+        var quickIds by remember { mutableStateOf(HubQuickStore.load(HubQuickEntries.catalog(pageEntries))) }
+        val data = remember(state, refresh.holding, immersive, schemeColors, width, height, compiled, displayArt, tmdbFlags, showCategory, skin, options.booting, history, quickIds, pageEntries) {
+            mapOf("home" to RfwHomeData.build(refresh.shown(state), compiled.theme.name, width, height, immersive, schemeColors, displayArt, tmdbFlags, showCategory, skin, options.booting, history, quickIds, pageEntries))
         }
         // 骨架的呼吸：一个共享的进度，占位色块和文字条在绘制阶段读它，不触发重组
         val skeletonPulse = if (options.booting) {
@@ -622,8 +655,30 @@ private fun RfwHomeViewport(
                             }
                         },
                     )
-                    dispatch(e, currentState, currentCallbacks, navNow) { index ->
-                        currentState.recommend.getOrNull(index)?.let(currentCallbacks.onOpenItem)
+                    // 快捷入口自定义：改顺序、落盘，data 随 quickIds 立即重算（面板与抽屉同步生效）
+                    val quickId = e.arguments["id"] as? String
+                    val nextQuickIds = when (e.name) {
+                        "quickAdd" -> quickId?.let { HubQuickEntries.add(quickIds, it, quickCatalog) }
+                        "quickRemove" -> quickId?.let { HubQuickEntries.remove(quickIds, it) }
+                        "quickMove" -> quickId?.let {
+                            HubQuickEntries.move(quickIds, it, RfwValues.strictLong(e.arguments["dir"])?.toInt() ?: 0)
+                        }
+                        "quickReorder" -> {
+                            val from = RfwValues.strictLong(e.arguments["from"])?.toInt()
+                            val to = RfwValues.strictLong(e.arguments["to"])?.toInt()
+                            if (from != null && to != null) HubQuickEntries.reorder(quickIds, from, to) else null
+                        }
+                        else -> null
+                    }
+                    if (nextQuickIds != null) {
+                        if (nextQuickIds != quickIds) {
+                            quickIds = nextQuickIds
+                            HubQuickStore.save(nextQuickIds)
+                        }
+                    } else {
+                        dispatch(e, currentState, currentCallbacks, navNow, currentHistory) { index ->
+                            currentState.recommend.getOrNull(index)?.let(currentCallbacks.onOpenItem)
+                        }
                     }
                 }
             },
