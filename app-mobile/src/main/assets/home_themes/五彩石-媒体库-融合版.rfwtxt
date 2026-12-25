@@ -1244,7 +1244,38 @@ widget RecommendOnly = switch data.home.sectionCount {
         padding: [ data.home.metrics.rowPadding, 26.0, data.home.metrics.rowPadding, 14.0 ],
         child: Text(text: "正在载入…", style: { color: 0xB3FFFFFF, fontSize: 14.0 }),
       ),
-      default: SizedBoxShrink(),
+      // 无分区无推荐但有条目（Cfg 配置这类只有一个网址名分类、被壳子排除出分区的源）：
+      // 首页直接出当前分类条目行，复用分类页 GridCard（openItem），不用先点全部分类。
+      default: switch data.home.total {
+        0: SizedBoxShrink(),
+        default: Column(
+          mainAxisSize: "min",
+          crossAxisAlignment: "start",
+          children: [
+            Padding(
+              padding: [ data.home.metrics.rowPadding, 26.0, data.home.metrics.rowPadding, 14.0 ],
+              child: Text(text: data.home.source.name, style: { color: 0xFFFFFFFF, fontSize: data.home.skin.sectionSize, fontWeight: data.home.skin.sectionWeight, letterSpacing: data.home.skin.sectionSpacing }),
+            ),
+            SizedBox(
+              height: data.home.metrics.rowHeight,
+              child: ListView(
+                scrollDirection: "horizontal",
+                padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+                children: [
+                  ...for item in data.home.items:
+                    Padding(
+                      padding: [ 0.0, 0.0, data.home.metrics.rowGap, 0.0 ],
+                      child: SizedBox(
+                        width: data.home.metrics.rowCardWidth,
+                        child: GridCard(item: item),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      },
     },
   },
   default: SizedBoxShrink(),
@@ -1917,7 +1948,9 @@ widget LibCard = GestureDetector(
 // 媒体库与分类一一对应（Kimura 定版）：遍历 data.home.sections 出卡（诊断实证 sections 与 classes 同为全量，
 // 当前源各 8 个），站源有多少分类就有多少张卡、不设上限，顺序与分类一致。
 
-widget MediaLibrary = switch data.home.classCount {
+// 无分区（Cfg 配置这类网址名分类被排除出分区）时媒体库整块收起，不留空标题；
+// 条目由 RecommendOnly 的无分区兜底行直接出。正常源 sectionCount>0 形态不变。
+widget MediaLibrary = switch data.home.sectionCount {
   0: SizedBoxShrink(),
   default: Column(
   mainAxisSize: "min",
