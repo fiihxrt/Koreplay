@@ -46,7 +46,7 @@ android {
         missingDimensionStrategy 'playbackEngine', 'media3'
         applicationId 'com.gdriplay.mobile'
         targetSdk 28
-        versionName '1.6.34'
+        versionName '1.6.35'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()

@@ -8,6 +8,17 @@ host resources, and every plugin-to-plugin import a subset of the
 provider's exports. Mirrors PluginCompatibility.check on device, including
 its canonicalSymbol rule. A ui-only publish against an older host fails
 here when new ui code references host members the old host's R8 stripped.
+
+Same-build checking alone is not enough (2026-12-26 ui 1.0.34 incident):
+the build always rebuilds the host from the same tree, so a new ui
+reference (Icons.Rounded.MenuBook) is present in the freshly built host
+exports and passes, while devices still run the previously published
+host under the SAME hostVersion and reject the plugin with
+"插件需要的本体接口不可用". When --previous-host is given (the host APK
+the previous catalog published) and the host version did not increase,
+every plugin must therefore ALSO pass against that previous host.
+Shipping a plugin that needs new host symbols requires bumping
+hostVersion (and binding minHostVersion to it) in the same batch.
 """
 import base64
 import glob
@@ -40,15 +51,63 @@ def canonical(symbol):
     return symbol[:sep + 1] + str(flags & ~0x10)
 
 
-def main():
-    apk = sys.argv[1]
-    plugin_dir = sys.argv[2]
+def host_system(apk):
     with zipfile.ZipFile(apk) as z:
         protection = json.loads(z.read("assets/koreplay/protection.json"))
     system = protection["pluginSystem"]
-    host_exports = symbols(system["exports"])
-    host_resources = symbols(system.get("resources"))
-    host_imports = {k: symbols(v) for k, v in system.get("imports", {}).items()}
+    return (
+        symbols(system["exports"]),
+        symbols(system.get("resources")),
+        {k: symbols(v) for k, v in system.get("imports", {}).items()},
+    )
+
+
+def version_tuple(version):
+    try:
+        return tuple(int(part) for part in str(version).split("."))
+    except ValueError:
+        return ()
+
+
+def main():
+    apk = sys.argv[1]
+    plugin_dir = sys.argv[2]
+    opts = {}
+    args = sys.argv[3:]
+    while args:
+        key = args.pop(0)
+        if key.startswith("--") and args:
+            opts[key[2:]] = args.pop(0)
+    host_exports, host_resources, host_imports = host_system(apk)
+
+    # Previous published host: devices keep running it until hostVersion
+    # increases, so an unbumped host means plugins must fit it too.
+    prev = None
+    host_version = opts.get("host-version", "")
+    prev_version = opts.get("previous-host-version", "")
+    if opts.get("previous-host") and os.path.isfile(opts["previous-host"]):
+        if version_tuple(host_version) > version_tuple(prev_version):
+            print(
+                f"host version bumped {prev_version} -> {host_version}: "
+                "plugins checked against the new host; minHostVersion must "
+                "bind the new host so devices update it first"
+            )
+        else:
+            prev = host_system(opts["previous-host"])
+            print(
+                f"host version not bumped ({prev_version} -> {host_version}): "
+                "plugins must also install against the previously "
+                "published host devices still run"
+            )
+            if prev[0] != host_exports:
+                print(
+                    "WARN host exports changed under the same hostVersion "
+                    f"(+{len(host_exports - prev[0])} "
+                    f"-{len(prev[0] - host_exports)} symbols); devices "
+                    "will not receive this host build"
+                )
+    elif opts.get("previous-host"):
+        print("WARN previous host APK not found, skipping previous-host check")
 
     plugins = {}
     for path in sorted(glob.glob(os.path.join(plugin_dir, "*.koreplugin"))):
@@ -68,6 +127,15 @@ def main():
                 ("resources", symbols(compat.get("resources")), host_resources),
                 ("host imports." + pid, host_imports.get(pid, set()), exports),
             ]
+            if prev is not None:
+                checks += [
+                    ("imports.host vs previous host " + prev_version,
+                     imports.get("host", set()), prev[0]),
+                    ("resources vs previous host " + prev_version,
+                     symbols(compat.get("resources")), prev[1]),
+                    ("previous host imports." + pid,
+                     prev[2].get(pid, set()), exports),
+                ]
             for provider, required in imports.items():
                 if provider == "host":
                     continue
@@ -85,6 +153,11 @@ def main():
             print(f"FAIL {pid} {name} {label}: {len(missing)} missing symbols")
             for symbol in missing[:20]:
                 print("  " + symbol)
+        print(
+            "fix: bump hostVersion + product versionName/versionCode and "
+            "the plugin version in the same batch (minHostVersion binds "
+            "the new host), or drop the new host reference from the plugin"
+        )
         sys.exit(1)
     total = sum(len(v) for v in plugins.values())
     print(f"plugin contract self-test ok: {total} plugin files, {checked} subset checks, missing 0")

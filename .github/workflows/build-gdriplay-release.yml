@@ -93,7 +93,16 @@ jobs:
       - name: Contract self-test plugins against this host
         run: |
           APK=$(find app-mobile/build/outputs/apk -name '*.apk' | head -1)
-          python3 tools/ci/check-plugin-contracts.py "$APK" app-mobile/build/outputs/mobile-plugins
+          # Devices keep running the previously published host until
+          # hostVersion increases (2026-12-26 ui 1.0.34 MenuBook incident:
+          # same-build host had the symbol, the published 1.0.34 host did
+          # not). Pass the previous catalog's host APK so an unbumped
+          # host forces plugins to also fit the host devices still run.
+          PREV_HOST=$(python3 -c "import json,os; c=json.load(open('plugins-dist/catalog.json')); h=[e for e in c['entries'] if e['id']=='host'][0]['versions'][0]; p='plugins-dist/'+h['url'].rsplit('/',1)[-1]; print(p if os.path.isfile(p) else '')")
+          PREV_VER=$(python3 -c "import json; c=json.load(open('plugins-dist/catalog.json')); print([e for e in c['entries'] if e['id']=='host'][0]['versions'][0]['version'])")
+          HOST_VER=$(python3 -c "import json; print(json.load(open('tools/plugin-api/versions.json'))['hostVersion'])")
+          echo "contract check: host $PREV_VER (published) -> $HOST_VER (this build), previous host: $PREV_HOST"
+          python3 tools/ci/check-plugin-contracts.py "$APK" app-mobile/build/outputs/mobile-plugins --previous-host "$PREV_HOST" --host-version "$HOST_VER" --previous-host-version "$PREV_VER"
       - name: Collect APK and plugins into repo layout
         run: |
           # Keep the previous plugins-dist generation: catalog URLs are
