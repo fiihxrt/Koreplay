@@ -134,7 +134,8 @@ private fun lookOf(kind: CacheKind): KindLook = when (kind) {
         "接口和网页需要重新请求，可能稍慢一次。")
     CacheKind.Temp -> KindLook("临时文件", "字幕、主题缩略图、下载与备份残留", Icons.Rounded.Folder, Color(0xFF94A3B8),
         "主题缩略图会重新生成，其余都是可以放心删的残留。")
-    CacheKind.NodeData -> KindLook("Node 接口数据", "接口自己保存的配置，在接口配置里按接口清理", Icons.Rounded.Storage, Color(0xFF22C55E), "")
+    CacheKind.NodeData -> KindLook("Node 接口数据", "接口文件与自己保存的配置", Icons.Rounded.Storage, Color(0xFF22C55E),
+        "所有 Node 接口的配置和登录态（网盘扫码、账号等）都会被清掉，下次打开要重新配置、重新登录。此操作不可恢复。")
     CacheKind.Wallpaper -> KindLook("壁纸", "正在用和历史壁纸，在壁纸设置里管理", Icons.Rounded.Wallpaper, Color(0xFFEC4899), "")
 }
 
@@ -266,7 +267,9 @@ fun CacheManageScreen(onBack: () -> Unit, onSpiderCleared: () -> Unit) {
     }
 
     if (pickerOpen) {
-        val candidates = report?.categories.orEmpty().filter { !it.kind.protected && it.bytes > 0 }
+        // Node 接口数据不进自选清理，只能在分类明细单项点清理并确认配置/登录态会清
+        val candidates = report?.categories.orEmpty()
+            .filter { !it.kind.protected && it.kind != CacheKind.NodeData && it.bytes > 0 }
         // 默认勾选不需要重新下载就能恢复的；爬虫包清了首页要重载，让用户自己决定
         var picked by remember { mutableStateOf(candidates.map { it.kind }.filter { it != CacheKind.Spider && it != CacheKind.Home }.toSet()) }
         BaseThemeOverlay {

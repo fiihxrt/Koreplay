@@ -20,7 +20,9 @@ import xyz.doikki.videoplayer.exo.ImdbTrailerMediaCache
 /** 存储页里的一类缓存。受保护的是用户数据，不进「全部清理」，只在对应页面里管理 */
 enum class CacheKind(val protected: Boolean = false) {
     Image, Tmdb, Home, Spider, Network, Temp,
-    NodeData(protected = true),
+    // Node 接口数据可清理，但只能在存储页单项点清理并确认（配置/登录态会清），
+    // 不进自选/全部清理，见 CacheManageScreen picker 过滤。
+    NodeData,
     Wallpaper(protected = true),
 }
 
@@ -151,7 +153,11 @@ object CacheCenter {
                 CacheCategory(CacheKind.Spider, spider, -1, 0L),
                 CacheCategory(CacheKind.Network, network, -1, 0L),
                 CacheCategory(CacheKind.Temp, temp, tempItems, tempReclaimable),
-                CacheCategory(CacheKind.NodeData, sizeOf(File(filesDir, "nodejs_cache")), -1, 0L),
+                CacheCategory(
+                    CacheKind.NodeData,
+                    sizeOf(File(filesDir, "nodejs_cache")) + sizeOf(File(filesDir, "nodejs_profile")),
+                    -1, 0L,
+                ),
                 CacheCategory(CacheKind.Wallpaper, sizeOf(File(filesDir, "wallpaper_cache")), -1, 0L),
             ),
             deviceFree = stat?.availableBytes ?: 0L,
@@ -204,7 +210,19 @@ object CacheCenter {
                         bytes
                     }
                     CacheKind.Temp -> clearTemp(context, keepThumbs = false)
-                    CacheKind.NodeData, CacheKind.Wallpaper -> 0L
+                    CacheKind.NodeData -> {
+                        // 先停 Worker 再删，避免运行中写回；配置与登录态
+                        // （nodejs_cache + nodejs_profile 快照）一并清。
+                        reload = true
+                        runCatching {
+                            kotlinx.coroutines.runBlocking {
+                                com.github.tvbox.osc.mobile.node.NodeJsSpiderService.stop()
+                            }
+                        }
+                        deleteChildren(File(context.filesDir, "nodejs_cache")) +
+                            deleteChildren(File(context.filesDir, "nodejs_profile"))
+                    }
+                    CacheKind.Wallpaper -> 0L
                 }
             }
             freed
