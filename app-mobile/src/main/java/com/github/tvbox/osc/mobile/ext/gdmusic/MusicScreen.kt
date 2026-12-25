@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +50,7 @@ import android.os.Handler
 import android.os.Looper
 import com.github.tvbox.osc.mobile.ui.player.BackgroundPlaybackService
 import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.delay
 
 /**
  * GD音乐插件代码全部重写（1.0.10）。
@@ -79,6 +82,11 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val port = remember { AmWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    // 页面内层级（播放页/详情/sheet/子页）是否打开：pushState 不保证触发
+    // doUpdateVisitedHistory，保留的 WebView 切回时旧回调又指向已销毁的
+    // 组合，canGoBack 会一直是 false，返回被壳子接走直退首页（1.0.17 bug）。
+    // 改为轮询页面真实层级状态决定 BackHandler 是否启用。
+    var layerOpen by remember { mutableStateOf(false) }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -90,15 +98,39 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             if (result.resultCode == Activity.RESULT_OK && uri != null) arrayOf(uri) else null,
         )
     }
-    // 返回逐级退：播放页/详情/子页都在 WebView 历史里，先退它们；
-    // 退到插件主页（无历史）才交壳子。设置页入口进来时 onBack 关整页。
-    BackHandler(enabled = canGoBack || onBack != null) {
-        val view = webView
-        if (view != null && view.canGoBack()) {
-            view.goBack()
+    // 保留的 WebView 回调重绑到当前组合，避免切回后历史/文件选择回调失效。
+    SideEffect {
+        GdMusicKeepAlive.onHistoryChanged = { canGoBack = it }
+    }
+    LaunchedEffect(webView) {
+        val view = webView ?: return@LaunchedEffect
+        while (true) {
             canGoBack = view.canGoBack()
-        } else {
+            view.evaluateJavascript(BACK_STATE_JS) { raw ->
+                layerOpen = raw?.contains("1") == true
+            }
+            delay(250)
+        }
+    }
+    // 返回逐级退（插件返回规矩）：先关抽屉/弹窗/播放页/详情/sheet，
+    // 子页回插件主页，只有插件主页才交壳子。
+    // 页面 popstate 已实现逐级关闭，history.back() 触发它；
+    // 层级开着但历史里没有对应条目时 BACK_JS 直接关最上层。
+    BackHandler(enabled = layerOpen || canGoBack || onBack != null) {
+        val view = webView
+        if (view == null) {
             onBack?.invoke()
+            return@BackHandler
+        }
+        view.evaluateJavascript(BACK_JS) { raw ->
+            if (raw?.contains("handled") == true) {
+                canGoBack = view.canGoBack()
+            } else if (view.canGoBack()) {
+                view.goBack()
+                canGoBack = view.canGoBack()
+            } else {
+                onBack?.invoke()
+            }
         }
     }
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(bottom = bottomPadding)) {
@@ -108,6 +140,7 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 GdMusicKeepAlive.retained?.let { old ->
                     (old.parent as? android.view.ViewGroup)?.removeView(old)
                     webView = old
+                    canGoBack = old.canGoBack()
                     // 切回插件：WebView 保留但页面迷你条可能被藏/尺寸残留，恢复显示
                     old.onResume()
                     old.requestLayout()
@@ -190,12 +223,12 @@ private fun createAmWebView(
     cm.setAcceptThirdPartyCookies(this, true)
     webViewClient = object : WebViewClient() {
         override fun onPageFinished(view: WebView, url: String?) {
-            onHistoryChanged(view.canGoBack())
+            GdMusicKeepAlive.onHistoryChanged?.invoke(view.canGoBack())
             view.evaluateJavascript(PLAYER_OPEN_FALLBACK_JS, null)
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-            onHistoryChanged(view.canGoBack())
+            GdMusicKeepAlive.onHistoryChanged?.invoke(view.canGoBack())
         }
 
         override fun onReceivedError(
@@ -227,7 +260,57 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.11"
+private const val PLUGIN_CACHE_VERSION = "1.0.18"
+
+/**
+ * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
+ * 或不在主页子页（搜索/资料库/设置），返回都要先在插件内逐级退。
+ */
+private const val BACK_STATE_JS = """
+(function () {
+  function open(id) { var e = document.getElementById(id); return !!(e && e.classList.contains('open')); }
+  if (open('np') || open('detailPage') || open('sheetMask') || open('qPopMask') || open('platWrap')) return '1';
+  var tab = document.querySelector('.tab.on');
+  if (tab && tab.dataset && tab.dataset.p && tab.dataset.p !== 'home') return '1';
+  var h = location.hash || '';
+  if (h === '#player' || h === '#lyrics' || h === '#detail' || h === '#sheet' ||
+      h === '#search' || h === '#lib' || h === '#set') return '1';
+  return '0';
+})();
+"""
+
+/**
+ * 返回逐级退：弹窗/菜单先关；其余层级走 history.back() 触发页面
+ * popstate 逐级关闭（歌词→播放页→详情→sheet→子页回主页）。
+ * 历史只有一条但层级还开着时直接关最上层，不交壳子。
+ */
+private const val BACK_JS = """
+(function () {
+  function el(id) { return document.getElementById(id); }
+  function open(id) { var e = el(id); return !!(e && e.classList.contains('open')); }
+  if (open('platWrap')) { el('platWrap').classList.remove('open'); return 'handled'; }
+  if (open('qPopMask')) { el('qPopMask').click(); return 'handled'; }
+  var layer = open('np') || open('detailPage') || open('sheetMask');
+  var tab = document.querySelector('.tab.on');
+  var sub = !!(tab && tab.dataset && tab.dataset.p && tab.dataset.p !== 'home');
+  if (!layer && !sub) return 'none';
+  if (history.length > 1) { history.back(); return 'handled'; }
+  if (open('np')) {
+    var np = el('np');
+    np.classList.remove('open', 'closing', 'lyrics-full');
+    np.style.transform = ''; np.style.opacity = ''; np.style.transition = '';
+    var mini = el('mini'); if (mini) mini.classList.add('show');
+    return 'handled';
+  }
+  if (open('detailPage')) { var b = el('detailBackBtn'); if (b) { b.click(); return 'handled'; } }
+  if (open('sheetMask')) { var c = el('sheetCancel'); if (c) { c.click(); return 'handled'; } }
+  if (sub) {
+    var home = document.querySelector('.tab[data-p="home"]');
+    if (home) { home.click(); return 'handled'; }
+  }
+  return 'none';
+})();
+"""
 
 /**
  * 播放页打开兜底。web 原逻辑是点 #mini -> openNowPlaying() 给 #np 加 .open；
@@ -691,6 +774,7 @@ private object AmWebServer {
  * 壳子/通知栏命令经 Hawk gdmusic_cmd 下发，这里执行页面按钮。
  */
 object GdMusicKeepAlive {
+    @Volatile var onHistoryChanged: ((Boolean) -> Unit)? = null
     @Volatile var retained: WebView? = null
         private set
     private var appContext: Context? = null
