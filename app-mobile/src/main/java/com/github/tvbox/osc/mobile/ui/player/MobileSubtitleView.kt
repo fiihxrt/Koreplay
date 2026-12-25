@@ -66,11 +66,29 @@ internal class MobileSubtitleView(context: Context) : FrameLayout(context) {
     }
 
     fun setSubtitleTypeface(typeface: android.graphics.Typeface) {
+        lastTypeface = typeface
+        applyStyle()
+    }
+
+    private var lastWeight: Int = 50
+
+    /**
+     * 粗细 0..100：中文字体无可变字重轴，Typeface 权重在真机上不变，
+     * 改用描边宽度连续加粗——描边开时黑边随粗细变宽，描边关时同色描边加粗字身。
+     */
+    fun setSubtitleWeight(weight: Int) {
+        lastWeight = weight.coerceIn(0, 100)
+        applyStyle()
+    }
+
+    private fun applyStyle() {
+        val edgeWidth = 0.8f + lastWeight / 100f * 2.4f
         output.setStyle(CaptionStyleCompat(
             lastColor, Color.TRANSPARENT, Color.TRANSPARENT,
-            if (lastStroke) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
-            Color.BLACK, typeface))
-        lastTypeface = typeface
+            CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+            if (lastStroke) Color.BLACK else lastColor,
+            lastTypeface, edgeWidth, 1f))
+        output.invalidate()
     }
 
     fun setBottomDp(fraction: Float) = output.setBottomPosition(fraction.coerceIn(0f, 0.6f))
@@ -81,9 +99,7 @@ internal class MobileSubtitleView(context: Context) : FrameLayout(context) {
 
     fun setSubtitleStyle(color: Int, stroke: Boolean) {
         lastColor = color; lastStroke = stroke
-        output.setStyle(CaptionStyleCompat(color, Color.TRANSPARENT, Color.TRANSPARENT,
-            if (stroke) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
-            Color.BLACK, lastTypeface))
+        applyStyle()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

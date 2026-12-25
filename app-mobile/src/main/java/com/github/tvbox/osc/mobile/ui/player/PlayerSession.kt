@@ -1121,7 +1121,14 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         } else if (subtitleWeight >= 50) android.graphics.Typeface.DEFAULT_BOLD
         else android.graphics.Typeface.DEFAULT
         subtitleView.typeface = typeface
+        // 外挂字幕同理：同色描边连续加粗，假粗体兜底
+        subtitleView.paint.isFakeBoldText = subtitleWeight >= 50
+        subtitleView.paint.style = android.graphics.Paint.Style.FILL_AND_STROKE
+        subtitleView.paint.strokeWidth =
+            subtitleView.textSize * (subtitleWeight / 100f) * 0.05f
+        subtitleView.invalidate()
         exoSubtitleView.setSubtitleTypeface(typeface)
+        exoSubtitleView.setSubtitleWeight(subtitleWeight)
     }
 
     fun applySubtitleBottomDp(dp: Int, persist: Boolean = true) {

@@ -23,6 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -119,6 +122,18 @@ val LocalTabPaddingApplied = compositionLocalOf { false }
 
 /** Lets a tab request an immersive detail state from the host navigation shell. */
 val LocalSetAppNavigationHidden = compositionLocalOf<(Boolean) -> Unit> { {} }
+
+/**
+ * 播放层（全屏/字幕面板/调校层/选集等弹层）打开时藏壳子导航栏的引用计数。
+ * 播放器可能同时存在于详情页与 TMDB 覆盖层两处，计数归零才恢复，
+ * 避免一处关闭把另一处还开着的弹层底下的导航栏放出来叠压预览字幕。
+ */
+object AppNavigationHideRequests {
+    var count by mutableIntStateOf(0)
+        private set
+    fun acquire() { count++ }
+    fun release() { if (count > 0) count-- }
+}
 
 /**
  * Tab 页内容区的左右让位：有侧边导航时左边让出导航栏、右边让出挖孔/三键导航，

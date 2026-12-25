@@ -1017,6 +1017,7 @@ fun MobileRoot() {
                 val imeVisible = WindowInsets.ime.getBottom(density) > 0
                 val showNav = !liveFullscreen && tab != Tab.ShortDrama && !imeVisible &&
                     !(homeSubPage && tab == Tab.Home) && !hideAppNavigation && !homeNavDoubleTapHidden &&
+                    com.github.tvbox.osc.mobile.ui.adaptive.AppNavigationHideRequests.count == 0 &&
                     tab.extension?.hideShellNavigation != true
                 val endRail = customNav && navigationConfig.railOnRight
                 val railSize = if (customNav) navigationConfig.railWidthDp.dp else NavRailWidth

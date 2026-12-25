@@ -44,7 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -213,16 +215,15 @@ store.bottomDp = store.bottomDp - dyDp
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
+                // 粗细用同色描边连续加粗：中文字体没有可变字重轴，
+                // FontWeight.Bold/Normal 在真机上看不出差别，描边宽度随滑杆实时变。
+                WeightedPreviewText(
                     "那晚的星光穿过银幕，落在了故事开始的地方",
-                    color = previewColor, textAlign = TextAlign.Center,
-                    fontSize = (store.size * 0.62f).sp,
-                    fontWeight = if (store.weight >= 50) FontWeight.Bold else FontWeight.Normal,
+                    previewColor, (store.size * 0.62f), store.weight,
                 )
-                Text(
+                WeightedPreviewText(
                     "The starlight fell where the story began.",
-                    color = previewColor, textAlign = TextAlign.Center,
-                    fontSize = (store.size * 0.5f).sp,
+                    previewColor, (store.size * 0.5f), store.weight,
                 )
             }
         }
@@ -268,4 +269,28 @@ private fun CalNumber(label: String, value: Int, modifier: Modifier, onCommit: (
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier,
     )
+}
+
+/** 预览字粗细：填充层 + 同色描边层叠加，描边宽随粗细 0..100 连续变化。 */
+@Composable
+private fun WeightedPreviewText(text: String, color: Color, fontSizeSp: Float, weight: Int) {
+    val density = LocalDensity.current
+    val strokePx = with(density) { fontSizeSp.sp.toPx() } * (weight.coerceIn(0, 100) / 100f) * 0.07f
+    Box(contentAlignment = Alignment.Center) {
+        if (strokePx > 0.5f) {
+            Text(
+                text, textAlign = TextAlign.Center,
+                style = TextStyle(
+                    color = color, fontSize = fontSizeSp.sp,
+                    fontWeight = FontWeight.Bold,
+                    drawStyle = Stroke(width = strokePx),
+                ),
+            )
+        }
+        Text(
+            text, color = color, textAlign = TextAlign.Center,
+            fontSize = fontSizeSp.sp,
+            fontWeight = if (weight >= 50) FontWeight.Bold else FontWeight.Normal,
+        )
+    }
 }

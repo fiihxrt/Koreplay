@@ -661,7 +661,18 @@ fun PlayerHost(
     LaunchedEffect(session.showSubtitleCalibrator) {
         if (session.showSubtitleCalibrator) controls = false
     }
+    // 播放全屏/弹层/调校层打开时藏壳子底栏，不叠压预览字幕；都关了恢复
+    val hideShellNav = fullscreen || sheet != PlayerSheet.None || session.showSubtitleCalibrator
+    DisposableEffect(hideShellNav) {
+        if (hideShellNav) com.github.tvbox.osc.mobile.ui.adaptive.AppNavigationHideRequests.acquire()
+        onDispose {
+            if (hideShellNav) com.github.tvbox.osc.mobile.ui.adaptive.AppNavigationHideRequests.release()
+        }
+    }
     if (session.showSubtitleCalibrator) {
+        // 返回逐级：调校层开着先只关调校回播放，不退详情/主页。
+        // 本处理器在详情页/TMDB 全屏处理器之后注册，内层先触发。
+        BackHandler { session.showSubtitleCalibrator = false }
         Box(Modifier.fillMaxSize().zIndex(4f)) {
             SubtitleStyleCalibrator {
                 session.showSubtitleCalibrator = false
