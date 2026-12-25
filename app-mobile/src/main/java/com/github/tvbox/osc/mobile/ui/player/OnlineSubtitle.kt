@@ -70,16 +70,19 @@ import org.json.JSONObject
 object OnlineSubtitleStore {
     private const val KEY_ASSRT = "online_sub_assrt_cipher"
     private const val KEY_OPENSUB = "online_sub_opensub_cipher"
+    private const val KEY_SUBDL = "online_sub_subdl_cipher"
     private const val KEYSTORE_ALIAS = "online_sub_credentials"
 
-    val configured: Boolean get() = assrtToken().isNotBlank() || openSubKey().isNotBlank()
+    val configured: Boolean get() = assrtToken().isNotBlank() || openSubKey().isNotBlank() || subDlKey().isNotBlank()
 
     fun assrtToken(): String = read(KEY_ASSRT)
     fun openSubKey(): String = read(KEY_OPENSUB)
+    fun subDlKey(): String = read(KEY_SUBDL)
 
-    fun save(assrt: String, openSub: String) {
+    fun save(assrt: String, openSub: String, subDl: String) {
         write(KEY_ASSRT, assrt.trim())
         write(KEY_OPENSUB, openSub.trim())
+        write(KEY_SUBDL, subDl.trim())
     }
 
     private fun read(key: String): String {
@@ -372,6 +375,33 @@ private fun downloadOpenSub(hit: OnlineSubtitleHit, key: String): ByteArray {
     return httpGet(link)
 }
 
+// ---------- SubDL ----------
+
+private fun searchSubDl(query: String, key: String): List<OnlineSubtitleHit> {
+    val url = "https://api.subdl.com/api/v1/subtitles?api_key=" + enc(key) +
+        "&film_name=" + enc(query) + "&languages=ZH,EN"
+    val json = JSONObject(String(httpGet(url, mapOf("Accept" to "application/json")), Charsets.UTF_8))
+    val subs = json.optJSONArray("subtitles") ?: return emptyList()
+    return buildList {
+        for (i in 0 until subs.length()) {
+            val item = subs.optJSONObject(i) ?: continue
+            val dlUrl = item.optString("url").takeIf { it.isNotBlank() } ?: continue
+            val title = item.optString("release_name").ifBlank { item.optString("name") }
+                .ifBlank { "SubDL 字幕" }
+            val lang = item.optString("language").ifBlank { item.optString("lang") }
+            add(OnlineSubtitleHit("SubDL", title, lang, dlUrl))
+            if (size >= 20) break
+        }
+    }
+}
+
+private fun downloadSubDl(hit: OnlineSubtitleHit, key: String): ByteArray {
+    val url = if (hit.id.startsWith("http")) hit.id else "https://dl.subdl.com" + hit.id
+    // 匿名下载被拦时带 x-api-key 头重试（官方文档的鉴权方式，key 不进 URL）
+    return runCatching { httpGet(url) }
+        .getOrElse { httpGet(url, mapOf("x-api-key" to key)) }
+}
+
 // ---------- 下载落地：解压挑选 + 编码转 UTF-8 ----------
 
 internal fun isSubtitleName(name: String): Boolean {
@@ -412,6 +442,7 @@ suspend fun searchOnlineSubtitles(title: String): List<OnlineSubtitleHit> = coro
     if (query.isBlank()) return@coroutineScope emptyList()
     val assrt = OnlineSubtitleStore.assrtToken()
     val openSub = OnlineSubtitleStore.openSubKey()
+    val subDl = OnlineSubtitleStore.subDlKey()
     val jobs = mutableListOf(
         async(Dispatchers.IO) { runCatching { searchXunlei(query) }.getOrDefault(emptyList()) },
         async(Dispatchers.IO) { runCatching { searchSubHd(query) }.getOrDefault(emptyList()) },
@@ -421,6 +452,9 @@ suspend fun searchOnlineSubtitles(title: String): List<OnlineSubtitleHit> = coro
     }
     if (openSub.isNotBlank()) {
         jobs += async(Dispatchers.IO) { runCatching { searchOpenSub(query, openSub) }.getOrDefault(emptyList()) }
+    }
+    if (subDl.isNotBlank()) {
+        jobs += async(Dispatchers.IO) { runCatching { searchSubDl(query, subDl) }.getOrDefault(emptyList()) }
     }
     jobs.awaitAll().flatten()
         .sortedByDescending { episodeScore(it.title, episode) * 2 + chineseScore(it.title + it.detail) }
@@ -435,6 +469,7 @@ suspend fun downloadOnlineSubtitle(context: Context, hit: OnlineSubtitleHit, tit
             "迅雷字幕" -> httpGet(hit.id)
             "射手网" -> downloadAssrt(hit, OnlineSubtitleStore.assrtToken())
             "OpenSubtitles" -> downloadOpenSub(hit, OnlineSubtitleStore.openSubKey())
+            "SubDL" -> downloadSubDl(hit, OnlineSubtitleStore.subDlKey())
             else -> downloadSubHd(hit)
         }
         val picked: Pair<String, ByteArray> = when {
@@ -460,9 +495,10 @@ suspend fun downloadOnlineSubtitle(context: Context, hit: OnlineSubtitleHit, tit
 fun OnlineSubtitleCredentialSheet(onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
     var assrt by remember { mutableStateOf(OnlineSubtitleStore.assrtToken()) }
     var openSub by remember { mutableStateOf(OnlineSubtitleStore.openSubKey()) }
+    var subDl by remember { mutableStateOf(OnlineSubtitleStore.subDlKey()) }
     val context = LocalContext.current
     fun save() {
-        OnlineSubtitleStore.save(assrt, openSub)
+        OnlineSubtitleStore.save(assrt, openSub, subDl)
         Toast.makeText(context, "凭据已保存", Toast.LENGTH_SHORT).show()
         onSaved()
         onDismiss()
@@ -478,10 +514,10 @@ fun OnlineSubtitleCredentialSheet(onDismiss: () -> Unit, onSaved: () -> Unit = {
                 TextButton(onClick = { save() }) { Text("保存") }
                 TextButton(onClick = onDismiss) { Text("✕") }
             }
-            Text("仅保存在本机，用于解锁射手网与 OpenSubtitles",
+            Text("仅保存在本机，用于解锁射手网、OpenSubtitles 与 SubDL",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(10.dp))
-            Text("SubHD 免密钥可用；下方填写个人免费 Token 可启用射手网与 OpenSubtitles 在线检索。",
+            Text("SubHD 免密钥可用；下方填写个人免费 Token 可启用射手网、OpenSubtitles 与 SubDL 在线检索。",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(16.dp))
             Text("射手网(伪) Assrt API Token (assrt.net 个人中心获取)", fontSize = 14.sp)
@@ -497,6 +533,15 @@ fun OnlineSubtitleCredentialSheet(onDismiss: () -> Unit, onSaved: () -> Unit = {
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = openSub, onValueChange = { openSub = it }, singleLine = true,
+                placeholder = { Text("API Key") },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Text("SubDL API Key (subdl.com 个人中心获取)", fontSize = 14.sp)
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = subDl, onValueChange = { subDl = it }, singleLine = true,
                 placeholder = { Text("API Key") },
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
@@ -529,7 +574,7 @@ fun OnlineSubtitleSearchSection(session: PlayerSession, onPicked: () -> Unit) {
                 .onSuccess { found ->
                     hits = found
                     if (found.isEmpty()) {
-                        error = "没有搜到字幕，换个片名再试；或在设置填 Assrt / OpenSubtitles 密钥解锁更多源"
+                        error = "没有搜到字幕，换个片名再试；或在设置填 Assrt / OpenSubtitles / SubDL 密钥解锁更多源"
                     } else if (autoBest) {
                         val best = found.first()
                         downloading = best.source + best.id
@@ -570,7 +615,7 @@ fun OnlineSubtitleSearchSection(session: PlayerSession, onPicked: () -> Unit) {
             }
         }
         Text(
-            text = "内置迅雷字幕 + SubHD 免登录；设置填 Assrt / OpenSubtitles 密钥解锁更多源",
+            text = "内置迅雷字幕 + SubHD 免登录；设置填 Assrt / OpenSubtitles / SubDL 密钥解锁更多源",
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 4.dp),
