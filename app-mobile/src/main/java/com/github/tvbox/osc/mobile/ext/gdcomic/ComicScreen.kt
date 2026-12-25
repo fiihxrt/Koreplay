@@ -145,7 +145,7 @@ private fun createComicWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.3"
+private const val PLUGIN_CACHE_VERSION = "1.0.4"
 
 private object ComicWebServer {
     @Volatile private var port = 0
