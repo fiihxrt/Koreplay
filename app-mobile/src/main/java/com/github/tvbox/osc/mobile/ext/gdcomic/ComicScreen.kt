@@ -43,7 +43,7 @@ import java.util.concurrent.Executors
  *
  * HTML 原件（主页/排行/分类/追更/我的五页签无放大镜、详情藏底栏、
  * 阅读器真缓存+滑到底无限续章、横屏适配）打包进 WebView（ComicAssets），
- * 只把数据层换成插件本地服务 /api/* 真实源：
+ * 只把数据层换成插件本地服务 /api/ 真实源：
  * 神漫画/瓜子/拷贝/漫小肆/包子/绅士照汇璟漫画源端点直连，
  * 鸭鸭漫画调猫包 gn-gy 路由（需猫源运行+光鸭已登录，失败明确报错不假装）。
  * 封面/页图统一走 /api/img 代理带 Referer，WebView 同源 fetch 才能进
