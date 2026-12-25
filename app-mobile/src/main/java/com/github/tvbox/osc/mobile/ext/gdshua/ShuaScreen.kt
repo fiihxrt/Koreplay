@@ -169,7 +169,7 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.6"
+private const val PLUGIN_CACHE_VERSION = "1.0.7"
 
 private object ShuaWebServer {
     @Volatile private var port = 0
