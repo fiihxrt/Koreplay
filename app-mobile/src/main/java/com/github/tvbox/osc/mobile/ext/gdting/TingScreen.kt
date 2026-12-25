@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,19 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 保留的 WebView 回调重绑到当前组合，避免切回后历史回调失效（照 GD音乐）。
     SideEffect {
         GdTingKeepAlive.onHistoryChanged = { canGoBack = it }
+    }
+    // 听书源归类跳转：壳子写 Hawk gdting_pending，进插件后按书名自动搜索（照 GD漫画 pending）
+    LaunchedEffect(webView) {
+        val view = webView ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(700)
+        view.evaluateJavascript(
+            "(function(){fetch('/api/pending').then(function(r){return r.json()}).then(function(d){" +
+                "if(!d||!d.name)return;" +
+                "var i=document.getElementById('search-input');if(!i)return;" +
+                "i.value=d.name;i.dispatchEvent(new Event('input',{bubbles:true}));" +
+                "}).catch(function(){})})()",
+            null,
+        )
     }
     BackHandler(enabled = canGoBack || onBack != null) {
         val view = webView
@@ -163,7 +177,7 @@ private fun createTingWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.3"
+private const val PLUGIN_CACHE_VERSION = "1.0.4"
 
 private object TingWebServer {
     @Volatile private var port = 0
@@ -234,10 +248,21 @@ private object TingWebServer {
             "/" -> respond(out, 302, "text/plain", ByteArray(0), mapOf("Location" to "/Ting/"))
             "/Ting/", "/Ting/index.html" ->
                 respond(out, 200, "text/html; charset=utf-8", indexBytes)
+            "/api/pending" -> apiPending(out)
             "/api/fetch" -> apiFetch(out, query)
             "/api/img" -> apiImage(out, query["u"] ?: "")
             else -> respond(out, 404, "text/plain", "not found".toByteArray())
         }
+    }
+
+    /** 听书源归类跳转待打开条目：壳子写 Hawk，这里读走并清除（照 GD漫画）。 */
+    private fun apiPending(out: OutputStream) {
+        runCatching {
+            val raw = Hawk.get("gdting_pending", "")
+            if (raw.isEmpty()) { ok(out, JSONObject()); return }
+            Hawk.delete("gdting_pending")
+            ok(out, JSONObject(raw))
+        }.onFailure { fail(out, it) }
     }
 
     /**

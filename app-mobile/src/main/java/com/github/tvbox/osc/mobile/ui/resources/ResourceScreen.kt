@@ -132,10 +132,10 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-private enum class ResKind(val label: String) { CAT("猫源"), LIVE("直播"), PY("Py") }
+private enum class ResKind(val label: String) { CAT("猫源"), LIVE("直播"), PY("Py"), CUSTOM("自定义") }
 private enum class ResLayout { GRID, LIST, FOLDER }
 private enum class ResSort { DEFAULT, LATENCY, NAME }
-private enum class AddKind { TVBOX, LIVE, HTML, FILES, ZIP }
+private enum class AddKind { TVBOX, LIVE, HTML, FILES, ZIP, CUSTOM }
 
 private data class ResItem(
     val kind: ResKind,
@@ -207,6 +207,10 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     var formName by remember { mutableStateOf("") }
     var formUrl by remember { mutableStateOf("") }
     var formError by remember { mutableStateOf<String?>(null) }
+    var customKey by remember { mutableStateOf("") }
+    var customType by remember { mutableIntStateOf(4) }
+    var customExt by remember { mutableStateOf("") }
+    var customHeader by remember { mutableStateOf("") }
     val localConfig = rememberLocalConfigActions("选择配置文件") { api, name ->
         formUrl = api; formError = null
         if (formName.isBlank()) formName = name
@@ -221,10 +225,25 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
         val live = liveConfigs.map { e ->
             ResItem(ResKind.LIVE, "live:" + e.id, e.name, "直播 · ${e.formatTag}", e.url, e.id == liveCurrent, live = e)
         }
-        val py = LocalScriptSourceStore.records()
+        val records = LocalScriptSourceStore.records()
+        val py = records
             .filter { it.type == "py" || it.type == "php" }
             .map { r -> ResItem(ResKind.PY, "py:" + r.id, r.name, "Py", r.path.ifBlank { r.apiUrl.orEmpty() }, false, record = r) }
-        cat + live + py
+        // 自定义站源 T0/T1/T4（+HTML 网页/JS 脚本）也进资源页，照接口配置里的自定义站源同一份数据
+        val custom = records
+            .filter { it.type !in setOf("py", "php") }
+            .map { r ->
+                val tag = when {
+                    r.siteType == 0 -> "自定义 · T0 XML"
+                    r.siteType == 1 -> "自定义 · T1 JSON"
+                    r.siteType == 7 -> "自定义 · HTML 网页"
+                    r.path.isBlank() -> "自定义 · T${r.siteType ?: 4} HTTP"
+                    else -> "自定义 · ${r.type.uppercase()}"
+                }
+                ResItem(ResKind.CUSTOM, "custom:" + r.id, r.name, tag,
+                    r.apiUrl.orEmpty().ifBlank { r.path }, false, record = r)
+            }
+        cat + live + py + custom
     }
     val counts = ResKind.entries.associateWith { k -> items.count { it.kind == k } }
     val visible = items
@@ -248,7 +267,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             ResKind.LIVE -> item.live?.let { e ->
                 LiveConfigStore.setCurrent(e.id); toast("已切换到「${e.name}」")
             }
-            ResKind.PY -> item.record?.let { r ->
+            ResKind.PY, ResKind.CUSTOM -> item.record?.let { r ->
                 scope.launch {
                     withContext(Dispatchers.IO) { LocalScriptSourceStore.pinRecordByKey(r.key) }
                     val agg = apiVm.lines.value.firstOrNull { LocalScriptSourceStore.isAggregate(it.url) }
@@ -518,6 +537,11 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 AddRow(Icons.Rounded.Language, SettingsTint.Teal, "HTML 网页", "填网页地址或导入 .html") {
                     showAdd = false; formName = ""; formUrl = ""; formError = null; addKind = AddKind.HTML
                 }
+                AddRow(Icons.Rounded.Code, SettingsTint.Purple, "自定义站源", "T0 / T1 / T4 接口链接") {
+                    showAdd = false; formName = ""; formUrl = ""; formError = null
+                    customKey = ""; customType = 4; customExt = ""; customHeader = ""
+                    addKind = AddKind.CUSTOM
+                }
                 Spacer(Modifier.height(8.dp))
                 Text("从本地导入", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AddRow(Icons.Rounded.FolderOpen, SettingsTint.Blue, "导入文件", "py / php / 配置 / 猫源文件夹") {
@@ -680,6 +704,50 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             }
             SettingsFormHint("py / js 进自定义站源聚合；配置文件作为一条接口添加；猫源文件夹自动认 index.js.md5 入口。")
         }
+        AddKind.CUSTOM -> SettingsFormDialog(
+            icon = Icons.Rounded.Code, iconColor = SettingsTint.Purple,
+            title = "自定义站源", subtitle = "填写一个 HTTP 接口地址，支持 T0 / T1 / T4",
+            confirmText = "添加",
+            onConfirm = {
+                if (formName.isBlank() || customKey.isBlank() || formUrl.isBlank()) {
+                    formError = "请填写名称、key 和接口地址"; return@SettingsFormDialog
+                }
+                val name = formName.trim()
+                addKind = null
+                apiVm.addCustomHttpSource(
+                    activity, name, customKey.trim(), formUrl.trim(), siteType = customType,
+                    ext = customExt.trim().takeIf { it.isNotBlank() },
+                    header = customHeader.trim().takeIf { it.isNotBlank() },
+                ) { ok ->
+                    tick++; if (ok) onApplied()
+                    toast(if (ok) "已添加自定义站源「$name」" else "自定义站源参数无效或已存在")
+                }
+            },
+            onDismiss = { addKind = null },
+        ) {
+            SettingsFormField("源名称", formName, { formName = it; formError = null },
+                placeholder = "给站源起一个名字", required = true)
+            SettingsFormField("源 key", customKey, { customKey = it; formError = null },
+                placeholder = "唯一标识，不可与其它站源重复", required = true)
+            Column {
+                SettingsFormField("站源 API", formUrl, { formUrl = it; formError = null },
+                    placeholder = "https://…", error = formError, required = true,
+                    singleLine = false, maxLines = 3)
+                ConfigSourceActions(
+                    modifier = Modifier.padding(top = 10.dp),
+                    onPaste = {
+                        val text = clipboard.getText()?.text?.trim()
+                        if (text.isNullOrBlank()) toast("剪贴板为空") else { formUrl = text; formError = null }
+                    },
+                    onLocal = { toast("自定义站源填接口链接，本地文件走导入文件") },
+                )
+            }
+            CustomTypeSelector(customType) { customType = it }
+            SettingsFormField("ext 扩展参数", customExt, { customExt = it },
+                placeholder = "可填 JSON 或文本参数（可选）", singleLine = false, maxLines = 3)
+            SettingsFormField("header 请求头", customHeader, { customHeader = it },
+                placeholder = "{\"User-Agent\":\"...\"}（可选）", singleLine = false, maxLines = 3)
+        }
         null -> Unit
     }
 
@@ -696,19 +764,49 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     }
     editingPy?.let { record ->
         var name by remember(record.id) { mutableStateOf(record.name) }
+        var key by remember(record.id) { mutableStateOf(record.key) }
+        var api by remember(record.id) { mutableStateOf(record.apiUrl.orEmpty()) }
+        var ext by remember(record.id) { mutableStateOf(record.ext.orEmpty()) }
+        var header by remember(record.id) { mutableStateOf(record.header.orEmpty()) }
+        var type by remember(record.id) { mutableIntStateOf(record.siteType ?: 4) }
+        val isHttp = record.path.isBlank()
         SettingsFormDialog(
             icon = Icons.Rounded.Code, iconColor = SettingsTint.Purple,
-            title = "编辑 Py 站源", subtitle = record.path.ifBlank { record.apiUrl.orEmpty() },
+            title = if (isHttp) "编辑自定义站源" else "编辑站源",
+            subtitle = if (isHttp) "修改接口地址与扩展参数" else record.path,
             confirmText = "保存",
             onConfirm = {
+                if (name.isBlank() || key.isBlank() || (isHttp && api.isBlank())) {
+                    toast("名称、key 和接口地址不能为空"); return@SettingsFormDialog
+                }
                 editingPy = null
-                apiVm.updateCustomSource(activity, record.copy(name = name.trim())) { ok ->
+                apiVm.updateCustomSource(
+                    activity,
+                    record.copy(
+                        name = name.trim(), key = key.trim(),
+                        apiUrl = if (isHttp) api.trim() else record.apiUrl,
+                        siteType = if (isHttp) type else record.siteType,
+                        ext = ext.trim().takeIf { it.isNotBlank() },
+                        header = header.trim().takeIf { it.isNotBlank() },
+                    ),
+                ) { ok ->
                     tick++; if (ok) onApplied(); toast(if (ok) "已保存" else "保存失败")
                 }
             },
             onDismiss = { editingPy = null },
         ) {
-            SettingsFormField("名称", name, { name = it }, required = true)
+            SettingsFormField("源名称", name, { name = it }, required = true)
+            SettingsFormField("源 key", key, { key = it },
+                placeholder = "唯一标识，不可与其它站源重复", required = true)
+            if (isHttp) {
+                SettingsFormField("站源 API", api, { api = it }, placeholder = "https://…",
+                    required = true, singleLine = false, maxLines = 3)
+                if (type in listOf(0, 1, 4)) CustomTypeSelector(type) { type = it }
+            }
+            SettingsFormField("ext 扩展参数", ext, { ext = it },
+                placeholder = "可填 JSON 或文本参数（可选）", singleLine = false, maxLines = 3)
+            SettingsFormField("header 请求头", header, { header = it },
+                placeholder = "{\"User-Agent\":\"...\"}（可选）", singleLine = false, maxLines = 3)
         }
     }
 
@@ -729,7 +827,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                                 } else apiVm.remove(line, activity) { onApplied(); tick++ }
                             }
                             ResKind.LIVE -> item.live?.let { LiveConfigStore.delete(it.id); tick++ }
-                            ResKind.PY -> item.record?.let { r ->
+                            ResKind.PY, ResKind.CUSTOM -> item.record?.let { r ->
                                 apiVm.deleteCustomSource(activity, r.id) { onApplied(); tick++ }
                             }
                         }
@@ -753,7 +851,7 @@ private fun editItem(
     when (item.kind) {
         ResKind.CAT -> item.apiLine?.let(cat)
         ResKind.LIVE -> item.live?.let(live)
-        ResKind.PY -> item.record?.let(py)
+        ResKind.PY, ResKind.CUSTOM -> item.record?.let(py)
     }
 }
 
@@ -835,6 +933,7 @@ private fun ResourceCard(
         ResKind.CAT -> Icons.Rounded.Layers to SettingsTint.Orange
         ResKind.LIVE -> Icons.Rounded.LiveTv to SettingsTint.Green
         ResKind.PY -> Icons.Rounded.Code to SettingsTint.Purple
+        ResKind.CUSTOM -> Icons.Rounded.Link to SettingsTint.Teal
     }
     val latencyText = when {
         testing -> "测速中…"
@@ -940,3 +1039,33 @@ private fun displayName(context: android.content.Context, uri: Uri): String? {
 private fun md5(value: String): String =
     MessageDigest.getInstance("MD5").digest(value.toByteArray())
         .joinToString("") { "%02x".format(it) }
+
+/** 站源类型选择器：T0 / T1 / T4（照接口配置自定义站源写法）。 */
+@Composable
+private fun CustomTypeSelector(selected: Int, onSelect: (Int) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth()) {
+        Text("站源类型", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(Triple(0, "T0", "XML"), Triple(1, "T1", "JSON"), Triple(4, "T4", "HTTP"))
+                .forEach { (value, title, desc) ->
+                    val active = selected == value
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .background(if (active) scheme.primary else scheme.onSurface.copy(alpha = 0.05f))
+                            .border(1.dp, if (active) scheme.primary else scheme.outlineVariant.copy(alpha = 0.7f),
+                                RoundedCornerShape(12.dp))
+                            .clickable { onSelect(value) }
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (active) scheme.onPrimary else scheme.onSurface)
+                        Text(desc, fontSize = 11.sp,
+                            color = if (active) scheme.onPrimary.copy(alpha = 0.8f) else scheme.onSurfaceVariant)
+                    }
+                }
+        }
+    }
+}

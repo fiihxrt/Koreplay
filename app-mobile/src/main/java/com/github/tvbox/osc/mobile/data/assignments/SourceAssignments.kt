@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 
 /**
- * 漫画/音乐源归类（照短剧源归类 ShortDramaRepository 的归类写法）：
+ * 漫画/音乐/小说/听书源归类（照短剧源归类 ShortDramaRepository 的归类写法）：
  * 自动识别只读展示，其余源勾选手动加入；按当前接口 scope 持久化到 Hawk，
  * 重启还在，重置手动清掉手动归类。只对当前接口生效。
  */
@@ -27,6 +27,10 @@ enum class AssignmentKind(
         "gdcomic_pending", "gdcomic.page"),
     MUSIC("音乐", "music", setOf("音乐", "music", "audio"), "[音]",
         "gdmusic_pending", "gdmusic.page"),
+    NOVEL("小说", "novel", setOf("小说", "novel", "book"), "[书]",
+        "gdnovel_pending", "gdnovel.page"),
+    AUDIO("听书", "audiobook", setOf("听书", "audiobook", "tingshu"), "[听]",
+        "gdting_pending", "gdting.page"),
 }
 
 object SourceAssignments {
@@ -50,7 +54,7 @@ object SourceAssignments {
     fun isAssigned(kind: AssignmentKind, source: SourceBean): Boolean =
         isAutomatic(kind, source) || isManual(kind, source)
 
-    /** 详情拦截判定：sourceKey 对应源被归类为漫画/音乐时返回该 kind，否则 null。 */
+    /** 详情拦截判定：sourceKey 对应源被归类为漫画/音乐/小说/听书时返回该 kind，否则 null。 */
     fun kindOf(sourceKey: String): AssignmentKind? {
         if (sourceKey.isEmpty()) return null
         val source = ApiConfig.get().getSource(sourceKey) ?: return null
@@ -75,7 +79,7 @@ object SourceAssignments {
 
     /**
      * 归类源详情跳转：把待打开的条目写进 Hawk，插件打开时读走（读后清）。
-     * GD漫画/GD音乐插件本地服务 /api/pending 消费同一 key。
+     * GD漫画/GD音乐/GD小说/GD听书插件本地服务 /api/pending 消费同一 key。
      */
     fun putPending(kind: AssignmentKind, sourceKey: String, vodId: String, name: String, pic: String) {
         val json = JSONObject()

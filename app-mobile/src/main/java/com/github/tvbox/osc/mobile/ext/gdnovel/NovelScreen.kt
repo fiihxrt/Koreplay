@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.orhanobut.hawk.Hawk
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -56,6 +58,21 @@ fun NovelScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val port = remember { NovelWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    // 小说源归类跳转：壳子写 Hawk gdnovel_pending，进插件后按书名自动搜索（照 GD漫画 pending）
+    LaunchedEffect(webView) {
+        val view = webView ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(700)
+        view.evaluateJavascript(
+            "(function(){fetch('/api/pending').then(function(r){return r.json()}).then(function(d){" +
+                "if(!d||!d.name)return;" +
+                "if(window.showPanel)showPanel('search',true);" +
+                "var i=document.getElementById('searchInput');if(i)i.value=d.name;" +
+                "var h=document.getElementById('homeSearch');if(h)h.value=d.name;" +
+                "if(window.doSearch)doSearch(d.name);" +
+                "}).catch(function(){})})()",
+            null,
+        )
+    }
     BackHandler(enabled = canGoBack || onBack != null) {
         val view = webView
         if (view != null && view.canGoBack()) {
@@ -143,7 +160,7 @@ private fun createNovelWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.1"
+private const val PLUGIN_CACHE_VERSION = "1.0.2"
 
 private object NovelWebServer {
     @Volatile private var port = 0
@@ -214,10 +231,21 @@ private object NovelWebServer {
             "/" -> respond(out, 302, "text/plain", ByteArray(0), mapOf("Location" to "/Novel/"))
             "/Novel/", "/Novel/index.html" ->
                 respond(out, 200, "text/html; charset=utf-8", indexBytes)
+            "/api/pending" -> apiPending(out)
             "/api/fetch" -> apiFetch(out, query)
             "/api/img" -> apiImage(out, query["u"] ?: "")
             else -> respond(out, 404, "text/plain", "not found".toByteArray())
         }
+    }
+
+    /** 小说源归类跳转待打开条目：壳子写 Hawk，这里读走并清除（照 GD漫画）。 */
+    private fun apiPending(out: OutputStream) {
+        runCatching {
+            val raw = Hawk.get("gdnovel_pending", "")
+            if (raw.isEmpty()) { ok(out, JSONObject()); return }
+            Hawk.delete("gdnovel_pending")
+            ok(out, JSONObject(raw))
+        }.onFailure { fail(out, it) }
     }
 
     /**

@@ -232,7 +232,7 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, NovelSources, AudioSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 /** TMDB 页面栈：Detail 可叠加 Person/Season/新 Detail */
 internal sealed interface TmdbRoute {
@@ -948,7 +948,7 @@ fun MobileRoot() {
             page == Page.TmdbConfig || page == Page.TmdbSourceMatch || page == Page.ApiList ||
                 page == Page.LiveConfig ||
                 page == Page.Extension ||
-                page == Page.WallpaperSetting || page == Page.ShortDramaSources || page == Page.ComicSources || page == Page.MusicSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
+                page == Page.WallpaperSetting || page == Page.ShortDramaSources || page == Page.ComicSources || page == Page.MusicSources || page == Page.NovelSources || page == Page.AudioSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
                 page == Page.Changelog || page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync || page == Page.AiSetting ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
@@ -1285,14 +1285,12 @@ fun MobileRoot() {
                                     // 爬虫包清掉后按新接口重新拉一遍，不然首页还是旧数据
                                     activity?.let { homeVm.load(it, force = true) }
                                 },
-                                onLiveConfig = {
-                                    navForward = true
-                                    page = Page.LiveConfig
-                                },
-                                onEditApi = {
+                                onOpenResources = {
                                     apiVm.refresh()
-                                    navForward = true
-                                    page = Page.ApiList
+                                    tab = Tab.Resources
+                                },
+                                onOpenPluginTab = { key ->
+                                    Tab.all.firstOrNull { it.key == key }?.let { tab = it }
                                 },
                                 onAbout = { showAbout = true },
                                 onTmdbConfig = {
@@ -1315,6 +1313,14 @@ fun MobileRoot() {
                                 onMusicSources = {
                                     navForward = true
                                     page = Page.MusicSources
+                                },
+                                onNovelSources = {
+                                    navForward = true
+                                    page = Page.NovelSources
+                                },
+                                onAudioSources = {
+                                    navForward = true
+                                    page = Page.AudioSources
                                 },
                                 onThemeSetting = {
                                     navForward = true
@@ -1677,6 +1683,26 @@ fun MobileRoot() {
             Page.MusicSources -> WallpaperBackground(Modifier.fillMaxSize()) {
                 com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
                     kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.MUSIC,
+                    onBack = {
+                        navForward = false
+                        page = Page.Tabs
+                    },
+                )
+            }
+
+            Page.NovelSources -> WallpaperBackground(Modifier.fillMaxSize()) {
+                com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
+                    kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.NOVEL,
+                    onBack = {
+                        navForward = false
+                        page = Page.Tabs
+                    },
+                )
+            }
+
+            Page.AudioSources -> WallpaperBackground(Modifier.fillMaxSize()) {
+                com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
+                    kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.AUDIO,
                     onBack = {
                         navForward = false
                         page = Page.Tabs
