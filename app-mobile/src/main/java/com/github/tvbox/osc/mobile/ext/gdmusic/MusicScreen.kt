@@ -261,7 +261,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.20"
+private const val PLUGIN_CACHE_VERSION = "1.0.21"
 
 /**
  * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
@@ -361,6 +361,11 @@ private const val DOCK_TOGGLE_JS = """
   // gd-dock-gone 把 tabbar/侧钮/伪元素 display:none 整排去掉，
   // 不占位、迷你条自动贴底、内容铺满到底。
   style.textContent =
+    // 底栏默认露 5 个（主页/资料库/统计/搜索/设置全露）：web 原件
+    // app.js 注入的 .tabbar .tab{flex:0 0 25%} 只露 4 个、设置要
+    // 左滑才出；壳层覆盖成 20% 露 5 个，滑动保留，以后加第 6 个
+    // 左滑看。!important + #tabbar 高特异性压过原件注入样式。
+    '#tabbar .tab{flex:0 0 20% !important;}' +
     'html.gd-dock-hidden .tabbar,html.gd-dock-hidden .dock-side,' +
     'html.gd-dock-hidden #dock::after{' +
     'opacity:0 !important;transform:translateY(24px) scale(.96) !important;' +
