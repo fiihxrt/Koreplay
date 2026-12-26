@@ -88,7 +88,7 @@ fun BadgePackScreen(onBack: () -> Unit) {
             }
             busy = false
             result.onSuccess {
-                BadgeStore.setPackId(it.id)
+                BadgeStore.updatePackId(it.id)
                 toast("已安装并启用「${it.name}」")
             }.onFailure { toast("安装失败：${it.message ?: "文件不对"}") }
         }
@@ -103,19 +103,19 @@ fun BadgePackScreen(onBack: () -> Unit) {
                 icon = Icons.Rounded.WorkspacePremium, iconColor = SettingsTint.Red,
                 title = "启用媒体徽章",
                 checked = BadgeStore.enabled,
-                onCheckedChange = { BadgeStore.setEnabled(it) },
+                onCheckedChange = { BadgeStore.updateEnabled(it) },
             )
             BadgeSwitchRow(
                 icon = Icons.Rounded.PlayCircle, iconColor = SettingsTint.Green,
                 title = "在播放器中显示",
                 checked = BadgeStore.inPlayer,
-                onCheckedChange = { BadgeStore.setInPlayer(it) },
+                onCheckedChange = { BadgeStore.updateInPlayer(it) },
             )
             BadgeSwitchRow(
                 icon = Icons.Rounded.Notifications, iconColor = SettingsTint.Green,
                 title = "随播放控件显示或隐藏",
                 checked = BadgeStore.followControls,
-                onCheckedChange = { BadgeStore.setFollowControls(it) },
+                onCheckedChange = { BadgeStore.updateFollowControls(it) },
                 divider = false,
             )
         }
@@ -136,7 +136,7 @@ fun BadgePackScreen(onBack: () -> Unit) {
                     divider = true,
                     onClick = {
                         if (selected && !pack.builtin) managePack = pack
-                        else BadgeStore.setPackId(pack.id)
+                        else BadgeStore.updatePackId(pack.id)
                     },
                 )
             }
@@ -233,7 +233,7 @@ fun BadgePackScreen(onBack: () -> Unit) {
                             }
                             busy = false
                             result.onSuccess {
-                                BadgeStore.setPackId(it.id)
+                                BadgeStore.updatePackId(it.id)
                                 showAdd = false
                                 toast("已安装并启用「${it.name}」")
                             }.onFailure { toast("安装失败：${it.message ?: "链接不对"}") }

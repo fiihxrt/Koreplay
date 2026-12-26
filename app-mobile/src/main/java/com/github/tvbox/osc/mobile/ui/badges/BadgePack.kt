@@ -74,10 +74,10 @@ object BadgeStore {
     var revision by mutableIntStateOf(0)
         private set
 
-    fun setEnabled(v: Boolean) { enabled = v; Hawk.put("badge_enabled", v) }
-    fun setInPlayer(v: Boolean) { inPlayer = v; Hawk.put("badge_in_player", v) }
-    fun setFollowControls(v: Boolean) { followControls = v; Hawk.put("badge_follow_controls", v) }
-    fun setPackId(v: String) { packId = v; Hawk.put("badge_pack_id", v) }
+    fun updateEnabled(v: Boolean) { enabled = v; Hawk.put("badge_enabled", v) }
+    fun updateInPlayer(v: Boolean) { inPlayer = v; Hawk.put("badge_in_player", v) }
+    fun updateFollowControls(v: Boolean) { followControls = v; Hawk.put("badge_follow_controls", v) }
+    fun updatePackId(v: String) { packId = v; Hawk.put("badge_pack_id", v) }
 
     val builtins = listOf(
         BadgePackInfo("prism", "Xperience Prism", "彩色渐变 · Xperience · v1.0", builtin = true),
@@ -196,7 +196,7 @@ object BadgeStore {
         File(customRoot(context), info.id).deleteRecursively()
         packCache.remove(info.id)
         bitmapCache.keys.removeAll { it.startsWith(info.id + "/") }
-        if (packId == info.id) setPackId("prism")
+        if (packId == info.id) updatePackId("prism")
         revision++
     }
 
