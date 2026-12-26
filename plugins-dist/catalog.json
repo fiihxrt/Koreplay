@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-26 14:55",
+  "updatedAt": "2026-12-26 15:15",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.35",
           "abi": "universal",
           "versionCode": 1006035,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.35-233c38e5b877.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.35-c52893e6d83f.apk",
           "size": 17185389,
-          "sha256": "233c38e5b877934fd2eec95440e9b2056a77f361518fdcb440e9b04376a1b46d"
+          "sha256": "c52893e6d83fea78ad0112c50384f2e92f07874d390617dbd1347d1e53616a97"
         }
       ]
     },
@@ -29,17 +29,17 @@
         {
           "version": "1.0.43",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.43-ccf553f13e50.koreplugin",
-          "size": 5118561,
-          "sha256": "ccf553f13e50404e144b286537fadec4ee1008b067096d256c0f8709c1525057",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.43-9eb482f77c73.koreplugin",
+          "size": 5117924,
+          "sha256": "9eb482f77c73d6fe8dc8be46d184546bc67abaa084fe0615e263b718ea4935bc",
           "minHostVersion": "1.0.35"
         },
         {
           "version": "1.0.43",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.43-6e1bf4358507.koreplugin",
-          "size": 5118251,
-          "sha256": "6e1bf43585071c4f7c9fa5a48d803704e9fc7d945543b31261b18d5d26513f96",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.43-5526d94ba91d.koreplugin",
+          "size": 5117607,
+          "sha256": "5526d94ba91d489dc3c14473041cd8ad55084f70d4233f594add5d61ee37e399",
           "minHostVersion": "1.0.35"
         }
       ]
