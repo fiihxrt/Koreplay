@@ -17,7 +17,7 @@
     "nodeprojects": { "versions": { "arm64-v8a": "1.0.0", "armeabi-v7a": "1.0.0" } },
     "gdmusic": { "versions": { "arm64-v8a": "1.0.21", "armeabi-v7a": "1.0.21" } },
     "huijing": { "versions": { "arm64-v8a": "1.0.41", "armeabi-v7a": "1.0.41" } },
-    "gdcomic": { "versions": { "arm64-v8a": "1.0.6", "armeabi-v7a": "1.0.6" } },
+    "gdcomic": { "versions": { "arm64-v8a": "1.0.7", "armeabi-v7a": "1.0.7" } },
     "gdnovel": { "versions": { "arm64-v8a": "1.0.2", "armeabi-v7a": "1.0.2" } },
     "gdting": { "versions": { "arm64-v8a": "1.0.4", "armeabi-v7a": "1.0.4" } },
     "gdshua": { "versions": { "arm64-v8a": "1.0.16", "armeabi-v7a": "1.0.16" } }
