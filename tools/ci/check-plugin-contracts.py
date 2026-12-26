@@ -26,12 +26,27 @@ mobile-plugins/<variant>/<id>/<abi>/, so a flat "*.koreplugin" glob
 matched 0 files, ran 0 subset checks and passed, shipping a ui that
 imported SequencesKt.count(Sequence) which the published host 1.0.35
 build had stripped. A gate that checks nothing is a failed gate.
+
+Asset references must resolve in the package that actually serves them
+(2026-12-26 ui 1.0.37 incident): assets/resources/index.html shipped
+inside the ui plugin and plugin asset packs are mounted only into the
+Application AssetManager (CapabilityBootstrap.mountAssets), while a
+WebView created with the Activity context resolves
+file:///android_asset/... against the host APK alone, so the resource
+page died with net::ERR_FILE_NOT_FOUND on device even though the file
+existed in the ui package and every contract check passed. Therefore:
+a loadUrl("file:///android_asset/<path>") literal must name a file in
+the host APK assets, and every other android_asset / assets.open /
+createFromAsset literal must exist in the host or some plugin package.
+Plugin HTML must be read through applicationContext.assets and fed to
+loadDataWithBaseURL (the GD漫画/GD刷刷 pattern), never loadUrl'd.
 """
 import base64
 import glob
 import gzip
 import json
 import os
+import re
 import sys
 import zipfile
 
@@ -67,6 +82,73 @@ def host_system(apk):
         symbols(system.get("resources")),
         {k: symbols(v) for k, v in system.get("imports", {}).items()},
     )
+
+
+def asset_failures(apk, plugins, source_dir):
+    """Check android_asset literals against the packages that serve them.
+
+    Returns (failures, reference_count). loadUrl android_asset literals
+    resolve through the WebView's Activity context, i.e. the host APK
+    only; all other asset literals may live in the host or any plugin.
+    """
+    with zipfile.ZipFile(apk) as z:
+        host_assets = {
+            name for name in z.namelist()
+            if name.startswith("assets/") and not name.endswith("/")
+        }
+    plugin_assets = set()
+    for variants in plugins.values():
+        for _, manifest in variants:
+            for entry in manifest.get("files", []):
+                plugin_assets.add(entry["path"])
+    if not source_dir or not os.path.isdir(source_dir):
+        return [f"source dir not found: {source_dir!r}; asset gate would check nothing"], 0
+
+    def exists(path, pool):
+        if path.endswith("/"):
+            return any(name.startswith(path) for name in pool)
+        return path in pool
+
+    failures = []
+    refs = 0
+    for root, _, names in os.walk(source_dir):
+        for name in sorted(names):
+            if not name.endswith((".kt", ".java")):
+                continue
+            path = os.path.join(root, name)
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+            for match in re.finditer(r'loadUrl\(\s*"file:///android_asset/([^"$]+)"', text):
+                refs += 1
+                asset = "assets/" + match.group(1)
+                if not exists(asset, host_assets):
+                    where = "ui/plugin package" if exists(asset, plugin_assets) else "no package"
+                    failures.append(
+                        f"{path}: loadUrl android_asset {match.group(1)} is in {where}, "
+                        "not the host APK; a WebView on the Activity context cannot "
+                        "resolve plugin assets (mounted only into the Application "
+                        "AssetManager) and dies with ERR_FILE_NOT_FOUND. Read it via "
+                        "applicationContext.assets and loadDataWithBaseURL instead."
+                    )
+            for match in re.finditer(r'"file:///android_asset/([^"$]+)"', text):
+                refs += 1
+                asset = "assets/" + match.group(1)
+                if not exists(asset, host_assets | plugin_assets):
+                    failures.append(
+                        f"{path}: android_asset {match.group(1)} exists in neither "
+                        "the host APK nor any plugin package"
+                    )
+            for pattern in (r'assets\.open\(\s*"([^"$]+)"',
+                            r'createFromAsset\([^,]+,\s*"([^"$]+)"'):
+                for match in re.finditer(pattern, text):
+                    refs += 1
+                    asset = "assets/" + match.group(1)
+                    if not exists(asset, host_assets | plugin_assets):
+                        failures.append(
+                            f"{path}: asset {match.group(1)} exists in neither "
+                            "the host APK nor any plugin package"
+                        )
+    return failures, refs
 
 
 def version_tuple(version):
@@ -132,6 +214,13 @@ def main():
             manifest = json.loads(z.read("plugin.json"))
         plugins.setdefault(manifest["pluginId"], []).append((path, manifest))
 
+    asset_bad, asset_refs = asset_failures(
+        apk, plugins, opts.get("source-dir", "app-mobile/src/main/java"))
+    if asset_bad:
+        for failure in asset_bad:
+            print("FAIL asset " + failure)
+        sys.exit(1)
+
     failures = []
     checked = 0
     for pid, variants in sorted(plugins.items()):
@@ -184,7 +273,8 @@ def main():
             "refusing to pass an empty gate"
         )
         sys.exit(1)
-    print(f"plugin contract self-test ok: {total} plugin files, {checked} subset checks, missing 0")
+    print(f"plugin contract self-test ok: {total} plugin files, {checked} subset checks, "
+          f"{asset_refs} android_asset refs, missing 0")
 
 
 if __name__ == "__main__":

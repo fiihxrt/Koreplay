@@ -102,7 +102,7 @@ jobs:
           PREV_VER=$(python3 -c "import json; c=json.load(open('plugins-dist/catalog.json')); print([e for e in c['entries'] if e['id']=='host'][0]['versions'][0]['version'])")
           HOST_VER=$(python3 -c "import json; print(json.load(open('tools/plugin-api/versions.json'))['hostVersion'])")
           echo "contract check: host $PREV_VER (published) -> $HOST_VER (this build), previous host: $PREV_HOST"
-          python3 tools/ci/check-plugin-contracts.py "$APK" app-mobile/build/outputs/mobile-plugins --previous-host "$PREV_HOST" --host-version "$HOST_VER" --previous-host-version "$PREV_VER"
+          python3 tools/ci/check-plugin-contracts.py "$APK" app-mobile/build/outputs/mobile-plugins --previous-host "$PREV_HOST" --host-version "$HOST_VER" --previous-host-version "$PREV_VER" --source-dir app-mobile/src/main/java
       - name: Collect APK and plugins into repo layout
         run: |
           # Keep the previous plugins-dist generation: catalog URLs are

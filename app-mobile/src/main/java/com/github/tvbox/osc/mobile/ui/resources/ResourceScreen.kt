@@ -766,7 +766,30 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                         }
                     }, "Native")
                     webView = this
-                    loadUrl("file:///android_asset/resources/index.html")
+                    // 资源页 HTML 在 ui 插件包 assets 里，插件资源只挂载进
+                    // Application 的 AssetManager（见 DmFontIcon 同款坑）；
+                    // WebView 用 Activity context loadUrl android_asset 只看
+                    // 本体 APK，真机报 ERR_FILE_NOT_FOUND。照 GD漫画/GD刷刷
+                    // 写法：applicationContext.assets 读出原文再 loadData，
+                    // base 保留 android_asset 目录让相对引用与 origin 不变。
+                    val html = runCatching {
+                        ctx.applicationContext.assets.open("resources/index.html")
+                            .use { it.readBytes().toString(Charsets.UTF_8) }
+                    }.getOrNull()
+                    if (html != null) {
+                        loadDataWithBaseURL(
+                            "file:///android_asset/resources/", html,
+                            "text/html", "utf-8", null,
+                        )
+                    } else {
+                        loadDataWithBaseURL(
+                            null,
+                            "<meta charset=utf-8><body style='font-family:sans-serif;padding:24px'>" +
+                                "<h3>资源页加载失败</h3><p>resources/index.html 不在界面插件包里，" +
+                                "请更新界面插件后重试。</p></body>",
+                            "text/html", "utf-8", null,
+                        )
+                    }
                 }
             },
             modifier = Modifier.fillMaxSize(),
