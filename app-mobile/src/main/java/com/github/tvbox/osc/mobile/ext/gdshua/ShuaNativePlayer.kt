@@ -53,8 +53,10 @@ internal class ShuaPlayer(
         private set
     @Volatile var error: String = ""
         private set
-    private var videoW: Int = 0
-    private var videoH: Int = 0
+    @Volatile var videoW: Int = 0
+        private set
+    @Volatile var videoH: Int = 0
+        private set
 
     val slot: FrameLayout = FrameLayout(context).apply {
         setBackgroundColor(android.graphics.Color.BLACK)
@@ -124,6 +126,7 @@ internal class ShuaPlayer(
 
             override fun onRenderedFirstFrame() {
                 firstFrame = true
+                android.util.Log.i("GDShua", "首帧 pos=$pos key=$key 实际分辨率=${videoW}x$videoH")
                 refreshCrop()
                 coverView.visibility = View.GONE
                 onEvent("firstFrame", pos, key)
@@ -426,6 +429,8 @@ internal class ShuaNativeBridge(
             .put("firstFrame", p.firstFrame)
             .put("error", p.error)
             .put("playing", p.cachedPlaying)
+            .put("videoWidth", p.videoW)
+            .put("videoHeight", p.videoH)
             .toString()
     }
 
