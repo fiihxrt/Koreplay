@@ -45,7 +45,6 @@ internal enum class LocalConfigTarget { FILE, FOLDER }
 
 data class LocalConfigActions(
     val choose: () -> Unit,
-    val chooseFolder: () -> Unit,
     val busy: Boolean,
     val mode: LocalConfigImporter.Mode,
     val onModeChange: (LocalConfigImporter.Mode) -> Unit,
@@ -221,7 +220,6 @@ fun rememberLocalConfigActions(title: String, onPicked: (api: String, name: Stri
 
     return LocalConfigActions(
         choose = { choose(LocalConfigTarget.FILE) },
-        chooseFolder = { choose(LocalConfigTarget.FOLDER) },
         busy = reading,
         mode = selectedMode,
         onModeChange = { if (!reading) selectedMode = it },

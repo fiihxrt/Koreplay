@@ -181,7 +181,11 @@ def asset_failures(apk, plugins, source_dir):
         "ResourceAssets.kt")
     source_html = os.path.normpath(os.path.join(
         source_dir, "..", "assets", "resources", "index.html"))
-    if not os.path.isfile(embedded):
+    if not os.path.isfile(embedded) and not os.path.isfile(source_html):
+        # No resource page in this UI baseline (ui 1.0.44 = 1.0.32
+        # content): nothing embedded, nothing to verify.
+        pass
+    elif not os.path.isfile(embedded):
         failures.append(
             f"embedded resource page missing: {embedded} not found; "
             "the resource page would have nothing to load")

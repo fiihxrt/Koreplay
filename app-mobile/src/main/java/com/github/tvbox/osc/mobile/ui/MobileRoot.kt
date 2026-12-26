@@ -77,13 +77,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.LiveTv
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
@@ -218,9 +216,8 @@ private class Tab private constructor(
         val Home = Tab("home", "首页", Icons.Outlined.Home, Icons.Rounded.Home, 0)
         val Channel = Tab("channel", "频道", Icons.Outlined.LiveTv, Icons.Rounded.LiveTv, 30)
         val ShortDrama = Tab("shortDrama", "短剧", Icons.Outlined.Movie, Icons.Rounded.Movie, 40)
-        val Resources = Tab("resources", "资源", Icons.Outlined.Layers, Icons.Rounded.Layers, 90)
         val Settings = Tab("settings", "设置", Icons.Outlined.Settings, Icons.Rounded.Settings, 100)
-        private val builtins = listOf(Home, Channel, ShortDrama, Resources, Settings)
+        private val builtins = listOf(Home, Channel, ShortDrama, Settings)
 
         fun of(tab: com.github.tvbox.osc.mobile.extension.NavTab) =
             Tab("ext:" + tab.id, tab.label, tab.icon, tab.activeIcon, tab.order, tab)
@@ -232,7 +229,7 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, NovelSources, AudioSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 /** TMDB 页面栈：Detail 可叠加 Person/Season/新 Detail */
 internal sealed interface TmdbRoute {
@@ -948,7 +945,7 @@ fun MobileRoot() {
             page == Page.TmdbConfig || page == Page.TmdbSourceMatch || page == Page.ApiList ||
                 page == Page.LiveConfig ||
                 page == Page.Extension ||
-                page == Page.WallpaperSetting || page == Page.ShortDramaSources || page == Page.ComicSources || page == Page.MusicSources || page == Page.NovelSources || page == Page.AudioSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
+                page == Page.WallpaperSetting || page == Page.ShortDramaSources || page == Page.ComicSources || page == Page.MusicSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
                 page == Page.Changelog || page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync || page == Page.AiSetting ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
@@ -1250,7 +1247,6 @@ fun MobileRoot() {
                                             "home" -> 0xe4ce
                                             "channel" -> 0xe387
                                             "shortDrama" -> 0xe40d
-                                            "resources" -> 0xe53b
                                             "settings" -> 0xe57f
                                             else -> 0xe08f
                                         },
@@ -1273,11 +1269,6 @@ fun MobileRoot() {
                                 onOpenApi = { showApiPicker = true },
                             )
 
-                            Tab.Resources -> com.github.tvbox.osc.mobile.ui.resources.ResourceScreen(
-                                onApplied = { activity?.let { homeVm.load(it, force = true) } },
-                                apiVm = apiVm,
-                            )
-
                             Tab.Settings -> SettingsScreen(
                                 onBackupSync = { navForward = true; page = Page.BackupSync },
                                 onPluginManager = { (activity as? com.github.tvbox.osc.mobile.MainActivity)?.openPluginManager() },
@@ -1285,12 +1276,14 @@ fun MobileRoot() {
                                     // 爬虫包清掉后按新接口重新拉一遍，不然首页还是旧数据
                                     activity?.let { homeVm.load(it, force = true) }
                                 },
-                                onOpenResources = {
-                                    apiVm.refresh()
-                                    tab = Tab.Resources
+                                onLiveConfig = {
+                                    navForward = true
+                                    page = Page.LiveConfig
                                 },
-                                onOpenPluginTab = { key ->
-                                    Tab.all.firstOrNull { it.key == key }?.let { tab = it }
+                                onEditApi = {
+                                    apiVm.refresh()
+                                    navForward = true
+                                    page = Page.ApiList
                                 },
                                 onAbout = { showAbout = true },
                                 onTmdbConfig = {
@@ -1313,14 +1306,6 @@ fun MobileRoot() {
                                 onMusicSources = {
                                     navForward = true
                                     page = Page.MusicSources
-                                },
-                                onNovelSources = {
-                                    navForward = true
-                                    page = Page.NovelSources
-                                },
-                                onAudioSources = {
-                                    navForward = true
-                                    page = Page.AudioSources
                                 },
                                 onThemeSetting = {
                                     navForward = true
@@ -1683,26 +1668,6 @@ fun MobileRoot() {
             Page.MusicSources -> WallpaperBackground(Modifier.fillMaxSize()) {
                 com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
                     kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.MUSIC,
-                    onBack = {
-                        navForward = false
-                        page = Page.Tabs
-                    },
-                )
-            }
-
-            Page.NovelSources -> WallpaperBackground(Modifier.fillMaxSize()) {
-                com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
-                    kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.NOVEL,
-                    onBack = {
-                        navForward = false
-                        page = Page.Tabs
-                    },
-                )
-            }
-
-            Page.AudioSources -> WallpaperBackground(Modifier.fillMaxSize()) {
-                com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
-                    kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.AUDIO,
                     onBack = {
                         navForward = false
                         page = Page.Tabs
