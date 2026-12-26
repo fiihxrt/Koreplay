@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-26 12:11",
+  "updatedAt": "2026-12-26 12:45",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.35",
           "abi": "universal",
           "versionCode": 1006035,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.35-f029643491b5.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.35-23e2bd377677.apk",
           "size": 17185389,
-          "sha256": "f029643491b5a87b11c8b0e4b6ae834bf0c5ba65ca235fe59fd3819d2cabcb0a"
+          "sha256": "23e2bd37767712359d9b59d1a8238cdbac7596fd1a7fc36dfba84897613b6bd9"
         }
       ]
     },
@@ -27,19 +27,19 @@
       "description": "首页、设置与播放界面",
       "versions": [
         {
-          "version": "1.0.39",
+          "version": "1.0.40",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.39-94d0db6732f6.koreplugin",
-          "size": 5110690,
-          "sha256": "94d0db6732f6165d489705d8c3197b4b06488e605a89ca6fa3ee31b7c44800ed",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.40-ae54e64da071.koreplugin",
+          "size": 5111674,
+          "sha256": "ae54e64da07118b235db869e2463f8eb3e2bb2861a6cb35671343fc5031f2757",
           "minHostVersion": "1.0.35"
         },
         {
-          "version": "1.0.39",
+          "version": "1.0.40",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.39-92509af453d2.koreplugin",
-          "size": 5110374,
-          "sha256": "92509af453d22d645bae9ad50a1595cd66c6c985a15a2171a64ffb02ee872a35",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.40-04fbf857cbe4.koreplugin",
+          "size": 5111358,
+          "sha256": "04fbf857cbe4c74e9907e1ee66a7d16abc21acf10a10a6c0da94b024bc425a08",
           "minHostVersion": "1.0.35"
         }
       ]
