@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.tvbox.osc.mobile.tmdb.TmdbStore
 import com.github.tvbox.osc.mobile.ui.player.PlayerSession
 import com.github.tvbox.osc.mobile.ui.player.TrackKind
 import kotlinx.coroutines.delay
@@ -24,6 +25,8 @@ import kotlinx.coroutines.delay
 /**
  * 播放器徽章排：左上返回箭头正下方，左起始与剧名同边距。
  * 随控件开关关 = 只有控件显示时出；开 = 控件藏了也一直显示。
+ * 剧名 Logo 水印（TMDB 配置）设左上且控件藏了徽章常显时，徽章改放左下躲开 Logo；
+ * Logo 在其他角徽章仍左上。控件在时徽章一直左上。
  */
 @Composable
 fun BadgePlayerOverlay(
@@ -54,17 +57,21 @@ fun BadgePlayerOverlay(
     if (clusters.isEmpty()) return
 
     val visible = controlsVisible || BadgeStore.followControls
+    // Logo 水印位置读 TMDB 配置现成存储：0 左下，1 左上，2 右下，3 右上
+    val dodgeLogo = !controlsVisible && BadgeStore.followControls &&
+        TmdbStore.playerWatermarkEnabled && TmdbStore.playerWatermarkCorner == 1
     Box(modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(if (dodgeLogo) Alignment.BottomStart else Alignment.TopStart)
                 .padding(
                     start = if (fullscreen) 16.dp else 14.dp,
-                    top = statusTop + if (fullscreen) 58.dp else 54.dp,
+                    top = if (dodgeLogo) 0.dp else statusTop + if (fullscreen) 58.dp else 54.dp,
                     end = 16.dp,
+                    bottom = if (dodgeLogo) (if (fullscreen) 30.dp else 24.dp) else 0.dp,
                 ),
         ) {
             BadgeClusterRow(

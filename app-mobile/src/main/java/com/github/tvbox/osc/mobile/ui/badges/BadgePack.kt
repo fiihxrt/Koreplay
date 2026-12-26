@@ -167,8 +167,8 @@ object BadgeStore {
     private fun download(url: String): ByteArray {
         val req = Request.Builder().url(url).header("User-Agent", "GDriplay").build()
         http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw IllegalStateException("下载失败 HTTP ${resp.code}")
-            return resp.body?.bytes() ?: throw IllegalStateException("下载内容为空")
+            if (!resp.isSuccessful) throw IllegalStateException("下载失败 HTTP ${resp.code()}")
+            return resp.body()?.bytes() ?: throw IllegalStateException("下载内容为空")
         }
     }
 
