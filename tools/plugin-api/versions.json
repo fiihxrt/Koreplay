@@ -2,7 +2,7 @@
   "hostApi": 1,
   "hostVersion": "1.0.35",
   "plugins": {
-    "ui": { "api": 1, "versions": { "arm64-v8a": "1.0.40", "armeabi-v7a": "1.0.40" } },
+    "ui": { "api": 1, "versions": { "arm64-v8a": "1.0.41", "armeabi-v7a": "1.0.41" } },
     "java": { "api": 1, "versions": { "arm64-v8a": "1.0.0", "armeabi-v7a": "1.0.0" } },
     "python": { "api": 1, "versions": { "arm64-v8a": "1.0.0", "armeabi-v7a": "1.0.0" } },
     "node": { "api": 1, "versions": { "arm64-v8a": "1.0.1", "armeabi-v7a": "1.0.1" } },
@@ -20,6 +20,6 @@
     "gdcomic": { "versions": { "arm64-v8a": "1.0.5", "armeabi-v7a": "1.0.5" } },
     "gdnovel": { "versions": { "arm64-v8a": "1.0.2", "armeabi-v7a": "1.0.2" } },
     "gdting": { "versions": { "arm64-v8a": "1.0.4", "armeabi-v7a": "1.0.4" } },
-    "gdshua": { "versions": { "arm64-v8a": "1.0.11", "armeabi-v7a": "1.0.11" } }
+    "gdshua": { "versions": { "arm64-v8a": "1.0.10", "armeabi-v7a": "1.0.10" } }
   }
 }

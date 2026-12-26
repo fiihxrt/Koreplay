@@ -12,11 +12,11 @@ html,body{margin:0;padding:0}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
   background:#F4F3F8;color:#1c1c22;
-  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  padding-bottom:env(safe-area-inset-bottom,0px);
 }
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;min-height:36px}
 svg{display:block}
-.phone{max-width:480px;margin:0 auto;min-height:100dvh;position:relative;padding:18px 16px calc(24px + var(--bottom-padding,0px))}
+.phone{max-width:480px;margin:0 auto;min-height:100vh;min-height:100svh;position:relative;padding:18px 16px calc(24px + var(--bottom-padding,0px))}
 /* ---------- top ---------- */
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 h1{font-size:33px;font-weight:600;letter-spacing:.02em;margin:0 0 0 4px;line-height:1.15;flex:none}
@@ -112,7 +112,7 @@ h1{font-size:33px;font-weight:600;letter-spacing:.02em;margin:0 0 0 4px;line-hei
 .scrim{position:fixed;inset:0;background:rgba(28,26,40,.45);z-index:50;opacity:0;pointer-events:none;transition:opacity .25s}
 .scrim.show{opacity:1;pointer-events:auto}
 .drawer{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#F4F3F8;border-radius:26px 26px 0 0;
-  max-width:480px;margin:0 auto;max-height:90dvh;display:flex;flex-direction:column;
+  max-width:480px;margin:0 auto;max-height:90vh;max-height:90svh;display:flex;flex-direction:column;
   transform:translateY(105%);transition:transform .32s cubic-bezier(.32,.72,.24,1);
   padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
 .drawer.show{transform:translateY(0)}
@@ -584,16 +584,16 @@ function setCurrent(it){ if(isCurrent(it)){ showToast('「'+it.name+'」正在�
 function render(){
   renderCats();
   var list=visibleItems();
-  contentEl.innerHTML='';
   if(!list.length){ contentEl.innerHTML='<div class="empty">没有匹配的资源</div>'; return; }
+  var frag=document.createDocumentFragment();
   if(state.layout==='grid'){
     var g=document.createElement('div'); g.className='grid';
     list.forEach(function(it){ g.appendChild(makeCard(it,'card',cardHTML(it))); });
-    contentEl.appendChild(g);
+    frag.appendChild(g);
   }else if(state.layout==='list'){
     var l=document.createElement('div'); l.className='list';
     list.forEach(function(it){ l.appendChild(makeCard(it,'rowcard',rowHTML(it))); });
-    contentEl.appendChild(l);
+    frag.appendChild(l);
   }else{ /* folder */
     var groups = state.cat==='all' ? CATS.slice(1) : CATS.filter(function(c){return c.key===state.cat;});
     groups.forEach(function(c){
@@ -610,9 +610,10 @@ function render(){
       head.addEventListener('click',function(){
         state.closedFolders[c.key]=!state.closedFolders[c.key]; render();
       });
-      contentEl.appendChild(head); contentEl.appendChild(body);
+      frag.appendChild(head); frag.appendChild(body);
     });
   }
+  contentEl.replaceChildren(frag);
 }
 
 /* ---------------- toast / bubble ---------------- */

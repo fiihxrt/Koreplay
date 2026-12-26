@@ -543,8 +543,13 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     // 底部不再被底部栏压住。取不到时照 MobileRoot 兜底 116dp。
     val bottomClearance = com.github.tvbox.osc.mobile.ui.adaptive.bottomNavClearance(116.dp)
     val bottomClearanceState = rememberUpdatedState(bottomClearance)
+    // 静止抖动修复：避让值没变不重复推，setProperty 会改抽屉/列表布局，
+    // inset 反复变化（系统栏/输入法/showNav）时整页跟着跳。
+    val lastBottomPx = remember { intArrayOf(-1) }
     fun pushBottomPadding() {
-        val px = bottomClearanceState.value.value.toInt()
+        val px = kotlin.math.round(bottomClearanceState.value.value).toInt()
+        if (px == lastBottomPx[0]) return
+        lastBottomPx[0] = px
         js("document.documentElement.style.setProperty('--bottom-padding','${px}px')")
     }
 
@@ -566,7 +571,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     fun handleAction(action: String, o: JSONObject) {
         fun item() = items.firstOrNull { it.key == o.optString("id") }
         when (action) {
-            "ready" -> { pushBottomPadding(); pushState(force = true) }
+            "ready" -> { lastBottomPx[0] = -1; pushBottomPadding(); pushState(force = true) }
             "drawer" -> drawerOpen = o.optBoolean("open")
             "setCurrent" -> item()?.let { setCurrent(it) }
             "testOne" -> item()?.let { it2 ->
@@ -774,6 +779,10 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                     settings.loadWithOverviewMode = false
                     settings.useWideViewPort = false
                     settings.setSupportZoom(false)
+                    // 照 GD漫画 ComicScreen：固定 textZoom 防系统字体缩放重排，
+                    // 嵌套滚动让壳子 hideOnScroll 正常感知 WebView 滚动。
+                    settings.textZoom = 100
+                    isNestedScrollingEnabled = true
                     webViewClient = android.webkit.WebViewClient()
                     addJavascriptInterface(object {
                         @android.webkit.JavascriptInterface
