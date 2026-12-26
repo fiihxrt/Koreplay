@@ -260,6 +260,12 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         private set
     var videoSizeText by mutableStateOf("")
         private set
+    /** 徽章匹配用的文件名文本：请求标题 + 播放地址文件名（网盘直链常带规格） */
+    val badgeSourceText: String
+        get() = listOf(
+            request?.title.orEmpty(),
+            request?.url.orEmpty().substringBefore('?').substringAfterLast('/'),
+        ).filter { it.isNotBlank() }.joinToString(" ")
     /** 实时网速，字节/秒 */
     var tcpSpeed by mutableLongStateOf(0L)
         private set

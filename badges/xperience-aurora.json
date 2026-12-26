@@ -648,6 +648,45 @@
       "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/aurora/p-bilibili.webp",
       "isEnabled": true,
       "groupId": "gp"
+    },
+    {
+      "type": "filter",
+      "id": "a-aac",
+      "name": "AAC",
+      "pattern": "(?i)\\bAAC\\b",
+      "tagColor": "#00000000",
+      "borderColor": "#00000000",
+      "textColor": "#FFFFFF",
+      "tagStyle": "bordered",
+      "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/aurora/a-aac.webp",
+      "isEnabled": true,
+      "groupId": "ga"
+    },
+    {
+      "type": "filter",
+      "id": "c-20",
+      "name": "2.0",
+      "pattern": "(?i)(?:\\b2\\.0\\b|2\\.0声道)",
+      "tagColor": "#00000000",
+      "borderColor": "#00000000",
+      "textColor": "#FFFFFF",
+      "tagStyle": "bordered",
+      "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/aurora/c-20.webp",
+      "isEnabled": true,
+      "groupId": "gc"
+    },
+    {
+      "type": "filter",
+      "id": "v-10bit",
+      "name": "10Bit",
+      "pattern": "(?i)\\b10[\\s._-]?bit\\b",
+      "tagColor": "#00000000",
+      "borderColor": "#00000000",
+      "textColor": "#FFFFFF",
+      "tagStyle": "bordered",
+      "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/aurora/v-10bit.webp",
+      "isEnabled": true,
+      "groupId": "gv"
     }
   ]
 }

@@ -543,6 +543,18 @@ fun PlayerHost(
                 }
             }
 
+            // 媒体徽章：左上返回箭头正下方，随控件开关决定控件藏时出不出
+            if (!locked && !pip) {
+                com.github.tvbox.osc.mobile.ui.badges.BadgePlayerOverlay(
+                    session = session,
+                    fileText = listOf(playerTitle, episodeName, meta, session.badgeSourceText)
+                        .filter { it.isNotBlank() }.joinToString(" "),
+                    controlsVisible = controls,
+                    fullscreen = fullscreen,
+                    statusTop = statusTop,
+                )
+            }
+
             // 侧栏与控件同进退：锁定时只剩锁键，解锁入口收起后一起隐藏
             if (fullscreen && !pip) {
                 val toggleLock = {

@@ -5,8 +5,8 @@
     "ui": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.49",
-        "armeabi-v7a": "1.0.49"
+        "arm64-v8a": "1.0.50",
+        "armeabi-v7a": "1.0.50"
       }
     },
     "java": {
