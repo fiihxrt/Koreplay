@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-26 22:45",
+  "updatedAt": "2026-12-27 00:55",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.38",
           "abi": "universal",
           "versionCode": 1006038,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.38-db7651503311.apk",
-          "size": 17185389,
-          "sha256": "db76515033114f2aee7125b842b14949fecf5fba49d9de9c1ad275a8fc9a7e8d"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.38-5fea875a05de.apk",
+          "size": 17189485,
+          "sha256": "5fea875a05de2cbd1dbe8f51f26716d5c33f33645538989cac75b1396ee2f7d2"
         }
       ]
     },
@@ -27,19 +27,19 @@
       "description": "首页、设置与播放界面",
       "versions": [
         {
-          "version": "1.0.49",
+          "version": "1.0.50",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.49-94ac497ac3c1.koreplugin",
-          "size": 5142856,
-          "sha256": "94ac497ac3c1ba98379ce03df139ea33e8be32bce9527ecef6175288110a7a92",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.50-c5c2597b7580.koreplugin",
+          "size": 5489045,
+          "sha256": "c5c2597b75801f239577d248fef75e06af6878df6031d16d2ad5699cb888144e",
           "minHostVersion": "1.0.38"
         },
         {
-          "version": "1.0.49",
+          "version": "1.0.50",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.49-d30c861b22b2.koreplugin",
-          "size": 5142541,
-          "sha256": "d30c861b22b24c0c81a7e78f27c1ce9633e88d5ecd9d724928f3d9491bfaf1d4",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.50-91278f506c64.koreplugin",
+          "size": 5488728,
+          "sha256": "91278f506c64887949c6dcd7165ab0eb13d40e5356e2f184cf8f50e630ed640f",
           "minHostVersion": "1.0.38"
         }
       ]
