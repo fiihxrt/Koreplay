@@ -737,6 +737,7 @@ fun DetailScreen(
                             onToggleSummary = onToggleSummary,
                             onShowPoster = { posterOpen = true },
                             onOpenLink = onOpenVodLink,
+                            onDownload = { downloadPickerOpen = true },
                         )
 
                         plotTabIndex -> state.tmdb?.let { tmdb ->
@@ -1026,6 +1027,7 @@ private fun IntroTab(
     onToggleSummary: () -> Unit,
     onShowPoster: () -> Unit,
     onOpenLink: (VodLinkSpan) -> Unit = {},
+    onDownload: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val wallpaper by com.github.tvbox.osc.mobile.ui.wallpaper.WallpaperStore.state
@@ -1126,7 +1128,7 @@ private fun IntroTab(
                             onLocate = {
                                 if (paging.currentPosition >= 0) paging.jumpTo(paging.currentPosition)
                             },
-                            onDownload = { downloadPickerOpen = true },
+                            onDownload = onDownload,
                             modifier = Modifier
                                 .padding(start = 16.dp, end = 16.dp, top = ItemTopGap, bottom = 4.dp)
                                 .then(if (state.sources.isEmpty()) Modifier.onGloballyPositioned(gate::setLimit) else Modifier),
@@ -1176,7 +1178,7 @@ private fun IntroTab(
                         onLocate = {
                             if (paging.currentPosition >= 0) paging.jumpTo(paging.currentPosition)
                         },
-                        onDownload = { downloadPickerOpen = true },
+                        onDownload = onDownload,
                         modifier = Modifier
                             .padding(start = 16.dp, end = 8.dp, top = ItemTopGap)
                             .then(
