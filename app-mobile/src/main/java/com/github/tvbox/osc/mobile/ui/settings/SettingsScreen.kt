@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.LiveTv
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Subtitles
@@ -214,7 +213,7 @@ fun SettingsScreen(
                 SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "短剧源归类", onClick = onShortDramaSources)
                 SettingsRow(icon = Icons.Outlined.Book, iconColor = SettingsTint.Purple, title = "漫画源归类", onClick = onComicSources)
                 SettingsRow(icon = Icons.Rounded.LibraryMusic, iconColor = SettingsTint.Pink, title = "音乐源归类", onClick = onMusicSources)
-                SettingsRow(icon = Icons.Rounded.MenuBook, iconColor = SettingsTint.Teal, title = "小说源归类", onClick = onNovelSources)
+                SettingsRow(icon = Icons.Outlined.Book, iconColor = SettingsTint.Teal, title = "小说源归类", onClick = onNovelSources)
                 SettingsRow(icon = Icons.Rounded.Headphones, iconColor = SettingsTint.Orange, title = "听书源归类", onClick = onAudioSources)
                 SettingsRow(icon = Icons.Rounded.Movie, iconColor = SettingsTint.Teal, title = "TMDB 配置",
                     value = if (tmdbConfigured) "已配置" else "未配置",
