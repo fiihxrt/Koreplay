@@ -333,7 +333,11 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             ResourcePrefs.putLatency(latency)
             Hawk.put("resource_last_refresh", System.currentTimeMillis())
             // 当前接口/直播订阅真刷新：接口重拉配置，直播通知频道页重载
-            lines.firstOrNull { it.url == activeUrl && it.url.startsWith("http") }
+            // 完成时按壳子当前接口复核：测速期间用户可能已切本地包，
+            // 拿旧 activeUrl force apply 会把当前接口切回去并停掉本地
+            // 包 Node worker（本地包不能用）。当前是本地包不重拉。
+            val curUrl = apiVm.activeUrl.value
+            lines.firstOrNull { it.url == curUrl && it.url.startsWith("http") }
                 ?.let { apiVm.apply(it, activity, force = true) { onApplied() } }
             LiveConfigStore.bump()
             refreshing = false
