@@ -51,6 +51,8 @@ data class DownloadTask(
     /** file:// 路径或 content:// SAF 文档 Uri */
     val fileUri: String,
     val fileName: String,
+    /** 剧名文件夹 Uri（新任务有；旧任务为空，旧路径仍可播可删不迁移） */
+    val folderUri: String = "",
     val isM3u8: Boolean,
     var status: DownloadStatus = DownloadStatus.Queued,
     var downloadedBytes: Long = 0L,
@@ -154,8 +156,13 @@ object OfflineDownloads {
         var fileName = "$base.$ext"
         val tree = treeUri()
         val fileUri: String
+        var folderUri = ""
+        // 存储结构：先建剧名文件夹，文件放里面（自定义位置与默认位置一样）
+        val folderName = sanitize(title)
         if (tree != null) {
-            // SAF 自定义位置（含 SD 卡）
+            // SAF 自定义位置（含 SD 卡）：找/建剧名文件夹
+            val folder = findOrCreateSafFolder(context, tree, folderName) ?: return null
+            folderUri = folder.toString()
             var created: Uri? = null
             var attempt = 0
             while (created == null && attempt < 20) {
@@ -163,12 +170,7 @@ object OfflineDownloads {
                 val name = if (attempt == 1) fileName else "$base ($attempt).$ext"
                 created = runCatching {
                     DocumentsContract.createDocument(
-                        context.contentResolver,
-                        DocumentsContract.buildDocumentUriUsingTree(
-                            tree, DocumentsContract.getTreeDocumentId(tree),
-                        ),
-                        "video/*",
-                        name,
+                        context.contentResolver, folder, "video/*", name,
                     )
                 }.getOrNull()
                 if (created != null) fileName = name
@@ -176,12 +178,15 @@ object OfflineDownloads {
             if (created == null) return null
             fileUri = created.toString()
         } else {
-            var file = File(defaultDir(), fileName)
+            val folder = File(defaultDir(), folderName)
+            if (!folder.exists()) folder.mkdirs()
+            folderUri = Uri.fromFile(folder).toString()
+            var file = File(folder, fileName)
             var attempt = 1
             while (file.exists()) {
                 attempt++
                 fileName = "$base ($attempt).$ext"
-                file = File(defaultDir(), fileName)
+                file = File(folder, fileName)
             }
             fileUri = Uri.fromFile(file).toString()
         }
@@ -189,7 +194,7 @@ object OfflineDownloads {
             id = UUID.randomUUID().toString(),
             title = title, episodeName = episodeName, pic = pic,
             url = url, headers = headers, fileUri = fileUri, fileName = fileName,
-            isM3u8 = isM3u8,
+            folderUri = folderUri, isM3u8 = isM3u8,
         )
         tasks = listOf(task) + tasks
         persist()
@@ -213,6 +218,76 @@ object OfflineDownloads {
         val task = tasks.firstOrNull { it.id == id } ?: return
         deleteFile(task)
         tasks = tasks.filterNot { it.id == id }
+        persist()
+        pump()
+    }
+
+    /** SAF 里找同名剧名文件夹，没有就建（DocumentsContract 目录文档） */
+    private fun findOrCreateSafFolder(context: Context, tree: Uri, folderName: String): Uri? {
+        val resolver = context.contentResolver
+        val treeDocId = DocumentsContract.getTreeDocumentId(tree)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeDocId)
+        runCatching {
+            resolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                ),
+                null, null, null,
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(1).orEmpty()
+                    val mime = cursor.getString(2).orEmpty()
+                    if (name == folderName &&
+                        mime == DocumentsContract.Document.MIME_TYPE_DIR
+                    ) {
+                        return DocumentsContract.buildDocumentUriUsingTree(
+                            tree, cursor.getString(0),
+                        )
+                    }
+                }
+            }
+        }
+        return runCatching {
+            DocumentsContract.createDocument(
+                resolver,
+                DocumentsContract.buildDocumentUriUsingTree(tree, treeDocId),
+                DocumentsContract.Document.MIME_TYPE_DIR,
+                folderName,
+            )
+        }.getOrNull()
+    }
+
+    /** 批量删除（二级多选）：连文件一起删 */
+    fun removeMany(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        ids.forEach { jobs.remove(it)?.cancel() }
+        tasks.filter { it.id in ids }.forEach { deleteFile(it) }
+        tasks = tasks.filterNot { it.id in ids }
+        persist()
+        pump()
+    }
+
+    /** 整部删除：该剧全部集连文件删，剧名文件夹空了连文件夹一起删 */
+    fun removeGroup(title: String) {
+        val group = tasks.filter { it.title == title }
+        if (group.isEmpty()) return
+        group.forEach { jobs.remove(it.id)?.cancel() }
+        group.forEach { deleteFile(it) }
+        // 文件夹清理：SAF 按 folderUri 删目录文档；本地删空目录（旧任务无 folderUri 时按父目录）
+        group.map { it.folderUri }.filter { it.isNotBlank() }.distinct().forEach { folder ->
+            runCatching {
+                val uri = Uri.parse(folder)
+                if (uri.scheme == "content") {
+                    DocumentsContract.deleteDocument(ctx().contentResolver, uri)
+                } else {
+                    uri.path?.let { File(it).delete() } // 只删空目录，非空自动失败不误删
+                }
+            }
+        }
+        tasks = tasks.filterNot { it.title == title }
         persist()
         pump()
     }
@@ -475,6 +550,7 @@ object OfflineDownloads {
                         .put("url", task.url)
                         .put("headers", JSONObject(task.headers))
                         .put("fileUri", task.fileUri).put("fileName", task.fileName)
+                        .put("folderUri", task.folderUri)
                         .put("isM3u8", task.isM3u8).put("status", task.status.name)
                         .put("downloadedBytes", task.downloadedBytes)
                         .put("totalBytes", task.totalBytes)
@@ -502,6 +578,7 @@ object OfflineDownloads {
                     episodeName = obj.optString("episodeName"), pic = obj.optString("pic"),
                     url = obj.optString("url"), headers = headers,
                     fileUri = obj.optString("fileUri"), fileName = obj.optString("fileName"),
+                    folderUri = obj.optString("folderUri"),
                     isM3u8 = obj.optBoolean("isM3u8"),
                     status = runCatching {
                         DownloadStatus.valueOf(obj.optString("status"))

@@ -54,6 +54,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
@@ -2415,7 +2417,12 @@ private class DetailScrollGate(
 }
 
 
-/** 离线下载选集：多选当前线路集数，确认后逐集解析入队 */
+/**
+ * 离线下载选集（Kimura 2026-12-26 定）：底部弹起圆角面板，详情页选集同款
+ * 网格集数格子多选（选中钴蓝高亮），顶部已选 x/y 集+全选/取消全选，
+ * 底部取消+开始下载。不要单列复选框。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DownloadEpisodePicker(
     episodes: List<Episode>,
@@ -2423,51 +2430,102 @@ private fun DownloadEpisodePicker(
     onConfirm: (List<Int>) -> Unit,
 ) {
     var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    AlertDialog(
+    val scheme = MaterialTheme.colorScheme
+    val cobalt = Color(0xFF2456C8)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("离线下载") },
-        text = {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("已选 ${selected.size}/${episodes.size} 集", modifier = Modifier.weight(1f))
-                    TextButton(onClick = {
-                        selected = if (selected.size == episodes.size) emptySet() else episodes.indices.toSet()
-                    }) { Text(if (selected.size == episodes.size) "取消全选" else "全选") }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = scheme.surface,
+        dragHandle = null,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding()
+                .padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("离线下载", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "已选 ${selected.size}/${episodes.size} 集",
+                        fontSize = 12.sp, color = scheme.onSurfaceVariant,
+                    )
                 }
-                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                    items(episodes.size) { index ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable {
-                                    selected = if (index in selected) selected - index else selected + index
-                                }
-                                .padding(vertical = 4.dp),
-                        ) {
-                            Checkbox(
-                                checked = index in selected,
-                                onCheckedChange = { checked ->
-                                    selected = if (checked) selected + index else selected - index
-                                },
+                TextButton(onClick = {
+                    selected = if (selected.size == episodes.size) emptySet()
+                    else episodes.indices.toSet()
+                }) {
+                    Text(
+                        if (selected.size == episodes.size && episodes.isNotEmpty()) "取消全选" else "全选",
+                        color = cobalt, fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(82.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(episodes.size) { index ->
+                    val isSelected = index in selected
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(EpisodeCellHeight)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (isSelected) cobalt
+                                else scheme.surfaceContainerHighest.copy(alpha = 0.45f),
                             )
-                            Text(
-                                episodes[index].name.ifBlank { "第${index + 1}集" },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            .then(
+                                if (isSelected) Modifier.border(1.2.dp, cobalt, RoundedCornerShape(8.dp))
+                                else Modifier,
                             )
-                        }
+                            .clickable {
+                                selected = if (isSelected) selected - index else selected + index
+                            }
+                            .padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            episodes[index].name.ifBlank { "第${index + 1}集" },
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) Color.White else scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(selected.sorted()) },
-                enabled = selected.isNotEmpty(),
-            ) { Text("开始下载") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) { Text("取消") }
+                Button(
+                    onClick = { onConfirm(selected.sorted()) },
+                    enabled = selected.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = cobalt),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) {
+                    Text(
+                        if (selected.isEmpty()) "开始下载"
+                        else "开始下载（${selected.size} 集）",
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
