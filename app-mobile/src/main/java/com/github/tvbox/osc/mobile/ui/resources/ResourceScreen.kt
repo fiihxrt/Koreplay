@@ -481,13 +481,20 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
 
     fun setCurrent(item: ResItem) {
         when (item.kind) {
-            ResKind.CAT -> item.apiLine?.let { line ->
-                apiVm.apply(line, activity) { onApplied(); closeDrawerJs(); tick++; toast("已切换到「${line.name}」") }
+            ResKind.CAT -> {
+                val line = item.apiLine
+                if (line != null) apiVm.apply(line, activity) { onApplied(); closeDrawerJs(); tick++; toast("已切换到「${line.name}」") }
+                else jsToast("「${item.name}」没有可切换的接口地址")
             }
-            ResKind.LIVE -> item.live?.let { e ->
-                LiveConfigStore.setCurrent(e.id); closeDrawerJs(); tick++; toast("已切换到「${e.name}」")
+            ResKind.LIVE -> {
+                val e = item.live
+                if (e != null) { LiveConfigStore.setCurrent(e.id); closeDrawerJs(); tick++; toast("已切换到「${e.name}」") }
+                else jsToast("「${item.name}」没有可切换的直播配置")
             }
-            ResKind.PY, ResKind.CUSTOM -> item.record?.let { r ->
+            ResKind.PY, ResKind.CUSTOM -> {
+                val r = item.record
+                if (r == null) jsToast("「${item.name}」没有可切换的站源记录")
+                else
                 scope.launch {
                     withContext(Dispatchers.IO) { LocalScriptSourceStore.pinRecordByKey(r.key) }
                     val agg = apiVm.lines.value.firstOrNull { LocalScriptSourceStore.isAggregate(it.url) }
@@ -575,13 +582,13 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
 
     fun deleteItem(item: ResItem) {
         when (item.kind) {
-            ResKind.CAT -> item.apiLine?.let { line ->
+            ResKind.CAT -> if (item.apiLine == null) jsToast("「${item.name}」没有可删除的接口") else item.apiLine.let { line ->
                 if (LocalScriptSourceStore.isAggregate(line.url)) {
                     apiVm.removeCustomSources(activity) { onApplied(); tick++ }
                 } else apiVm.remove(line, activity) { onApplied(); tick++ }
             }
-            ResKind.LIVE -> item.live?.let { LiveConfigStore.delete(it.id); tick++ }
-            ResKind.PY, ResKind.CUSTOM -> item.record?.let { r ->
+            ResKind.LIVE -> if (item.live == null) jsToast("「${item.name}」没有可删除的直播配置") else item.live.let { LiveConfigStore.delete(it.id); tick++ }
+            ResKind.PY, ResKind.CUSTOM -> if (item.record == null) jsToast("「${item.name}」没有可删除的站源记录") else item.record.let { r ->
                 apiVm.deleteCustomSource(activity, r.id) { onApplied(); tick++ }
             }
         }
@@ -590,6 +597,9 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
 
     fun handleAction(action: String, o: JSONObject) {
         fun item() = items.firstOrNull { it.key == o.optString("id") }
+        if (action in setOf("setCurrent", "testOne", "delete", "preset", "avatar", "editSave") && item() == null) {
+            jsToast("这个源已不在列表里，刷新后再试"); return
+        }
         when (action) {
             "ready" -> { lastBottomPx[0] = -1; pushBottomPadding(); pushState(force = true) }
             "drawer" -> {
@@ -606,7 +616,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 if (px > 0f) sheetHeightDp = px
             }
             "search" -> searchOpen = o.optBoolean("open")
-            "setCurrent" -> item()?.let { setCurrent(it) } ?: jsToast("这个源已不在列表里，刷新后再试")
+            "setCurrent" -> item()?.let { setCurrent(it) }
             "testOne" -> item()?.let { it2 ->
                 val quiet = o.optBoolean("quiet")
                 scope.launch {
@@ -639,8 +649,10 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                     else -> {
                         closeDrawerJs()
                         when (it2.kind) {
-                            ResKind.CAT -> it2.apiLine?.let { line ->
-                                apiVm.save(line, name, url, activity) { onApplied(); tick++; jsToast("已保存「$name」") }
+                            ResKind.CAT -> {
+                                val line = it2.apiLine
+                                if (line != null) apiVm.save(line, name, url, activity) { onApplied(); tick++; jsToast("已保存「$name」") }
+                                else jsToast("「${it2.name}」没有可保存的接口")
                             }
                             ResKind.LIVE -> it2.live?.let { e ->
                                 LiveConfigStore.upsert(e.copy(name = name, url = url,
@@ -735,6 +747,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 "files" -> pickFiles()
                 "folder" -> { localConfig.onModeChange(LocalConfigImporter.Mode.COPY); localConfig.chooseFolder() }
                 "zip" -> { localConfig.onModeChange(LocalConfigImporter.Mode.COPY); localConfig.choose() }
+                else -> jsToast("不支持的导入方式")
             }
             "submitFiles" -> {
                 closeDrawerJs()

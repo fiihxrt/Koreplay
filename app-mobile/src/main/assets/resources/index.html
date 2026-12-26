@@ -464,7 +464,8 @@ function displaySub(it){ return isCurrent(it) ? '当前使用' : it.sub; }
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
 function visibleItems(){
   var list = ITEMS.filter(function(it){
-    if(state.cat!=='all' && it.cat!==state.cat) return false;
+    /* 有搜索词跨分类全库匹配，清空恢复原分类 */
+    if(!state.query && state.cat!=='all' && it.cat!==state.cat) return false;
     if(state.query && it.name.toLowerCase().indexOf(state.query)<0) return false;
     return true;
   });
