@@ -51,6 +51,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -80,6 +84,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Clear
@@ -255,6 +260,8 @@ fun DetailScreen(
     onToggleFavorite: () -> Unit = {},
     /** 播放控制直接收集源状态，后台不依赖页面的生命周期收集与重组。 */
     playbackState: StateFlow<DetailUiState>? = null,
+    /** 离线下载：选集后回调集下标列表 */
+    onDownloadEpisodes: (List<Int>) -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -317,6 +324,7 @@ fun DetailScreen(
     val aiCompanionTabIndex = tabs.indexOf("伴看")
     var tab by remember(tabs) { mutableIntStateOf(0) }
     var posterOpen by remember { mutableStateOf(false) }
+    var downloadPickerOpen by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(false) }
     // 扩展页签推入的整页，例如单篇剧评详情
     var extensionOverlay by remember { mutableStateOf<(@Composable (() -> Unit) -> Unit)?>(null) }
@@ -948,6 +956,16 @@ fun DetailScreen(
             posterMounted = false
         }
     }
+    if (downloadPickerOpen) {
+        DownloadEpisodePicker(
+            episodes = state.currentSource?.episodes.orEmpty(),
+            onDismiss = { downloadPickerOpen = false },
+            onConfirm = { indices ->
+                downloadPickerOpen = false
+                onDownloadEpisodes(indices)
+            },
+        )
+    }
     if (posterMounted) {
         Dialog(
             onDismissRequest = { posterOpen = false },
@@ -1108,6 +1126,7 @@ private fun IntroTab(
                             onLocate = {
                                 if (paging.currentPosition >= 0) paging.jumpTo(paging.currentPosition)
                             },
+                            onDownload = { downloadPickerOpen = true },
                             modifier = Modifier
                                 .padding(start = 16.dp, end = 16.dp, top = ItemTopGap, bottom = 4.dp)
                                 .then(if (state.sources.isEmpty()) Modifier.onGloballyPositioned(gate::setLimit) else Modifier),
@@ -1157,6 +1176,7 @@ private fun IntroTab(
                         onLocate = {
                             if (paging.currentPosition >= 0) paging.jumpTo(paging.currentPosition)
                         },
+                        onDownload = { downloadPickerOpen = true },
                         modifier = Modifier
                             .padding(start = 16.dp, end = 8.dp, top = ItemTopGap)
                             .then(
@@ -2392,6 +2412,62 @@ private class DetailScrollGate(
     }
 }
 
+
+/** 离线下载选集：多选当前线路集数，确认后逐集解析入队 */
+@Composable
+private fun DownloadEpisodePicker(
+    episodes: List<Episode>,
+    onDismiss: () -> Unit,
+    onConfirm: (List<Int>) -> Unit,
+) {
+    var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("离线下载") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("已选 ${selected.size}/${episodes.size} 集", modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        selected = if (selected.size == episodes.size) emptySet() else episodes.indices.toSet()
+                    }) { Text(if (selected.size == episodes.size) "取消全选" else "全选") }
+                }
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(episodes.size) { index ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable {
+                                    selected = if (index in selected) selected - index else selected + index
+                                }
+                                .padding(vertical = 4.dp),
+                        ) {
+                            Checkbox(
+                                checked = index in selected,
+                                onCheckedChange = { checked ->
+                                    selected = if (checked) selected + index else selected - index
+                                },
+                            )
+                            Text(
+                                episodes[index].name.ifBlank { "第${index + 1}集" },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(selected.sorted()) },
+                enabled = selected.isNotEmpty(),
+            ) { Text("开始下载") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
 @Composable
 private fun EpisodeHeader(
     current: Episode?,
@@ -2403,6 +2479,7 @@ private fun EpisodeHeader(
     onToggleReversed: () -> Unit,
     onToggleLayout: () -> Unit,
     onLocate: () -> Unit,
+    onDownload: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -2428,6 +2505,14 @@ private fun EpisodeHeader(
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(6.dp))
+        }
+        IconButton(onClick = onDownload) {
+            Icon(
+                Icons.Rounded.Download,
+                contentDescription = "离线下载",
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp),
+            )
         }
         IconButton(onClick = onToggleLayout) {
             Icon(

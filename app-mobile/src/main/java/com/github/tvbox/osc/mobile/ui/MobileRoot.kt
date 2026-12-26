@@ -229,7 +229,7 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, NovelSources, AudioSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, NovelSources, AudioSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, OfflineDownloads, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 /** TMDB 页面栈：Detail 可叠加 Person/Season/新 Detail */
 internal sealed interface TmdbRoute {
@@ -1355,6 +1355,10 @@ fun MobileRoot() {
                                     navForward = true
                                     page = Page.AiSetting
                                 },
+                                onOfflineDownloads = {
+                                    navForward = true
+                                    page = Page.OfflineDownloads
+                                },
                             )
 
                             // 扩展插件登记的 tab
@@ -1597,6 +1601,38 @@ fun MobileRoot() {
                     },
                     isFavorite = detailState.isFavorite,
                     onToggleFavorite = detailVm::toggleFavorite,
+                    onDownloadEpisodes = { indices ->
+                        // 离线下载：逐集解析真实地址入队（网盘直链/m3u8 都走下载引擎）
+                        com.github.tvbox.osc.mobile.ui.download.OfflineDownloads.init(context)
+                        val info = detailState.info
+                        val episodes = detailState.currentSource?.episodes.orEmpty()
+                        Toast.makeText(context, "正在解析 ${indices.size} 集下载地址…", Toast.LENGTH_SHORT).show()
+                        scope.launch {
+                            var queued = 0
+                            var failed = 0
+                            for (index in indices) {
+                                val request = runCatching { detailVm.resolveForDownload(index) }.getOrNull()
+                                if (request == null || request.url.isBlank()) {
+                                    failed++
+                                    continue
+                                }
+                                val task = com.github.tvbox.osc.mobile.ui.download.OfflineDownloads.enqueue(
+                                    title = info?.name.orEmpty().ifBlank { detailItem?.name.orEmpty() },
+                                    episodeName = episodes.getOrNull(index)?.name.orEmpty(),
+                                    pic = info?.pic.orEmpty(),
+                                    url = request.url,
+                                    headers = request.headers,
+                                )
+                                if (task != null) queued++ else failed++
+                            }
+                            Toast.makeText(
+                                context,
+                                if (failed == 0) "已加入离线下载 $queued 集（设置→服务与存储→离线下载）"
+                                else "已加入 $queued 集，$failed 集解析失败",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    },
                     onOpenVodLink = ::openVodLink,
                 )
                 if (openingItem != null) {
@@ -1781,6 +1817,25 @@ fun MobileRoot() {
                     onBack = {
                         navForward = false
                         page = Page.Tabs
+                    },
+                )
+            }
+
+            Page.OfflineDownloads -> WallpaperBackground(Modifier.fillMaxSize()) {
+                com.github.tvbox.osc.mobile.ui.download.OfflineDownloadScreen(
+                    onBack = {
+                        navForward = false
+                        page = Page.Tabs
+                    },
+                    onPlayTask = { task ->
+                        runCatching {
+                            com.github.tvbox.osc.mobile.data.push.localVideoItem(
+                                context, android.net.Uri.parse(task.fileUri),
+                            )
+                        }.onSuccess { item -> openPlaybackItem(item) }
+                            .onFailure {
+                                Toast.makeText(context, "文件打不开，可能已被移动或删除", Toast.LENGTH_LONG).show()
+                            }
                     },
                 )
             }

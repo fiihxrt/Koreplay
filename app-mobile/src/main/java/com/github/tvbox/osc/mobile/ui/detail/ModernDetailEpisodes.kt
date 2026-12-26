@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Subject
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -213,6 +214,7 @@ internal fun ModernEpisodeHeader(
     onToggleReversed: () -> Unit,
     onToggleLayout: () -> Unit,
     onLocate: () -> Unit,
+    onDownload: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = modernPalette()
@@ -238,6 +240,8 @@ internal fun ModernEpisodeHeader(
             CircularProgressIndicator(color = palette.secondary, strokeWidth = 2.dp, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(8.dp))
         }
+        ModernIconButton(androidx.compose.material.icons.Icons.Rounded.Download, "离线下载", onClick = onDownload, size = 30.dp, iconSize = 16.dp)
+        Spacer(Modifier.width(6.dp))
         ModernIconButton(mode.icon(modern = true), "切换为${nextMode.label}", onClick = onToggleLayout, size = 30.dp, iconSize = 15.dp)
         Spacer(Modifier.width(6.dp))
         ModernIconButton(ModernIcons.Locate, "定位当前集", onClick = onLocate, size = 30.dp, iconSize = 16.dp)

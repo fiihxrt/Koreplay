@@ -826,6 +826,28 @@ class DetailViewModel : ViewModel() {
         super.onCleared()
     }
 
+    /** 离线下载解析：拿单集真实播放地址+请求头，不起播不写历史 */
+    suspend fun resolveForDownload(episodeIndex: Int): PlayRequest? {
+        val current = _state.value
+        val sourceInfo = current.info ?: return null
+        val playSource = current.currentSource ?: return null
+        val episode = playSource.episodes.getOrNull(episodeIndex) ?: return null
+        val outcome = resolveEpisodePayload(
+            sourceInfo = sourceInfo,
+            sourceIndex = current.sourceIndex,
+            playSource = playSource,
+            episodeIndex = episodeIndex,
+            episode = episode,
+            preferredQualityName = current.qualities.getOrNull(current.qualityIndex)?.name,
+            preferredQualityIndex = current.qualityIndex,
+            autoplay = false,
+            requestId = 0,
+            resumeAt = 0L,
+            allowInteractiveChallenge = false,
+        )
+        return (outcome as? ResolveOutcome.Success)?.payload?.request
+    }
+
     private sealed interface ResolveOutcome {
         data class PushRedirect(val targetUrl: String) : ResolveOutcome
         data class Success(val payload: ResolvedEpisodePayload) : ResolveOutcome

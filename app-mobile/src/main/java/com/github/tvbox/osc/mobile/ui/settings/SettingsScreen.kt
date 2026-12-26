@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -97,6 +98,7 @@ fun SettingsScreen(
     onChangelog: () -> Unit = {},
     onCacheCleared: () -> Unit = {},
     onCacheManage: () -> Unit = {},
+    onOfflineDownloads: () -> Unit = {},
     onLogSettings: () -> Unit = {},
     onPluginManager: () -> Unit = {},
     onBackupSync: () -> Unit = {},
@@ -322,6 +324,8 @@ fun SettingsScreen(
                 ExtensionRows("服务与存储", before = true)
                 SettingsRow(icon = Icons.Rounded.Backup, iconColor = SettingsTint.Blue, title = "备份与同步",
                     value = "本地备份 · WebDAV", onClick = onBackupSync)
+                SettingsRow(icon = Icons.Rounded.Download, iconColor = SettingsTint.Green, title = "离线下载",
+                    value = "已完成 · 进度 · 自定义存储位置", onClick = onOfflineDownloads)
                 SettingsRow(icon = Icons.Rounded.CleaningServices, iconColor = SettingsTint.Teal, title = "存储与缓存",
                     value = cacheSize ?: "计算中…",
                     onClick = onCacheManage,
