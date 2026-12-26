@@ -92,8 +92,8 @@ object BadgeStore {
     fun updateShowPlatform(v: Boolean) { showPlatform = v; Hawk.put("badge_show_platform", v) }
 
     val builtins = listOf(
-        BadgePackInfo("engraved-color", "刻字带彩", "透明描边彩字 · 官方平台角标 · GDriplay 自制", builtin = true),
-        BadgePackInfo("engraved-white", "刻字白色", "透明描边白字 · 白色平台角标 · GDriplay 自制", builtin = true),
+        BadgePackInfo("engraved-color", "彩色", "透明描边彩字 · 官方平台角标 · GDriplay 自制", builtin = true),
+        BadgePackInfo("engraved-white", "白色", "透明描边白字 · 白色平台角标 · GDriplay 自制", builtin = true),
     )
 
     fun currentName(context: Context): String =

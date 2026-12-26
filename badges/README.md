@@ -4,8 +4,8 @@
 
 ## 两套风格（壳子内置）
 
-- **刻字带彩**（GDriplay 自制，默认）：`xperience-engraved-color.json`，图片在 `engraved-color/`；透明底细描边彩字，平台走右上角官方 logo 角标（`platform-corner/`，官方图原色，腾讯/芒果黑字转白）
-- **刻字白色**（GDriplay 自制，第二选择）：`xperience-engraved-white.json`，图片在 `engraved-white/`；透明底细描边白字，平台角标白色版在 `platform-corner-white/`
+- **彩色**（GDriplay 自制，默认）：`xperience-engraved-color.json`，图片在 `engraved-color/`；透明底细描边彩字，平台走右上角官方 logo 角标（`platform-corner/`，官方图原色，腾讯/芒果黑字转白）
+- **白色**（GDriplay 自制，第二选择）：`xperience-engraved-white.json`，图片在 `engraved-white/`；透明底细描边白字，平台角标白色版在 `platform-corner-white/`
 
 旧 Xperience Prism / Aurora 已从壳子删除（本目录保留原包镜像与署名备查，不再内置）。
 
