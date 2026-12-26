@@ -288,25 +288,6 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
-    fun setCurrent(item: ResItem) {
-        when (item.kind) {
-            ResKind.CAT -> item.apiLine?.let { line ->
-                apiVm.apply(line, activity) { onApplied(); toast("已切换到「${line.name}」") }
-            }
-            ResKind.LIVE -> item.live?.let { e ->
-                LiveConfigStore.setCurrent(e.id); toast("已切换到「${e.name}」")
-            }
-            ResKind.PY, ResKind.CUSTOM -> item.record?.let { r ->
-                scope.launch {
-                    withContext(Dispatchers.IO) { LocalScriptSourceStore.pinRecordByKey(r.key) }
-                    val agg = apiVm.lines.value.firstOrNull { LocalScriptSourceStore.isAggregate(it.url) }
-                    if (agg != null) apiVm.apply(agg, activity, force = true) { onApplied(); toast("已设为当前「${r.name}」") }
-                    else apiVm.syncLocalScriptSources(activity, activateIfAvailable = true) { onApplied(); tick++ }
-                }
-            }
-        }
-    }
-
     suspend fun measure(item: ResItem): Long = withContext(Dispatchers.IO) {
         val start = System.nanoTime()
         val ok = runCatching {
@@ -498,6 +479,25 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
         jsDrawer("window.__closeDrawer && __closeDrawer()")
     }
 
+    fun setCurrent(item: ResItem) {
+        when (item.kind) {
+            ResKind.CAT -> item.apiLine?.let { line ->
+                apiVm.apply(line, activity) { onApplied(); closeDrawerJs(); tick++; toast("已切换到「${line.name}」") }
+            }
+            ResKind.LIVE -> item.live?.let { e ->
+                LiveConfigStore.setCurrent(e.id); closeDrawerJs(); tick++; toast("已切换到「${e.name}」")
+            }
+            ResKind.PY, ResKind.CUSTOM -> item.record?.let { r ->
+                scope.launch {
+                    withContext(Dispatchers.IO) { LocalScriptSourceStore.pinRecordByKey(r.key) }
+                    val agg = apiVm.lines.value.firstOrNull { LocalScriptSourceStore.isAggregate(it.url) }
+                    if (agg != null) apiVm.apply(agg, activity, force = true) { onApplied(); toast("已设为当前「${r.name}」") }
+                    else apiVm.syncLocalScriptSources(activity, activateIfAvailable = true) { onApplied(); tick++ }
+                }
+            }
+        }
+    }
+
     val presetIcons = listOf(
         "layers" to "t-orange", "play" to "t-green", "tv" to "t-purple",
         "book" to "t-yellow", "link" to "t-pink", "clapper" to "t-yellow",
@@ -606,7 +606,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 if (px > 0f) sheetHeightDp = px
             }
             "search" -> searchOpen = o.optBoolean("open")
-            "setCurrent" -> item()?.let { setCurrent(it) }
+            "setCurrent" -> item()?.let { setCurrent(it) } ?: jsToast("这个源已不在列表里，刷新后再试")
             "testOne" -> item()?.let { it2 ->
                 val quiet = o.optBoolean("quiet")
                 scope.launch {
@@ -777,6 +777,11 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
         }
     }
 
+    // 桥转发必须用最新 handleAction：WebView 是 remember 常驻的，桥若直接
+    // 捕获首帧 handleAction，里面的 items 是首帧旧列表，后加/后刷新的源
+    // 点「设为当前」item() 查不到静默无反应（测速/编辑是 HTML 本地 UI，
+    // 看着正常）。rememberUpdatedState 每帧更新到最新闭包。
+    val latestHandleAction by rememberUpdatedState<(String, JSONObject) -> Unit> { a, o -> handleAction(a, o) }
     LaunchedEffect(items, layout, sort, showAll, daily) { pushState() }
     LaunchedEffect(bottomClearance) { pushBottomPadding() }
     LaunchedEffect(pendingSummary) {
@@ -836,7 +841,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 @android.webkit.JavascriptInterface
                 fun action(name: String, json: String) {
                     activity.runOnUiThread {
-                        handleAction(name, runCatching { JSONObject(json) }.getOrDefault(JSONObject()))
+                        latestHandleAction(name, runCatching { JSONObject(json) }.getOrDefault(JSONObject()))
                     }
                 }
             }, "Native")
