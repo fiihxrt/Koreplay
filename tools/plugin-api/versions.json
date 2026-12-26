@@ -20,6 +20,6 @@
     "gdcomic": { "versions": { "arm64-v8a": "1.0.7", "armeabi-v7a": "1.0.7" } },
     "gdnovel": { "versions": { "arm64-v8a": "1.0.2", "armeabi-v7a": "1.0.2" } },
     "gdting": { "versions": { "arm64-v8a": "1.0.4", "armeabi-v7a": "1.0.4" } },
-    "gdshua": { "versions": { "arm64-v8a": "1.0.17", "armeabi-v7a": "1.0.17" } }
+    "gdshua": { "versions": { "arm64-v8a": "1.0.18", "armeabi-v7a": "1.0.18" } }
   }
 }
