@@ -210,6 +210,8 @@ fun PlayerHost(
     showKey: String = "",
     tmdbLogoUrl: String = "",
     tmdbTitle: String = "",
+    /** TMDB 厂牌名（networks[0]），播放器平台角标映射用 */
+    studioName: String = "",
     tmdbCast: List<com.github.tvbox.osc.mobile.data.DetailTmdbCast> = emptyList(),
     onOpenTmdbPerson: (Int, String?) -> Unit = { _, _ -> },
     /** TMDB 匹配 id（非 0 时 dock 显示「剧情」按钮） */
@@ -552,6 +554,7 @@ fun PlayerHost(
                     controlsVisible = controls,
                     fullscreen = fullscreen,
                     statusTop = statusTop,
+                    studioName = studioName,
                 )
             }
 
@@ -1130,6 +1133,8 @@ private fun FullscreenChrome(
     episodeName: String,
     tmdbLogoUrl: String = "",
     tmdbTitle: String = "",
+    /** TMDB 厂牌名（networks[0]），播放器平台角标映射用 */
+    studioName: String = "",
     tmdbCast: List<com.github.tvbox.osc.mobile.data.DetailTmdbCast> = emptyList(),
     onOpenTmdbPerson: (Int, String?) -> Unit = { _, _ -> },
     tmdbId: Int = 0,

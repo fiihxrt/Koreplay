@@ -897,6 +897,7 @@ fun DetailScreen(
             showKey = showKey,
             tmdbLogoUrl = com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(state.tmdb?.displayLogoPath, "original"),
             tmdbTitle = state.tmdb?.title.orEmpty(),
+            studioName = state.tmdb?.studioName.orEmpty(),
             tmdbCast = state.tmdbCast,
             onOpenTmdbPerson = onOpenPersonSheet,
             tmdbId = state.tmdb?.tmdbId ?: 0,

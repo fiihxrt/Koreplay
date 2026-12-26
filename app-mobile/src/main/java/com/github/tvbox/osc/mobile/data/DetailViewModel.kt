@@ -229,6 +229,29 @@ class DetailViewModel : ViewModel() {
         }
     }
 
+    /** 拉 TMDB networks[0] 厂牌名给播放器平台角标（无退 production_companies[0]） */
+    private fun loadTmdbStudio(info: DetailTmdbInfo) {
+        if (info.studioName.isNotBlank()) return
+        viewModelScope.launch {
+            try {
+                val endpoint = if (info.isMovie) "/movie/${info.tmdbId}" else "/tv/${info.tmdbId}"
+                val media = com.github.tvbox.osc.mobile.tmdb.TmdbApi.detailSupplement(
+                    endpoint, mapOf("language" to "zh-CN"),
+                )
+                val name = media.optJSONArray("networks")?.optJSONObject(0)?.optString("name")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: media.optJSONArray("production_companies")?.optJSONObject(0)?.optString("name")
+                        ?.takeIf { it.isNotBlank() }
+                    ?: return@launch
+                if (_state.value.tmdb?.tmdbId == info.tmdbId) {
+                    _state.update { st -> st.copy(tmdb = st.tmdb?.copy(studioName = name)) }
+                }
+            } catch (_: Exception) {
+                // 厂牌拉不到角标就不出，不影响播放
+            }
+        }
+    }
+
     /** 详情加载后按保存的匹配补全 TMDB 信息（决定「剧情」Tab 是否显示） */
     private fun tmdbInfoFor(sourceKey: String, vodId: String, requestedId: String?): DetailTmdbInfo? {
         pendingTmdbMeta?.let { return it }
@@ -428,6 +451,7 @@ class DetailViewModel : ViewModel() {
                 _state.value.tmdb?.let {
                     loadTmdbCast(it)
                     loadTmdbAmbient(it)
+                    loadTmdbStudio(it)
                 }
                 loadLinkedDisplayDetail(resumeSource)
                 // 每集 TMDB 元数据按线路匹配

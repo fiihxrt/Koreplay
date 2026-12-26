@@ -2,17 +2,19 @@
 
 文件名规格徽章（Fusion badges 格式）：正则匹配文件名，显示分辨率 / HDR / 编码 / 声道 / 播放平台等标签。
 
-## 两套风格
+## 三套风格
 
 - **Xperience Prism**（彩色渐变）：`xperience-prism.json`，图片在 `prism/`
 - **Xperience Aurora**（深色磨砂玻璃）：`xperience-aurora.json`，图片在 `aurora/`
+- **刻字带彩**（GDriplay 自制，默认）：`xperience-engraved-color.json`，图片在 `engraved-color/`；透明底细描边彩字，平台走右上角官方 logo 角标（`platform-corner/`，官方图原色，腾讯/芒果黑字转白）
 
-每套 46 个徽章、7 个分组（Resolution / Quality / Visual / Audio / Channels / Codec / Provider）。
+每套 49 个徽章、7 个分组（Resolution / Quality / Visual / Audio / Channels / Codec / Provider）。
 
 直链：
 
 - https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/xperience-prism.json
 - https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/xperience-aurora.json
+- https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/xperience-engraved-color.json
 
 ## 播放平台 logo
 

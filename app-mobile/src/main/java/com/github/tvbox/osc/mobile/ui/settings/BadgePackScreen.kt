@@ -97,7 +97,7 @@ fun BadgePackScreen(onBack: () -> Unit) {
     SettingsPage(title = "徽章包", onBack = onBack) {
         SettingsGroup(
             "显示",
-            footer = "关闭“启用媒体徽章”后，全站不再绘制徽章；其余两项分别控制播放器与播放控件跟随。",
+            footer = "关闭“启用媒体徽章”后，全站不再绘制徽章。规格徽章在播放器左上、平台 Logo 在右上角，两个开关各开各关；随播放控件只管规格徽章。",
         ) {
             BadgeSwitchRow(
                 icon = Icons.Rounded.Star, iconColor = SettingsTint.Red,
@@ -116,6 +116,18 @@ fun BadgePackScreen(onBack: () -> Unit) {
                 title = "随播放控件显示或隐藏",
                 checked = BadgeStore.followControls,
                 onCheckedChange = { BadgeStore.updateFollowControls(it) },
+            )
+            BadgeSwitchRow(
+                icon = Icons.Rounded.Star, iconColor = SettingsTint.Purple,
+                title = "显示规格徽章",
+                checked = BadgeStore.showSpecs,
+                onCheckedChange = { BadgeStore.updateShowSpecs(it) },
+            )
+            BadgeSwitchRow(
+                icon = Icons.Rounded.PlayCircle, iconColor = SettingsTint.Red,
+                title = "显示平台 Logo",
+                checked = BadgeStore.showPlatform,
+                onCheckedChange = { BadgeStore.updateShowPlatform(it) },
                 divider = false,
             )
         }

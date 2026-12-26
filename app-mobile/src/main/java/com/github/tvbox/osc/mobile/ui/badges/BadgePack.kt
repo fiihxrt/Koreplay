@@ -68,7 +68,15 @@ object BadgeStore {
         private set
     var followControls by mutableStateOf(Hawk.get("badge_follow_controls", false))
         private set
-    var packId by mutableStateOf(Hawk.get("badge_pack_id", "prism"))
+    // 没存过选择的新装默认刻字带彩；存过 Prism/Aurora/自定义的尊重原选择不覆盖
+    var packId by mutableStateOf(
+        if (Hawk.contains("badge_pack_id")) Hawk.get("badge_pack_id", "engraved-color") else "engraved-color"
+    )
+        private set
+    /** 双独立开关：左上规格徽章 / 右上平台 Logo，默认都开 */
+    var showSpecs by mutableStateOf(Hawk.get("badge_show_specs", true))
+        private set
+    var showPlatform by mutableStateOf(Hawk.get("badge_show_platform", true))
         private set
     /** 自定义包增删后自增，设置页列表靠它刷新 */
     var revision by mutableIntStateOf(0)
@@ -78,8 +86,11 @@ object BadgeStore {
     fun updateInPlayer(v: Boolean) { inPlayer = v; Hawk.put("badge_in_player", v) }
     fun updateFollowControls(v: Boolean) { followControls = v; Hawk.put("badge_follow_controls", v) }
     fun updatePackId(v: String) { packId = v; Hawk.put("badge_pack_id", v) }
+    fun updateShowSpecs(v: Boolean) { showSpecs = v; Hawk.put("badge_show_specs", v) }
+    fun updateShowPlatform(v: Boolean) { showPlatform = v; Hawk.put("badge_show_platform", v) }
 
     val builtins = listOf(
+        BadgePackInfo("engraved-color", "刻字带彩", "透明描边 · 官方平台角标 · GDriplay 自制", builtin = true),
         BadgePackInfo("prism", "Xperience Prism", "彩色渐变 · Xperience · v1.0", builtin = true),
         BadgePackInfo("aurora", "Xperience Aurora", "深色磨砂 · Xperience · v1.0", builtin = true),
     )
@@ -126,7 +137,7 @@ object BadgeStore {
     }
 
     fun loadCurrent(context: Context): LoadedBadgePack? =
-        load(context, packId) ?: load(context, "prism")
+        load(context, packId) ?: load(context, "engraved-color")
 
     /** 内置包图片走挂载 assets（照 RatingMarks 写法），自定义包读本机文件。 */
     fun bitmap(context: Context, pack: LoadedBadgePack, filter: BadgeFilter): ImageBitmap? {
@@ -196,7 +207,7 @@ object BadgeStore {
         File(customRoot(context), info.id).deleteRecursively()
         packCache.remove(info.id)
         bitmapCache.keys.removeAll { it.startsWith(info.id + "/") }
-        if (packId == info.id) updatePackId("prism")
+        if (packId == info.id) updatePackId("engraved-color")
         revision++
     }
 
@@ -319,7 +330,12 @@ object BadgeStore {
      * 分组簇：平台 ｜ 分辨率+片源+编码 ｜ 色彩+音频 ｜ 声道。
      * 文件名跑正则，真实流补/覆盖规格，同组只出最高档。
      */
-    fun match(pack: LoadedBadgePack, fileText: String, stream: BadgeStreamInfo): List<List<BadgeFilter>> {
+    fun match(
+        pack: LoadedBadgePack,
+        fileText: String,
+        stream: BadgeStreamInfo,
+        includeProvider: Boolean = true,
+    ): List<List<BadgeFilter>> {
         val byName = pack.filters.associateBy { it.name.lowercase() }
         fun named(name: String): BadgeFilter? = byName[name.lowercase()]
         // 文件名命中：按包内顺序（即优先级）每组取第一个
@@ -348,7 +364,7 @@ object BadgeStore {
             named(audio.name + " + Vision")?.let { audio = it; visual = null }
         }
         val channels = named(stream.channels) ?: group("gc")
-        val provider = group("gp")
+        val provider = if (includeProvider) group("gp") else null
         val clusters = listOf(
             listOfNotNull(provider),
             listOfNotNull(resolution, quality, codec),
@@ -358,6 +374,69 @@ object BadgeStore {
         // 去重保序
         val seen = HashSet<String>()
         return clusters.map { c -> c.filter { seen.add(it.id) } }.filter { it.isNotEmpty() }
+    }
+    // ------------------------------------------------------------ 平台角标
+
+    /** 15 平台：canonical 名 -> 角标图 stem（官方 logo 原色透明图） */
+    val platformStems = linkedMapOf(
+        "Netflix" to "p-netflix", "Prime Video" to "p-prime", "Apple TV+" to "p-appletv",
+        "Disney+" to "p-disney", "HBO Max" to "p-max", "Hulu" to "p-hulu",
+        "Peacock" to "p-peacock", "Paramount+" to "p-paramount", "Crave" to "p-crave",
+        "Crunchyroll" to "p-crunchyroll", "爱奇艺" to "p-iqiyi", "腾讯视频" to "p-tencent",
+        "优酷" to "p-youku", "芒果TV" to "p-mango", "哔哩哔哩" to "p-bilibili",
+    )
+
+    private val platformAliases = listOf(
+        "腾讯视频" to listOf("腾讯视频", "tencent video", "tencent", "wetv"),
+        "爱奇艺" to listOf("爱奇艺", "iqiyi", "iQIYI"),
+        "优酷" to listOf("优酷", "youku"),
+        "芒果TV" to listOf("芒果tv", "芒果 TV", "mango tv", "mgtv", "湖南卫视"),
+        "哔哩哔哩" to listOf("哔哩哔哩", "bilibili", "b站"),
+        "Netflix" to listOf("netflix"),
+        "Prime Video" to listOf("prime video", "amazon prime", "amazon"),
+        "Apple TV+" to listOf("apple tv+", "apple tv", "appletv"),
+        "Disney+" to listOf("disney+", "disney plus", "disney"),
+        "HBO Max" to listOf("hbo max", "max", "hbo"),
+        "Hulu" to listOf("hulu"),
+        "Peacock" to listOf("peacock"),
+        "Paramount+" to listOf("paramount+", "paramount plus", "paramount"),
+        "Crave" to listOf("crave"),
+        "Crunchyroll" to listOf("crunchyroll"),
+    )
+
+    /** 厂牌名（TMDB networks[0]）映射 15 平台，映射不上返回空。 */
+    fun platformForStudio(studioName: String): String {
+        val s = studioName.trim().lowercase()
+        if (s.isEmpty()) return ""
+        for ((canonical, aliases) in platformAliases) {
+            if (aliases.any { it.lowercase() == s }) return canonical
+        }
+        for ((canonical, aliases) in platformAliases) {
+            if (aliases.any { it.length >= 3 && s.contains(it.lowercase()) }) return canonical
+        }
+        return ""
+    }
+
+    /** 文件名正则命中的平台（厂牌没有时兜底）。 */
+    fun platformForFileText(pack: LoadedBadgePack, fileText: String): String {
+        for (f in pack.filters) {
+            if (f.groupId != "gp" || !f.enabled) continue
+            val rx = f.regex ?: continue
+            if (rx.containsMatchIn(fileText)) return f.name
+        }
+        return ""
+    }
+
+    fun cornerBitmap(context: Context, canonical: String): ImageBitmap? {
+        val stem = platformStems[canonical] ?: return null
+        val key = "corner/$stem"
+        bitmapCache[key]?.let { return it }
+        val bytes = readAsset(context, "badges/platform-corner/$stem.webp") ?: return null
+        val bmp = runCatching {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull() ?: return null
+        bitmapCache[key] = bmp
+        return bmp
     }
 }
 

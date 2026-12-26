@@ -3,8 +3,15 @@ package com.github.tvbox.osc.mobile.ui.badges
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,6 +46,7 @@ fun BadgePlayerOverlay(
     controlsVisible: Boolean,
     fullscreen: Boolean,
     statusTop: Dp,
+    studioName: String = "",
     modifier: Modifier = Modifier,
 ) {
     if (!BadgeStore.enabled || !BadgeStore.inPlayer) return
@@ -51,34 +63,95 @@ fun BadgePlayerOverlay(
             delay(2000)
         }
     }
-    val clusters = remember(pack, fileText, stream) {
-        BadgeStore.match(pack, fileText, stream)
+    // 刻字带彩：平台走右上官方角标，左上排不含平台；Prism/Aurora/自定义保持原样平台在排内
+    val cornerPlatform = pack.info.id == "engraved-color"
+    val clusters = remember(pack, fileText, stream, cornerPlatform, BadgeStore.showPlatform) {
+        BadgeStore.match(
+            pack, fileText, stream,
+            includeProvider = !cornerPlatform && BadgeStore.showPlatform,
+        )
     }
-    if (clusters.isEmpty()) return
+    val platform = remember(pack, fileText, studioName) {
+        BadgeStore.platformForStudio(studioName).ifBlank {
+            BadgeStore.platformForFileText(pack, fileText)
+        }
+    }
+    val showCorner = cornerPlatform && BadgeStore.showPlatform && platform.isNotEmpty()
+    if (clusters.isEmpty() && !showCorner) return
+    if (!BadgeStore.showSpecs && !showCorner && cornerPlatform) return
 
     val visible = controlsVisible || BadgeStore.followControls
     // Logo 水印位置读 TMDB 配置现成存储：0 左下，1 左上，2 右下，3 右上
     val dodgeLogo = !controlsVisible && BadgeStore.followControls &&
         TmdbStore.playerWatermarkEnabled && TmdbStore.playerWatermarkCorner == 1
+    // 安全区边距照影院顶栏 sideInset：避挖孔/系统栏，横屏至少 32、竖屏 20；箭头圆圈左缘 = side-6
+    val portrait = LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_PORTRAIT
+    val bars = WindowInsets.systemBars.asPaddingValues()
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val edge = maxOf(
+        maxOf(bars.calculateLeftPadding(LayoutDirection.Ltr), bars.calculateRightPadding(LayoutDirection.Ltr)),
+        maxOf(cutout.calculateLeftPadding(LayoutDirection.Ltr), cutout.calculateRightPadding(LayoutDirection.Ltr)),
+    )
+    val side = if (fullscreen) {
+        maxOf(if (edge > 0.dp) edge + 12.dp else 0.dp, if (portrait) 20.dp else 32.dp)
+    } else 20.dp
     Box(modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(if (dodgeLogo) Alignment.BottomStart else Alignment.TopStart)
-                .padding(
-                    start = if (fullscreen) 16.dp else 14.dp,
-                    top = if (dodgeLogo) 0.dp else statusTop + if (fullscreen) 58.dp else 54.dp,
-                    end = 16.dp,
-                    bottom = if (dodgeLogo) (if (fullscreen) 30.dp else 24.dp) else 0.dp,
-                ),
-        ) {
-            BadgeClusterRow(
-                pack = pack,
-                clusters = clusters,
-                height = if (fullscreen) 22.dp else 19.dp,
-            )
+        // 左上规格徽章排（双开关之一；随控件开关只管这一排）
+        if (BadgeStore.showSpecs && clusters.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(if (dodgeLogo) Alignment.BottomStart else Alignment.TopStart)
+                    .padding(
+                        start = if (dodgeLogo) side else side - 6.dp,
+                        top = if (dodgeLogo) 0.dp else statusTop + if (fullscreen) 60.dp else 54.dp,
+                        end = 16.dp,
+                        bottom = if (dodgeLogo) (if (fullscreen) 30.dp else 24.dp) else 0.dp,
+                    ),
+            ) {
+                BadgeClusterRow(
+                    pack = pack,
+                    clusters = clusters,
+                    height = if (cornerPlatform) {
+                        if (fullscreen) 19.dp else 17.dp
+                    } else if (fullscreen) 22.dp else 19.dp,
+                    shadow = !cornerPlatform,
+                )
+            }
+        }
+        // 右上平台官方角标：原色半透明无框常显；控件在时在图标胶囊下面右缘对齐，
+        // 控件藏时回右上角官方位置。随控件开关不管它，平台开关和总开关管。
+        if (showCorner) {
+            val bmp = remember(platform, BadgeStore.revision) {
+                BadgeStore.cornerBitmap(context, platform)
+            }
+            if (bmp != null) {
+                // 照官方角标按宽度定尺寸（约画面宽 9%），高封顶防方图过大
+                val ratio = bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
+                val targetWidth = if (fullscreen) 88.dp else 64.dp
+                val logoHeight = minOf(targetWidth / ratio, if (fullscreen) 30.dp else 24.dp)
+                Image(
+                    bitmap = bmp,
+                    contentDescription = platform,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(
+                            end = side - 6.dp,
+                            top = statusTop + if (controlsVisible) {
+                                if (fullscreen) 60.dp else 54.dp
+                            } else {
+                                if (fullscreen) 14.dp else 10.dp
+                            },
+                        )
+                        .height(logoHeight)
+                        .width(logoHeight * ratio)
+                        .alpha(0.88f),
+                )
+            }
         }
     }
 }

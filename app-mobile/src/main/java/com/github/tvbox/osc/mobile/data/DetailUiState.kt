@@ -198,6 +198,8 @@ data class DetailTmdbInfo(
     val genres: String? = null,
     val actors: String? = null,
     val directors: String? = null,
+    /** TMDB networks[0] 厂牌名（播放器平台角标用），异步补拉 */
+    val studioName: String = "",
 ) {
     val displayLogoPath: String? get() = TmdbStore.lockedLogo(tmdbId, isMovie) ?: logoPath
 }
