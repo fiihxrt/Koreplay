@@ -124,7 +124,7 @@ jobs:
           names = {'ui': '界面', 'media3': 'Media3 播放', 'ijk': 'IJK 播放',
                    'node': 'Node 运行时', 'python': 'Python 运行时', 'java': 'Java 运行时',
                    'quickjs': 'QuickJS 运行时', 'zhuiju': '追剧',
-                   'nodeprojects': 'Node 项目管理器', 'gdmusic': 'GD音乐', 'huijing': '汇璟', 'gdcomic': 'GD漫画', 'gdnovel': 'GD小说', 'gdting': 'GD听书', 'gdshua': 'GD刷刷'}
+                   'nodeprojects': 'Node 项目管理器', 'gdmusic': 'GD音乐', 'gdcomic': 'GD漫画', 'gdnovel': 'GD小说', 'gdting': 'GD听书', 'gdshua': 'GD刷刷'}
           descs = {'ui': '首页、设置与播放界面', 'media3': 'ExoPlayer / Media3 播放引擎',
                    'ijk': 'IJK 播放引擎', 'node': 'Node.js 扩展与服务，猫源 zip 靠它跑',
                    'python': 'Python 脚本运行时', 'java': 'Jar 爬虫与 Java 扩展运行时',
@@ -132,7 +132,6 @@ jobs:
                    'zhuiju': '追剧推荐、追更周历与剧评',
                    'nodeprojects': '导入本地 Node 项目、装 npm 依赖、启停看日志',
                    'gdmusic': '猫源 web Apple Music HTML 源转插件，UI/数据/播放与 web 版一致',
-                   'huijing': '抖推/剧场红果/阅漫/听书/音乐/我的',
                    'gdcomic': 'web 漫画 HTML 转插件：五页签/详情/阅读器缓存无限续章，7 真实源',
                    'gdnovel': '定版 HTML 转插件：抽屉切5源/推荐排行书架设置/详情/阅读器自动阅读真缓存无限续章，5 真实小说源',
                    'gdting': '定版 HTML 转插件：抽屉切彩猫酷我/懒人两源/推荐排行书架设置/详情/播放页倍速定时自动下一集，真实听书源',
@@ -156,6 +155,9 @@ jobs:
               with zipfile.ZipFile(path) as z:
                   manifest = json.loads(z.read('plugin.json').decode('utf-8'))
               pid = manifest['pluginId']
+              # 汇璟功能已拆独立插件，2026-12-27 Kimura 令删市场推送（源码保留）
+              if pid == 'huijing':
+                  continue
               digest = hashlib.sha256(data).hexdigest()
               # Immutable content-hashed filename: a rebuild of the same
               # version gets a new URL instead of silently replacing bytes
@@ -175,7 +177,7 @@ jobs:
                   'sha256': digest,
               }
               # 汇璟/GD音乐与本体同批升版，minHost 绑当前本体，先升本体再装插件
-              if pid in ('ui', 'huijing', 'gdmusic', 'gdcomic', 'gdnovel', 'gdting', 'gdshua'):
+              if pid in ('ui', 'gdmusic', 'gdcomic', 'gdnovel', 'gdting', 'gdshua'):
                   ver['minHostVersion'] = json.load(open('tools/plugin-api/versions.json'))['hostVersion']
               entry['versions'].append(ver)
           ordered = [entries[k] for k in names if k in entries] + \
