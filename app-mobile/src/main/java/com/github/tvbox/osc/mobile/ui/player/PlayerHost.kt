@@ -555,6 +555,9 @@ fun PlayerHost(
                     fullscreen = fullscreen,
                     statusTop = statusTop,
                     studioName = studioName,
+                    // 有剧名 Logo 水印时，控件藏规格顶替 S07 在 Logo 下（水印列渲染）
+                    specsUnderLogo = fullscreen && tmdbLogoUrl.isNotEmpty() &&
+                        TmdbStore.playerWatermarkEnabled,
                 )
             }
 
@@ -615,12 +618,27 @@ fun PlayerHost(
                 exit = fadeOut(androidx.compose.animation.core.tween(220)),
                 modifier = Modifier.align(watermarkAlignment(watermarkCorner)),
             ) {
-                TmdbLogoWatermark(
-                    logoUrl = tmdbLogoUrl,
-                    statusTop = statusTop,
-                    navBottom = navBottom,
-                    corner = watermarkCorner,
-                )
+                Column {
+                    TmdbLogoWatermark(
+                        logoUrl = tmdbLogoUrl,
+                        statusTop = statusTop,
+                        navBottom = navBottom,
+                        corner = watermarkCorner,
+                        specsBelow = com.github.tvbox.osc.mobile.ui.badges.BadgeStore.let {
+                            it.enabled && it.inPlayer && it.showSpecs && it.followControls
+                        },
+                    )
+                    // 控件藏 S07 消失，规格徽章顶替它在 Logo 下左对齐跟着 Logo 走
+                    com.github.tvbox.osc.mobile.ui.badges.BadgeSpecsUnderLogo(
+                        session = session,
+                        fileText = listOf(playerTitle, episodeName, meta, session.badgeSourceText)
+                            .filter { it.isNotBlank() }.joinToString(" "),
+                        fullscreen = fullscreen,
+                        bottomPadding = if (watermarkCorner == 0 || watermarkCorner == 2) {
+                            navBottom + 4.dp
+                        } else 0.dp,
+                    )
+                }
             }
             // 解锁入口和锁键同步显隐，淡出而不是硬切
             val unlock = {
@@ -1910,6 +1928,7 @@ private fun TmdbLogoWatermark(
     statusTop: Dp,
     navBottom: Dp,
     corner: Int,
+    specsBelow: Boolean = false,
 ) {
     val onTop = corner == 1 || corner == 3
     TmdbWatermarkLogo(
@@ -1918,7 +1937,7 @@ private fun TmdbLogoWatermark(
         opacity = TmdbStore.playerWatermarkAlpha / 100f,
         modifier = Modifier
             .padding(horizontal = 20.dp)
-            .padding(top = if (onTop) statusTop + 24.dp else 0.dp, bottom = if (onTop) 0.dp else navBottom + 28.dp),
+            .padding(top = if (onTop) statusTop + 24.dp else 0.dp, bottom = if (onTop || specsBelow) 0.dp else navBottom + 28.dp),
     )
 }
 

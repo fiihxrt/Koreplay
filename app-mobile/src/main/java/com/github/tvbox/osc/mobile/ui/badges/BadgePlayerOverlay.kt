@@ -34,10 +34,11 @@ import com.github.tvbox.osc.mobile.ui.player.TrackKind
 import kotlinx.coroutines.delay
 
 /**
- * 播放器徽章排：左上返回箭头正下方，左起始与剧名同边距。
- * 随控件开关关 = 只有控件显示时出；开 = 控件藏了也一直显示。
- * 剧名 Logo 水印（TMDB 配置）设左上且控件藏了徽章常显时，徽章改放左下躲开 Logo；
- * Logo 在其他角徽章仍左上。控件在时徽章一直左上。
+ * 播放器徽章排：控件在时左上返回箭头正下方；控件藏时 S07 那行消失，
+ * 规格徽章顶替 S07 位置在剧名 Logo 下面跟着 Logo 走（见 BadgeSpecsUnderLogo，
+ * 由 PlayerHost 水印列渲染）；没有 Logo 水印时退左下 S07 位置。
+ * 随控件开关开 = 控件藏规格顶替 S07 常显；关 = 控件藏规格也藏。
+ * 平台 Logo 右上角标不动（控件在胶囊下、藏右上角常显）。
  */
 @Composable
 fun BadgePlayerOverlay(
@@ -47,6 +48,7 @@ fun BadgePlayerOverlay(
     fullscreen: Boolean,
     statusTop: Dp,
     studioName: String = "",
+    specsUnderLogo: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     if (!BadgeStore.enabled || !BadgeStore.inPlayer) return
@@ -80,10 +82,10 @@ fun BadgePlayerOverlay(
     if (clusters.isEmpty() && !showCorner) return
     if (!BadgeStore.showSpecs && !showCorner && cornerPlatform) return
 
-    val visible = controlsVisible || BadgeStore.followControls
-    // Logo 水印位置读 TMDB 配置现成存储：0 左下，1 左上，2 右下，3 右上
-    val dodgeLogo = !controlsVisible && BadgeStore.followControls &&
-        TmdbStore.playerWatermarkEnabled && TmdbStore.playerWatermarkCorner == 1
+    // 控件在左上；控件藏且随控件开：有 Logo 水印时规格在 Logo 下（水印列渲染，
+    // 这里不出），没 Logo 时退左下顶替 S07 位置；随控件关控件藏规格藏
+    val visible = controlsVisible || (BadgeStore.followControls && !specsUnderLogo)
+    val underTitle = !controlsVisible
     // 安全区边距照影院顶栏 sideInset：避挖孔/系统栏，横屏至少 32、竖屏 20；箭头圆圈左缘 = side-6
     val portrait = LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_PORTRAIT
@@ -104,12 +106,12 @@ fun BadgePlayerOverlay(
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
-                    .align(if (dodgeLogo) Alignment.BottomStart else Alignment.TopStart)
+                    .align(if (underTitle) Alignment.BottomStart else Alignment.TopStart)
                     .padding(
-                        start = if (dodgeLogo) side else side - 6.dp,
-                        top = if (dodgeLogo) 0.dp else statusTop + if (fullscreen) 60.dp else 54.dp,
+                        start = if (underTitle) side else side - 6.dp,
+                        top = if (underTitle) 0.dp else statusTop + if (fullscreen) 60.dp else 54.dp,
                         end = 16.dp,
-                        bottom = if (dodgeLogo) (if (fullscreen) 30.dp else 24.dp) else 0.dp,
+                        bottom = if (underTitle) (if (fullscreen) 30.dp else 24.dp) else 0.dp,
                     ),
             ) {
                 BadgeClusterRow(
@@ -153,6 +155,39 @@ fun BadgePlayerOverlay(
                 )
             }
         }
+    }
+}
+
+/** 控件藏时顶替 S07：规格徽章在剧名 Logo 正下方左对齐跟着 Logo 走（四角都一样，
+ * Logo 右上时也在 Logo 下左对齐，不碰右上平台角标）。随控件关不出。 */
+@Composable
+fun BadgeSpecsUnderLogo(session: PlayerSession, fileText: String, fullscreen: Boolean, bottomPadding: Dp = 0.dp) {
+    if (!BadgeStore.enabled || !BadgeStore.inPlayer || !BadgeStore.showSpecs ||
+        !BadgeStore.followControls) return
+    val context = LocalContext.current
+    val pack = remember(BadgeStore.packId, BadgeStore.revision) {
+        BadgeStore.loadCurrent(context)
+    } ?: return
+    var stream by remember(session) { mutableStateOf(BadgeStreamInfo()) }
+    LaunchedEffect(session, fileText) {
+        while (true) {
+            val next = streamInfo(session)
+            if (next != stream) stream = next
+            delay(2000)
+        }
+    }
+    val cornerPlatform = pack.info.id == "engraved-color"
+    val clusters = remember(pack, fileText, stream, cornerPlatform) {
+        BadgeStore.match(pack, fileText, stream, includeProvider = !cornerPlatform && BadgeStore.showPlatform)
+    }
+    if (clusters.isEmpty()) return
+    Box(Modifier.padding(start = 20.dp, top = 6.dp, bottom = bottomPadding)) {
+        BadgeClusterRow(
+            pack = pack,
+            clusters = clusters,
+            height = if (cornerPlatform) 19.dp else 22.dp,
+            shadow = !cornerPlatform,
+        )
     }
 }
 
