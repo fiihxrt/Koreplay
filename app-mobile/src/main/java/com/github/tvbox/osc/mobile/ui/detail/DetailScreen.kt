@@ -901,6 +901,7 @@ fun DetailScreen(
             tmdbCast = state.tmdbCast,
             onOpenTmdbPerson = onOpenPersonSheet,
             tmdbId = state.tmdb?.tmdbId ?: 0,
+            tmdbIsMovie = state.tmdb?.isMovie ?: false,
             onOpenTmdbPlot = {
                 state.tmdb?.let { onOpenTmdbPlot(it.tmdbId, it.isMovie, it.title) }
             },

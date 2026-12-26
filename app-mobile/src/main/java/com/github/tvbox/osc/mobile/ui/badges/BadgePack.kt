@@ -68,9 +68,11 @@ object BadgeStore {
         private set
     var followControls by mutableStateOf(Hawk.get("badge_follow_controls", false))
         private set
-    // 没存过选择的新装默认刻字带彩；存过 Prism/Aurora/自定义的尊重原选择不覆盖
+    // 只留刻字带彩（默认）+ 刻字白色；旧 Prism/Aurora 已删除，老设置自动切带彩
     var packId by mutableStateOf(
-        if (Hawk.contains("badge_pack_id")) Hawk.get("badge_pack_id", "engraved-color") else "engraved-color"
+        Hawk.get("badge_pack_id", "engraved-color").let {
+            if (it == "prism" || it == "aurora") "engraved-color" else it
+        }
     )
         private set
     /** 双独立开关：左上规格徽章 / 右上平台 Logo，默认都开 */
@@ -90,9 +92,8 @@ object BadgeStore {
     fun updateShowPlatform(v: Boolean) { showPlatform = v; Hawk.put("badge_show_platform", v) }
 
     val builtins = listOf(
-        BadgePackInfo("engraved-color", "刻字带彩", "透明描边 · 官方平台角标 · GDriplay 自制", builtin = true),
-        BadgePackInfo("prism", "Xperience Prism", "彩色渐变 · Xperience · v1.0", builtin = true),
-        BadgePackInfo("aurora", "Xperience Aurora", "深色磨砂 · Xperience · v1.0", builtin = true),
+        BadgePackInfo("engraved-color", "刻字带彩", "透明描边彩字 · 官方平台角标 · GDriplay 自制", builtin = true),
+        BadgePackInfo("engraved-white", "刻字白色", "透明描边白字 · 白色平台角标 · GDriplay 自制", builtin = true),
     )
 
     fun currentName(context: Context): String =
@@ -427,11 +428,12 @@ object BadgeStore {
         return ""
     }
 
-    fun cornerBitmap(context: Context, canonical: String): ImageBitmap? {
+    fun cornerBitmap(context: Context, canonical: String, white: Boolean = false): ImageBitmap? {
         val stem = platformStems[canonical] ?: return null
-        val key = "corner/$stem"
+        val dir = if (white) "platform-corner-white" else "platform-corner"
+        val key = "corner/$dir/$stem"
         bitmapCache[key]?.let { return it }
-        val bytes = readAsset(context, "badges/platform-corner/$stem.webp") ?: return null
+        val bytes = readAsset(context, "badges/$dir/$stem.webp") ?: return null
         val bmp = runCatching {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }.getOrNull() ?: return null

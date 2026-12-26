@@ -48,6 +48,8 @@ fun BadgePlayerOverlay(
     fullscreen: Boolean,
     statusTop: Dp,
     studioName: String = "",
+    tmdbId: Int = 0,
+    tmdbIsMovie: Boolean = false,
     specsUnderLogo: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -65,16 +67,33 @@ fun BadgePlayerOverlay(
             delay(2000)
         }
     }
-    // 刻字带彩：平台走右上官方角标，左上排不含平台；Prism/Aurora/自定义保持原样平台在排内
-    val cornerPlatform = pack.info.id == "engraved-color"
+    // 刻字两套：平台走右上官方角标，左上排不含平台；自定义保持原样平台在排内
+    val cornerPlatform = pack.info.id == "engraved-color" || pack.info.id == "engraved-white"
     val clusters = remember(pack, fileText, stream, cornerPlatform, BadgeStore.showPlatform) {
         BadgeStore.match(
             pack, fileText, stream,
             includeProvider = !cornerPlatform && BadgeStore.showPlatform,
         )
     }
-    val platform = remember(pack, fileText, studioName) {
-        BadgeStore.platformForStudio(studioName).ifBlank {
+    // 徽章层兜底：上层没传厂牌时按 tmdbId 自拉 networks，两条详情路径都覆盖
+    var fetchedStudio by remember(tmdbId, tmdbIsMovie) { mutableStateOf("") }
+    LaunchedEffect(tmdbId, tmdbIsMovie, studioName) {
+        if (studioName.isBlank() && tmdbId > 0) {
+            fetchedStudio = runCatching {
+                val endpoint = if (tmdbIsMovie) "/movie/$tmdbId" else "/tv/$tmdbId"
+                val media = com.github.tvbox.osc.mobile.tmdb.TmdbApi.detailSupplement(
+                    endpoint, mapOf("language" to "zh-CN"),
+                )
+                media.optJSONArray("networks")?.optJSONObject(0)?.optString("name")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: media.optJSONArray("production_companies")?.optJSONObject(0)
+                        ?.optString("name")?.takeIf { it.isNotBlank() }
+                    ?: ""
+            }.getOrDefault("")
+        }
+    }
+    val platform = remember(pack, fileText, studioName, fetchedStudio) {
+        BadgeStore.platformForStudio(studioName.ifBlank { fetchedStudio }).ifBlank {
             BadgeStore.platformForFileText(pack, fileText)
         }
     }
@@ -128,7 +147,7 @@ fun BadgePlayerOverlay(
         // 控件藏时回右上角官方位置。随控件开关不管它，平台开关和总开关管。
         if (showCorner) {
             val bmp = remember(platform, BadgeStore.revision) {
-                BadgeStore.cornerBitmap(context, platform)
+                BadgeStore.cornerBitmap(context, platform, white = pack.info.id == "engraved-white")
             }
             if (bmp != null) {
                 // 照官方角标按宽度定尺寸（约画面宽 9%），高封顶防方图过大
@@ -176,7 +195,7 @@ fun BadgeSpecsUnderLogo(session: PlayerSession, fileText: String, fullscreen: Bo
             delay(2000)
         }
     }
-    val cornerPlatform = pack.info.id == "engraved-color"
+    val cornerPlatform = pack.info.id == "engraved-color" || pack.info.id == "engraved-white"
     val clusters = remember(pack, fileText, stream, cornerPlatform) {
         BadgeStore.match(pack, fileText, stream, includeProvider = !cornerPlatform && BadgeStore.showPlatform)
     }

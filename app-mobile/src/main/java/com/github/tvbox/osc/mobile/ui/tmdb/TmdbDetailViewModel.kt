@@ -96,6 +96,8 @@ data class TmdbDetailUiState(
     val landscapeBackdropPath: String? = null,
     val posterPath: String? = null,
     val logoPath: String? = null,
+    /** TMDB networks[0] 厂牌名（播放器平台角标用），扩展信息异步补拉 */
+    val studioName: String = "",
 ) {
     val displayLogoPath: String? get() = TmdbStore.lockedLogo(movie?.id ?: tv?.id, movie != null) ?: logoPath
     val title: String get() = movie?.title ?: tv?.name ?: "未知"
@@ -414,6 +416,19 @@ class TmdbDetailViewModel : ViewModel() {
 
     /** 扩展信息：不阻塞首屏，各自到位后单独并入 state */
     private fun loadExtended(id: Int) {
+        viewModelScope.launch {
+            runCatching {
+                val endpoint = if (isMovie) "/movie/$id" else "/tv/$id"
+                val media = TmdbApi.detailSupplement(endpoint, mapOf("language" to "zh-CN"))
+                val name = media.optJSONArray("networks")?.optJSONObject(0)?.optString("name")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: media.optJSONArray("production_companies")?.optJSONObject(0)
+                        ?.optString("name")?.takeIf { it.isNotBlank() }
+                if (!name.isNullOrBlank() && tmdbId == id) {
+                    _state.update { it.copy(studioName = name) }
+                }
+            }
+        }
         viewModelScope.launch {
             runCatching { _state.update { it.copy(externalIds = if (isMovie) TmdbApi.getMovieExternalIds(id) else TmdbApi.getTvExternalIds(id)) } }
         }

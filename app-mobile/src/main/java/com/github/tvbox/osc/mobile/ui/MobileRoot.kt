@@ -2870,6 +2870,9 @@ internal fun TmdbDetailWithPlay(
                     qualityIndex = inline.qualityIndex,
                     onSelectQuality = ::selectInlineQuality,
                     tmdbLogoUrl = TmdbApi.getImageUrl(state.displayLogoPath, "original"),
+                    studioName = state.studioName,
+                    tmdbId = route.tmdbId,
+                    tmdbIsMovie = route.isMovie,
                     // 全屏播放左下角头像条：数据来自 TMDB 详情的 credits
                     tmdbCast = state.credits?.cast.orEmpty().take(12).map {
                         com.github.tvbox.osc.mobile.data.DetailTmdbCast(it.id, it.name, it.profilePath)

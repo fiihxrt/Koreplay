@@ -216,6 +216,7 @@ fun PlayerHost(
     onOpenTmdbPerson: (Int, String?) -> Unit = { _, _ -> },
     /** TMDB 匹配 id（非 0 时 dock 显示「剧情」按钮） */
     tmdbId: Int = 0,
+    tmdbIsMovie: Boolean = false,
     onOpenTmdbPlot: () -> Unit = {},
     /** 每集 TMDB 元数据（选集面板富卡片用） */
     episodeMeta: List<com.github.tvbox.osc.mobile.data.EpisodeMeta?> = emptyList(),
@@ -555,6 +556,8 @@ fun PlayerHost(
                     fullscreen = fullscreen,
                     statusTop = statusTop,
                     studioName = studioName,
+                    tmdbId = tmdbId,
+                    tmdbIsMovie = tmdbIsMovie,
                     // 有剧名 Logo 水印时，控件藏规格顶替 S07 在 Logo 下（水印列渲染）
                     specsUnderLogo = fullscreen && tmdbLogoUrl.isNotEmpty() &&
                         TmdbStore.playerWatermarkEnabled,
