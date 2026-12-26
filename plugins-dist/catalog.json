@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-26 17:01",
+  "updatedAt": "2026-12-26 17:43",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.35",
           "abi": "universal",
           "versionCode": 1006035,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.35-78bc8721de67.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.35-b48edc6d504e.apk",
           "size": 17185389,
-          "sha256": "78bc8721de67cac422fffacf4beafeab8a395fd3b284be31d140848d14779c76"
+          "sha256": "b48edc6d504ed6ad9a7e42d689a6ac952368ce05bbf371e139f87e0e26f3735f"
         }
       ]
     },
@@ -29,17 +29,17 @@
         {
           "version": "1.0.46",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.46-17cd5b40b9bb.koreplugin",
-          "size": 5021860,
-          "sha256": "17cd5b40b9bb7fd41ae2ad0383f3d1f93e045b10fec917feb282bed4c6eb86df",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.46-c3a4965128e9.koreplugin",
+          "size": 5021558,
+          "sha256": "c3a4965128e9ef7bfbb58be7d0fcf7688638f2ad8e1ad6656075e8d3e79e5261",
           "minHostVersion": "1.0.35"
         },
         {
           "version": "1.0.46",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.46-5f02b24798fc.koreplugin",
-          "size": 5021547,
-          "sha256": "5f02b24798fca2b1e1facf3adf92c4697e7f00210ad39cfc921559c813b8b6ea",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.46-833cd3f9f186.koreplugin",
+          "size": 5021241,
+          "sha256": "833cd3f9f186ef31ecc6a0fb9ae4a5dbbc9577a26eb4603537e1692341245801",
           "minHostVersion": "1.0.35"
         }
       ]
@@ -347,19 +347,19 @@
       "description": "定版 HTML 转插件：竖屏上下滑刷/红果短剧看全集刷集/抖音精选刷短视频/剧场分类排行榜，真实源（红果依赖猫源接口）",
       "versions": [
         {
-          "version": "1.0.14",
+          "version": "1.0.15",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-arm64-v8a-1.0.14-0f950a8bc80e.koreplugin",
-          "size": 9932897,
-          "sha256": "0f950a8bc80e053f24ff09e1e91ada9d98f70faa424863d8dd55bad73ed04d0c",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-arm64-v8a-1.0.15-e9d831f0d551.koreplugin",
+          "size": 9933489,
+          "sha256": "e9d831f0d551073bbf1085926fc678699ff784912412633f64d9ac86839f9ad4",
           "minHostVersion": "1.0.35"
         },
         {
-          "version": "1.0.14",
+          "version": "1.0.15",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-armeabi-v7a-1.0.14-3a7e136363b2.koreplugin",
-          "size": 9932897,
-          "sha256": "3a7e136363b2c3a530f2307b2e7116df2436f495fe4dc74d6ca39018b5e2a165",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-armeabi-v7a-1.0.15-8fe14a42685f.koreplugin",
+          "size": 9933490,
+          "sha256": "8fe14a42685f63c6ddc74ec8f7e061177b40fcf0e61e662efdf3797bed6b61d7",
           "minHostVersion": "1.0.35"
         }
       ]
