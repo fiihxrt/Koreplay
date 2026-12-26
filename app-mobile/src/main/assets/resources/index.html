@@ -109,13 +109,13 @@ h1{font-size:33px;font-weight:600;letter-spacing:.02em;margin:0 0 0 4px;line-hei
   background:#22222a;color:#fff;border-radius:999px;padding:11px 22px;font-size:14.5px;z-index:80;opacity:0;pointer-events:none;transition:.25s;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 /* ---------- drawers ---------- */
-.scrim{position:fixed;inset:0;background:rgba(28,26,40,.45);z-index:50;opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim{position:fixed;inset:0;background:rgba(28,26,40,.45);z-index:50;opacity:0;pointer-events:none;transition:opacity .25s;will-change:opacity}
 .scrim.show{opacity:1;pointer-events:auto}
 .drawer{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#F4F3F8;border-radius:26px 26px 0 0;
   max-width:480px;margin:0 auto;max-height:90vh;max-height:90svh;display:flex;flex-direction:column;
-  transform:translateY(105%);transition:transform .32s cubic-bezier(.32,.72,.24,1);
+  transform:translate3d(0,105%,0);transition:transform .32s cubic-bezier(.32,.72,.24,1);will-change:transform;backface-visibility:hidden;
   padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
-.drawer.show{transform:translateY(0)}
+.drawer.show{transform:translate3d(0,0,0)}
 .drawer .grab{width:42px;height:5px;border-radius:99px;background:#CFCBD9;margin:10px auto 4px;flex:none}
 .drawer .dhead{padding:8px 20px 6px;position:relative;flex:none}
 .drawer h2{margin:0;font-size:21px;font-weight:600}
@@ -472,10 +472,14 @@ function countOf(key){ return key==='all' ? ITEMS.length : ITEMS.filter(function
 
 /* ---------------- native bridge ---------------- */
 function N(a,o){ try{ Native.action(a,JSON.stringify(o||{})); }catch(e){} }
-var __lastStateJson=null;
+var __lastStateJson=null, __pendingState=null;
 window.__applyState=function(j){
   var raw=(typeof j==='string')?j:JSON.stringify(j);
   if(raw===__lastStateJson) return;
+  /* 抽屉打开期间冻结背景重建：周期推送 render+buildItemMenu 会让
+     抽屉层与网格层交替重绘（真机文字拉伸重影/抽屉高度跳），
+     先存着，关抽屉时再应用。 */
+  if(typeof openName!=='undefined' && openName){ __pendingState=raw; return; }
   __lastStateJson=raw;
   var d=(typeof j==='string')?JSON.parse(j):j;
   ITEMS=d.items||[]; ITEMS.forEach(function(it,i){ it.ord=i; });
@@ -671,6 +675,7 @@ function closeDrawer(){
   drawers[openName].setAttribute('aria-hidden','true');
   scrim.classList.remove('show');
   openName=null; N('drawer',{open:false});
+  if(__pendingState){ var p=__pendingState; __pendingState=null; window.__applyState(p); }
 }
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'){ if(openName) closeDrawer(); hideBubble(); }
@@ -1253,7 +1258,8 @@ function testSpeed(it,quiet){
 window.__latency=function(id,ms,lat,cls,quiet){
   var it=byId(id); delete state.testing[id];
   if(it){ it.ms=ms; it.lat=lat; it.latCls=cls; }
-  render(); refreshMenuIfOpen();
+  if(typeof openName!=='undefined' && openName){ if(!quiet) refreshMenuIfOpen(); }
+  else { render(); refreshMenuIfOpen(); }
   if(it && !quiet) showToast(it.name+' 测速：'+lat);
   if(window.__testDone && window.__testDone[id]){ window.__testDone[id](); delete window.__testDone[id]; }
 };
