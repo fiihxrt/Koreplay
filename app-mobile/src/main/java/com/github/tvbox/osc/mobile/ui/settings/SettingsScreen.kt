@@ -13,7 +13,7 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Movie
@@ -239,7 +239,7 @@ fun SettingsScreen(
                     value = if (com.github.tvbox.osc.mobile.ui.home.HubAiStore.configured)
                         "已配置 · ${com.github.tvbox.osc.mobile.ui.home.HubAiStore.model}" else "未配置",
                     onClick = onAiSetting)
-                SettingsRow(icon = Icons.Rounded.WorkspacePremium, iconColor = SettingsTint.Purple, title = "徽章包",
+                SettingsRow(icon = Icons.Rounded.Star, iconColor = SettingsTint.Purple, title = "徽章包",
                     value = com.github.tvbox.osc.mobile.ui.badges.BadgeStore.currentName(context),
                     onClick = onBadgePack)
                 ExtensionRows("播放", before = false)

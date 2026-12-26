@@ -19,10 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -100,7 +100,7 @@ fun BadgePackScreen(onBack: () -> Unit) {
             footer = "关闭“启用媒体徽章”后，全站不再绘制徽章；其余两项分别控制播放器与播放控件跟随。",
         ) {
             BadgeSwitchRow(
-                icon = Icons.Rounded.WorkspacePremium, iconColor = SettingsTint.Red,
+                icon = Icons.Rounded.Star, iconColor = SettingsTint.Red,
                 title = "启用媒体徽章",
                 checked = BadgeStore.enabled,
                 onCheckedChange = { BadgeStore.updateEnabled(it) },
@@ -112,7 +112,7 @@ fun BadgePackScreen(onBack: () -> Unit) {
                 onCheckedChange = { BadgeStore.updateInPlayer(it) },
             )
             BadgeSwitchRow(
-                icon = Icons.Rounded.Notifications, iconColor = SettingsTint.Green,
+                icon = Icons.Rounded.NotificationsActive, iconColor = SettingsTint.Green,
                 title = "随播放控件显示或隐藏",
                 checked = BadgeStore.followControls,
                 onCheckedChange = { BadgeStore.updateFollowControls(it) },
