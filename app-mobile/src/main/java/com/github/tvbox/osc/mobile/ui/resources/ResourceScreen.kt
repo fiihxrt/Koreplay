@@ -87,6 +87,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -529,7 +530,23 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             })
         }.toString()
     }
-    fun pushState() = js("window.__applyState && __applyState(${JSONObject.quote(stateJson())})")
+    // 抖动修复：数据没变不重复推，页面不整块重画；ready 时强制推一次防新页面空白
+    val lastStateJson = remember { arrayOfNulls<String>(1) }
+    fun pushState(force: Boolean = false) {
+        val json = stateJson()
+        if (!force && json == lastStateJson[0]) return
+        lastStateJson[0] = json
+        js("window.__applyState && __applyState(${JSONObject.quote(json)})")
+    }
+    // 底部栏避让：壳子底部栏实际占高（含间隙/系统栏，MobileRoot 的
+    // LocalBottomNavigationInset）传给页面 --bottom-padding，抽屉和列表
+    // 底部不再被底部栏压住。取不到时照 MobileRoot 兜底 116dp。
+    val bottomClearance = com.github.tvbox.osc.mobile.ui.adaptive.bottomNavClearance(116.dp)
+    val bottomClearanceState = rememberUpdatedState(bottomClearance)
+    fun pushBottomPadding() {
+        val px = bottomClearanceState.value.value.toInt()
+        js("document.documentElement.style.setProperty('--bottom-padding','${px}px')")
+    }
 
     fun deleteItem(item: ResItem) {
         when (item.kind) {
@@ -549,7 +566,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     fun handleAction(action: String, o: JSONObject) {
         fun item() = items.firstOrNull { it.key == o.optString("id") }
         when (action) {
-            "ready" -> pushState()
+            "ready" -> { pushBottomPadding(); pushState(force = true) }
             "drawer" -> drawerOpen = o.optBoolean("open")
             "setCurrent" -> item()?.let { setCurrent(it) }
             "testOne" -> item()?.let { it2 ->
@@ -722,6 +739,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     }
 
     LaunchedEffect(items, layout, sort, showAll, daily) { pushState() }
+    LaunchedEffect(bottomClearance) { pushBottomPadding() }
     LaunchedEffect(pendingSummary) {
         if (pendingSummary.isNotBlank()) js("window.__pending && __pending(${JSONObject.quote(pendingSummary)})")
     }
