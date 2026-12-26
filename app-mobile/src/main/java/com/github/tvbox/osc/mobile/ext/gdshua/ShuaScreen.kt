@@ -56,13 +56,8 @@ fun ShuaScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val jdxPort = remember { ShuaJdx.ensure(context.applicationContext) }
     val port = remember { ShuaWebServer.ensure(context.applicationContext, jdxPort) }
-    val keep = remember { GdShuaKeepAlive.obtain(context, port) }
-    var webView by remember { mutableStateOf<WebView?>(keep.webView) }
+    var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
-    // 保留的 WebView 回调重绑到当前组合（照 GD音乐）。
-    androidx.compose.runtime.SideEffect {
-        GdShuaKeepAlive.onHistoryChanged = { canGoBack = it }
-    }
     // 页面层级（抽屉/详情/子页/全集/全屏）是否打开：pushState 不保证触发
     // doUpdateVisitedHistory，canGoBack 会一直 false，BackHandler 没启用
     // 返回被壳子接走直退主页（照 GD音乐 1.0.17 修法轮询页面真实层级）。
@@ -97,26 +92,39 @@ fun ShuaScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             }
         }
     }
-    // 保活单实例（照 GD音乐 GdMusicKeepAlive）：WebView+原生播放层+桥
-    // 全保留不销毁，退出到壳子首页再进复用同一实例、同一播放状态，
-    // 不新建第二个播放器。旧写法每次进新建、退出 DisposableEffect 异步
-    // post 释放旧播放器，再进新播放器先播、旧声音没停就双声关不掉。
+    // 退出彻底停声（Kimura 2026-12-26 定）：不保活。退出到壳子首页/
+    // 切走时 DisposableEffect 同步暂停并释放全部原生播放器、销毁 WebView，
+    // 不许旧声音残留；再进重新起播只有一个声音。旧写法 destroy() 异步
+    // post 到主线程，再进新播放器先播、旧的还没释放就双声关不掉。
+    val nativeContainer = remember {
+        android.widget.FrameLayout(context).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+    }
+    val nativeBridge = remember { ShuaNativeBridge(context.applicationContext, nativeContainer) }
+    androidx.compose.runtime.DisposableEffect(nativeBridge) {
+        onDispose {
+            nativeBridge.destroyNow()
+            webView?.onPause()
+            webView?.destroy()
+            webView = null
+        }
+    }
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF000000))) {
+        AndroidView(modifier = Modifier.fillMaxSize(), factory = { nativeContainer })
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = {
-                (keep.container.parent as? android.view.ViewGroup)?.removeView(keep.container)
-                keep.container
-            },
-        )
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = {
-                (keep.webView.parent as? android.view.ViewGroup)?.removeView(keep.webView)
-                keep.webView.onResume()
-                keep.webView.requestLayout()
-                canGoBack = keep.webView.canGoBack()
-                keep.webView
+            factory = { ctx ->
+                createShuaWebView(ctx) { canGoBack = it }.also { view ->
+                    webView = view
+                    nativeBridge.webView = view
+                    view.addJavascriptInterface(nativeBridge, "ShuaNative")
+                    view.loadUrl("http://127.0.0.1:$port/Shua/")
+                }
             },
         )
     }
@@ -162,11 +170,11 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
         cm.setAcceptThirdPartyCookies(this, true)
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
-                GdShuaKeepAlive.onHistoryChanged?.invoke(view.canGoBack())
+                onHistoryChanged(view.canGoBack())
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                GdShuaKeepAlive.onHistoryChanged?.invoke(view.canGoBack())
+                onHistoryChanged(view.canGoBack())
             }
 
             override fun onReceivedError(
@@ -189,42 +197,6 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
 
 private const val PLUGIN_CACHE_VERSION = "1.0.19"
 
-
-/**
- * GD刷刷保活单实例（照 GD音乐 GdMusicKeepAlive）：同一进程永远只有一个
- * WebView + 一个原生三实例池桥。退出到壳子首页/切 tab 不销毁、不停声，
- * 再进复用同一实例，页面状态/当前条/进度/播放中原样接上，暂停能关声；
- * 不许再进新建第二个播放器与旧声音叠双声。
- */
-internal object GdShuaKeepAlive {
-    class Keep(
-        val container: android.widget.FrameLayout,
-        val bridge: ShuaNativeBridge,
-        val webView: WebView,
-    )
-
-    @Volatile var onHistoryChanged: ((Boolean) -> Unit)? = null
-    @Volatile private var retained: Keep? = null
-
-    @Synchronized
-    fun obtain(context: Context, port: Int): Keep {
-        retained?.let { return it }
-        val appContext = context.applicationContext
-        val container = android.widget.FrameLayout(appContext).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            layoutParams = android.view.ViewGroup.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-        }
-        val bridge = ShuaNativeBridge(appContext, container)
-        val view = createShuaWebView(context) { onHistoryChanged?.invoke(it) }
-        bridge.webView = view
-        view.addJavascriptInterface(bridge, "ShuaNative")
-        view.loadUrl("http://127.0.0.1:$port/Shua/")
-        return Keep(container, bridge, view).also { retained = it }
-    }
-}
 
 private object ShuaWebServer {
     @Volatile private var port = 0

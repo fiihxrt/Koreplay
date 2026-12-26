@@ -324,14 +324,18 @@ internal class ShuaNativeBridge(
     @Volatile private var dragPx: Float = 0f
     @Volatile private var heightPx: Float = 0f
 
+    @Volatile private var destroyed = false
+    private val stateLoop = object : Runnable {
+        override fun run() {
+            if (destroyed) return
+            players.values.forEach { it.refreshStateCache() }
+            main.postDelayed(this, 200)
+        }
+    }
+
     init {
         // 主线程 200ms 刷新各实例状态缓存，供 JS 进度轮询同步读。
-        main.post(object : Runnable {
-            override fun run() {
-                players.values.forEach { it.refreshStateCache() }
-                main.postDelayed(this, 200)
-            }
-        })
+        main.post(stateLoop)
     }
 
     private fun onEvent(type: String, pos: Int, key: String) {
@@ -381,12 +385,12 @@ internal class ShuaNativeBridge(
 
     @JavascriptInterface
     fun setItem(pos: Int, key: String, url: String, cover: String, loop: Boolean) {
-        main.post { playerFor(pos).setItem(key, url, cover, loop) }
+        main.post { if (!destroyed) playerFor(pos).setItem(key, url, cover, loop) }
     }
 
     @JavascriptInterface
     fun setPlaying(pos: Int, play: Boolean) {
-        main.post { players[pos]?.setPlaying(play) }
+        main.post { if (!destroyed) players[pos]?.setPlaying(play) }
     }
 
     @JavascriptInterface
@@ -434,10 +438,23 @@ internal class ShuaNativeBridge(
             .toString()
     }
 
-    fun destroy() {
-        main.post {
-            players.values.forEach { it.release() }
-            players.clear()
+    /**
+     * 退出彻底停声：同步暂停并释放全部播放器（dispose 在主线程调用）。
+     * 旧 destroy() 异步 post，再进新播放器先播、旧声音没停就双声。
+     */
+    fun destroyNow() {
+        destroyed = true
+        main.removeCallbacks(stateLoop)
+        webView = null
+        players.values.forEach {
+            it.setPlaying(false)
+            it.release()
         }
+        players.clear()
+    }
+
+    fun destroy() {
+        if (Looper.myLooper() == Looper.getMainLooper()) destroyNow()
+        else main.post { destroyNow() }
     }
 }
