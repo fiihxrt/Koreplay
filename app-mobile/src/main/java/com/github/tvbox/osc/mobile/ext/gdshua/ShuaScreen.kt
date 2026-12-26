@@ -92,12 +92,29 @@ fun ShuaScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             }
         }
     }
+    // 原生播放层垫底（照汇璟 ExoPlayer 三实例池），WebView 透明只留信息层。
+    val nativeContainer = remember {
+        android.widget.FrameLayout(context).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+    }
+    val nativeBridge = remember { ShuaNativeBridge(context.applicationContext, nativeContainer) }
+    androidx.compose.runtime.DisposableEffect(nativeBridge) {
+        onDispose { nativeBridge.destroy() }
+    }
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF000000))) {
+        AndroidView(modifier = Modifier.fillMaxSize(), factory = { nativeContainer })
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 createShuaWebView(ctx) { canGoBack = it }.also { view ->
                     webView = view
+                    nativeBridge.webView = view
+                    view.addJavascriptInterface(nativeBridge, "ShuaNative")
                     view.loadUrl("http://127.0.0.1:$port/Shua/")
                 }
             },
@@ -110,7 +127,7 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
     WebView(context).apply {
         // 照壳子原生 WebHome / GD音乐 / GD漫画：AndroidView 默认 WRAP_CONTENT
         // 会让 CSS 布局视口高度为 0 整屏白屏，必须 MATCH_PARENT。
-        setBackgroundColor(android.graphics.Color.rgb(0, 0, 0))
+        setBackgroundColor(android.graphics.Color.TRANSPARENT) // 透明露原生播放层
         layoutParams = android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -170,7 +187,7 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.10"
+private const val PLUGIN_CACHE_VERSION = "1.0.14"
 
 private object ShuaWebServer {
     @Volatile private var port = 0
