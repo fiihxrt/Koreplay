@@ -38,6 +38,9 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Tune
@@ -72,11 +75,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 设置页：大标题 + 分组列表（内容源 / 播放 / 字幕 / 个性化 / 服务与存储 / 其他） */
+/** 设置页：大标题 + 分组列表（内容源 / 播放 / 字幕 / 个性化 / 插件 / 服务与存储 / 其他） */
 @Composable
 fun SettingsScreen(
     onEditApi: () -> Unit,
     onLiveConfig: () -> Unit = {},
+    onOpenPluginTab: (String) -> Unit = {},
     onAbout: () -> Unit,
     onTmdbConfig: () -> Unit = {},
     onExtensionEntry: (com.github.tvbox.osc.mobile.extension.SettingsEntry) -> Unit = {},
@@ -84,6 +88,8 @@ fun SettingsScreen(
     onShortDramaSources: () -> Unit = {},
     onComicSources: () -> Unit = {},
     onMusicSources: () -> Unit = {},
+    onNovelSources: () -> Unit = {},
+    onAudioSources: () -> Unit = {},
     onThemeSetting: () -> Unit = {},
     onRfwTheme: () -> Unit = {},
     onNavigationSetting: () -> Unit = {},
@@ -142,8 +148,18 @@ fun SettingsScreen(
     // 扩展插件登记的设置项：order < 0 排在该组本体行前面，其余排在后面；
     // 不认识的分组标题各自成组，放在「其他」前面
     val extensionEntries = remember { com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.settingsEntries }
-    val knownGroups = setOf("内容源", "播放", "字幕", "个性化", "服务与存储", "其他")
-    fun extensionRows(group: String, before: Boolean) = extensionEntries.filter { it.group == group && (it.order < 0) == before }
+    val knownGroups = setOf("内容源", "播放", "字幕", "个性化", "插件", "服务与存储", "其他")
+    // 自写插件（GD漫画/GD音乐/GD小说/GD刷刷/GD听书/汇璟，以后新增 gd* 自写插件自动进「插件」分类；
+    // 推荐/周历等非自写 tab 不进；插件卸载后 tab 不登记，行自然不出现）
+    fun isSelfWrittenPlugin(id: String) = id.startsWith("gd") || id.startsWith("huijing")
+    val pluginTabs = remember {
+        com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.navTabs
+            .filter { isSelfWrittenPlugin(it.id) }
+    }
+    // 自写插件在「插件」分类已有 tab 行，它登记的设置行（如个性化组里的 GD漫画/GD音乐…）不再重复显示
+    fun extensionRows(group: String, before: Boolean) = extensionEntries.filter {
+        it.group == group && (it.order < 0) == before && !isSelfWrittenPlugin(it.id)
+    }
     /** 本体最后一行后面还有扩展行时，它要画分隔线 */
     fun hasTrailing(group: String) = extensionRows(group, before = false).isNotEmpty()
     @Composable
@@ -198,6 +214,8 @@ fun SettingsScreen(
                 SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "短剧源归类", onClick = onShortDramaSources)
                 SettingsRow(icon = Icons.Outlined.Book, iconColor = SettingsTint.Purple, title = "漫画源归类", onClick = onComicSources)
                 SettingsRow(icon = Icons.Rounded.LibraryMusic, iconColor = SettingsTint.Pink, title = "音乐源归类", onClick = onMusicSources)
+                SettingsRow(icon = Icons.Rounded.MenuBook, iconColor = SettingsTint.Teal, title = "小说源归类", onClick = onNovelSources)
+                SettingsRow(icon = Icons.Rounded.Headphones, iconColor = SettingsTint.Orange, title = "听书源归类", onClick = onAudioSources)
                 SettingsRow(icon = Icons.Rounded.Movie, iconColor = SettingsTint.Teal, title = "TMDB 配置",
                     value = if (tmdbConfigured) "已配置" else "未配置",
                     onClick = onTmdbConfig,
@@ -282,6 +300,25 @@ fun SettingsScreen(
                 ExtensionRows("个性化", before = false)
             }
 
+            SettingsGroup("插件") {
+                ExtensionRows("插件", before = true)
+                pluginTabs.forEach { tab ->
+                    SettingsRow(
+                        icon = tab.icon,
+                        iconColor = SettingsTint.Purple,
+                        title = pluginDisplayName(tab.id, tab.label),
+                        value = pluginDescription(tab.id),
+                        onClick = { onOpenPluginTab("ext:" + tab.id) },
+                    )
+                }
+                SettingsRow(icon = Icons.Rounded.Extension, iconColor = SettingsTint.Green, title = "插件管理",
+                    value = installedPluginCount?.let { "$it 个已安装 · 独立更新" } ?: "读取中…",
+                    onClick = onPluginManager,
+                    divider = hasTrailing("插件"),
+                )
+                ExtensionRows("插件", before = false)
+            }
+
             SettingsGroup("服务与存储") {
                 ExtensionRows("服务与存储", before = true)
                 SettingsRow(icon = Icons.Rounded.Backup, iconColor = SettingsTint.Blue, title = "备份与同步",
@@ -298,9 +335,10 @@ fun SettingsScreen(
                 ExtensionRows("服务与存储", before = false)
             }
 
-            extensionEntries.map { it.group }.distinct().filter { it !in knownGroups }.forEach { group ->
+            extensionEntries.filter { !isSelfWrittenPlugin(it.id) }
+                .map { it.group }.distinct().filter { it !in knownGroups }.forEach { group ->
                 SettingsGroup(group) {
-                    val entries = extensionEntries.filter { it.group == group }
+                    val entries = extensionEntries.filter { it.group == group && !isSelfWrittenPlugin(it.id) }
                     entries.forEachIndexed { index, entry ->
                         SettingsRow(
                             icon = entry.icon,
@@ -317,10 +355,6 @@ fun SettingsScreen(
         val tailGroups: @Composable () -> Unit = {
             SettingsGroup("其他") {
                 ExtensionRows("其他", before = true)
-                SettingsRow(icon = Icons.Rounded.Tune, iconColor = SettingsTint.Green, title = "插件管理",
-                    value = installedPluginCount?.let { "$it 个已安装 · 独立更新" } ?: "读取中…",
-                    onClick = onPluginManager,
-                )
                 SettingsRow(icon = Icons.Rounded.History, iconColor = SettingsTint.Cyan, title = "更新日志",
                     value = "v${versionName(context)}",
                     onClick = onChangelog,
@@ -428,3 +462,25 @@ private fun wallpaperSubtitle(
 private fun versionName(context: Context): String = runCatching {
     context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 }.getOrDefault("")
+
+/** 插件分类行说明：原个性化组 GD 行的说明文字移到这里，不只写已安装。 */
+private fun pluginDescription(id: String): String = when {
+    id.startsWith("gdcomic") -> "神漫画/鸭鸭/瓜子/拷贝/漫小肆/包子/绅士"
+    id.startsWith("gdmusic") -> "web 版 Apple Music"
+    id.startsWith("gdnovel") -> "笔下文学/笔趣阁/明智屋/顶点小说/努努书坊"
+    id.startsWith("gdshua") -> "红果短剧/抖音精选"
+    id.startsWith("gdting") -> "酷我听书/懒人听书"
+    id.startsWith("huijing") -> "抖推/剧场/阅漫/听书/音乐"
+    else -> ""
+}
+
+/** 设置「插件」分类显示名：自写插件用 GD 名，其余用插件自己的 tab 名。 */
+private fun pluginDisplayName(id: String, label: String): String = when {
+    id.startsWith("gdcomic") -> "GD漫画"
+    id.startsWith("gdmusic") -> "GD音乐"
+    id.startsWith("gdnovel") -> "GD小说"
+    id.startsWith("gdshua") -> "GD刷刷"
+    id.startsWith("gdting") -> "GD听书"
+    id.startsWith("huijing") -> "汇璟"
+    else -> label
+}
