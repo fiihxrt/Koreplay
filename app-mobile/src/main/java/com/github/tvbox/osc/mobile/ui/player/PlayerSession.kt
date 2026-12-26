@@ -281,6 +281,13 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         private set
     var backgroundPlayback by mutableStateOf(Hawk.get<Boolean>("mobile_bg_play", false))
         private set
+
+    /**
+     * AI陪睡这一播：起播自动听视频+后台播放，播完停不连播（不走自动下一集/无缝/片尾续播）。
+     * 由 AiSleepStore 下令，play() 消费一次；普通点播为 false 不受影响。
+     */
+    var sleepStopAtEnd by mutableStateOf(false)
+        private set
     var sleepMinutes by mutableIntStateOf(0)
         private set
     var skipIntro by mutableIntStateOf(0)
@@ -502,6 +509,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                         main.postDelayed(errorWatchdog, 1500L)
                     }
                     VideoView.STATE_PLAYBACK_COMPLETED -> when {
+                        sleepStopAtEnd -> finishSleepPlayback()
                         request?.isLive == true -> {
                             // A live connection ending is not the end of an episode/quality.
                             if (!liveRecoveryAttempted) {
@@ -589,6 +597,13 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         nextLyric = lyricLines.firstOrNull()?.text.orEmpty()
         audioModeOverridden = false
         audioOnly = request.audioOnly || isAudioUrl(request.url)
+        // AI陪睡接管这一播：自动听视频 + 后台播放，播完停
+        sleepStopAtEnd = com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.consumeArmForPlay()
+        if (sleepStopAtEnd) {
+            audioModeOverridden = true
+            audioOnly = true
+            updateBackgroundPlayback(true)
+        }
         applyAudioOnlyView()
         message = ""
         if (parseFrom.isNotBlank()) toast("解析来自：$parseFrom")
@@ -812,6 +827,15 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     fun pause() {
         pauseOnPrepared = false
         if (videoView.isPlaying) videoView.pause()
+    }
+
+    /** AI陪睡播完：停住不连播，关后台服务，精灵醒过来；上次陪睡记为已播完 */
+    private fun finishSleepPlayback() {
+        sleepStopAtEnd = false
+        runCatching { videoView.pause() }
+        BackgroundPlaybackService.disable(appContext, this)
+        com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.finishLastSleep()
+        message = "陪睡播完，已自动停止"
     }
 
     /** 切到后台（且没开后台播放、没进小窗）时暂停，回前台接着播 */
@@ -2410,6 +2434,11 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
             position >= duration - skipOutro * 1000L
         ) {
             outroStopped = true
+            if (sleepStopAtEnd) {
+                // 陪睡到片尾就停，不跳下一集
+                finishSleepPlayback()
+                return
+            }
             if (PlaybackPrefs.autoNext && repeat != RepeatMode.One &&
                 trySeekToSeamlessNext(skipIntro * 1000L)
             ) {
@@ -2422,7 +2451,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
             return
         }
         // 设了跳过片头但未设跳过片尾时，临近尾帧前 250ms 通过同实例 seekTo(1, skipIntro) 直接落到下一集片头后，避免闪出片头帧
-        if (request?.isLive != true && skipOutro == 0 && skipIntro > 0 && !outroStopped &&
+        if (!sleepStopAtEnd && request?.isLive != true && skipOutro == 0 && skipIntro > 0 && !outroStopped &&
             duration > 2_000L && position >= duration - 250L &&
             PlaybackPrefs.autoNext && repeat != RepeatMode.One && queuedSeamlessToken != null
         ) {
@@ -2433,6 +2462,9 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         }
         buffered = videoView.bufferedPercentage
         playing = videoView.isPlaying
+        if (sleepStopAtEnd && playing && position > 0) {
+            com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.updateLastPosition(position)
+        }
         val nowElapsed = SystemClock.elapsedRealtime()
         if (playing && !pauseOnPrepared && duration > 0) {
             if (lastWatchTickElapsedMs > 0L) {

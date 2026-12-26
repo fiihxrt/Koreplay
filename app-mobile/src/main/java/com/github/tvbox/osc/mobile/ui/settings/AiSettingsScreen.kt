@@ -134,6 +134,42 @@ fun AiSettingsScreen(onBack: () -> Unit) {
         }
 
         SettingsGroup(
+            "陪睡",
+            footer = "点悬浮精灵说话或打字下令：影视默认国外源（电影欧美/电视剧美剧/动漫日漫，" +
+                "明说国产才推国产），听书走真人声音；自动听视频+后台播放，播完停。" +
+                "AI总开关关了陪睡不调大模型，改按分类挑片。长按精灵可隐藏。",
+        ) {
+            SettingsSwitchRow(
+                title = "AI陪睡",
+                icon = Icons.Rounded.AutoAwesome, iconColor = SettingsTint.Purple,
+                subtitle = "影视/听书后台陪睡，播完停",
+                checked = tick.let { com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.enabled },
+                onCheckedChange = {
+                    com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.setEnabled(it)
+                    tick++
+                },
+            )
+            com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.entries.forEach { elf ->
+                SettingsRadioRow(
+                    title = "3D精灵 · ${elf.label}",
+                    subtitle = when (elf) {
+                        com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.Sheep -> "照 GDriplay 图标的小羊，悬浮可拖动"
+                        com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.Girl -> "小女孩精灵，悬浮可拖动"
+                        com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.Off -> "不显示精灵"
+                    },
+                    selected = tick.let {
+                        com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.elf == elf
+                    },
+                    onClick = {
+                        com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.setElf(elf)
+                        tick++
+                    },
+                    divider = elf != com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.Off,
+                )
+            }
+        }
+
+        SettingsGroup(
             "缓存",
             footer = "AI 缓存是字幕译文等整理结果，清除后下次打开会重新请求大模型。" +
                 "图片与接口缓存在设置 → 服务与存储 → 存储与缓存里清。",

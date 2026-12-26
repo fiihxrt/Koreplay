@@ -313,6 +313,7 @@ fun MobileRoot() {
     // 个人中枢 AI：配置页 / 今天看什么推荐
     var showAiConfig by remember { mutableStateOf(false) }
     var showAiToday by remember { mutableStateOf(false) }
+    var showAiSleep by remember { mutableStateOf(false) }
     var pendingLocalVideo by rememberSaveable { mutableStateOf<String?>(null) }
     // NodeJS：配置页 + 内置 WebView（配置中心）
     var nodeWebviewUrl by remember { mutableStateOf<String?>(null) }
@@ -2145,6 +2146,47 @@ fun MobileRoot() {
                 showAiConfig = true
             },
             onDismiss = { showAiToday = false },
+        )
+    }
+
+    // AI陪睡：3D精灵悬浮层（可拖动/长按隐藏，设置在 AI大模型页「陪睡」分区）
+    com.github.tvbox.osc.mobile.ui.aisleep.AiSleepElfOverlay(onTap = { showAiSleep = true })
+
+    if (showAiSleep) {
+        com.github.tvbox.osc.mobile.ui.aisleep.AiSleepPanel(
+            historyTitles = libraryState.history.take(20).map { it.vodInfo.name.orEmpty() }.filter { it.isNotBlank() },
+            favoriteTitles = libraryState.favorites.take(20).map { it.name }.filter { it.isNotBlank() },
+            searchTitle = { title ->
+                // 跨站源搜片名：等聚合结果里出现同名（归一化包含）或超时，搜不到换一部
+                searchVm.search(title)
+                val wanted = com.github.tvbox.osc.mobile.ui.tmdb.normalizeAutoBindName(title)
+                var hit: VodItem? = null
+                kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                    searchVm.state.collect { state ->
+                        val match = state.aggregated.firstOrNull { item ->
+                            val name = com.github.tvbox.osc.mobile.ui.tmdb.normalizeAutoBindName(item.name)
+                            name == wanted || name.contains(wanted) || wanted.contains(name)
+                        }
+                        if (match != null) {
+                            hit = match
+                            throw kotlinx.coroutines.CancellationException("found")
+                        }
+                        if (!state.searching && state.keyword == title && state.results.isNotEmpty() &&
+                            state.results.values.none { it.loading }
+                        ) {
+                            throw kotlinx.coroutines.CancellationException("done")
+                        }
+                    }
+                }
+                searchVm.pauseSearch()
+                hit
+            },
+            onOpenItem = { item -> openPlaybackItem(item) },
+            recentItem = libraryState.history
+                .firstOrNull { it.hasProgress && it.progressRatio < 0.95f }
+                ?.vodItem
+                ?.takeIf { it.id.isNotBlank() && it.sourceKey.isNotBlank() },
+            onDismiss = { showAiSleep = false },
         )
     }
 
