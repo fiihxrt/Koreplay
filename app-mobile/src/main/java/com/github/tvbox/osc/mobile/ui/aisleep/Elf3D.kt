@@ -426,7 +426,7 @@ fun AiSleepElfOverlay(onTap: () -> Unit) {
                     detectTapGestures(
                         onTap = { onTap() },
                         onLongPress = {
-                            AiSleepStore.setElf(ElfKind.Off)
+                            AiSleepStore.chooseElf(ElfKind.Off)
                             android.widget.Toast.makeText(
                                 context,
                                 "精灵已隐藏，去 AI大模型设置里可重新打开",

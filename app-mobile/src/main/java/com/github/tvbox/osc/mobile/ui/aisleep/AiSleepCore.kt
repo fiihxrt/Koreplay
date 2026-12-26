@@ -92,7 +92,7 @@ object AiSleepStore {
     )
         private set
 
-    fun setElf(kind: ElfKind) {
+    fun chooseElf(kind: ElfKind) {
         elf = kind
         runCatching { Hawk.put(KEY_ELF, kind.name) }
     }
@@ -101,7 +101,7 @@ object AiSleepStore {
     var enabled by mutableStateOf(runCatching { Hawk.get<Boolean>(KEY_ENABLED, true) }.getOrDefault(true))
         private set
 
-    fun setEnabled(value: Boolean) {
+    fun chooseEnabled(value: Boolean) {
         enabled = value
         runCatching { Hawk.put(KEY_ENABLED, value) }
         if (!value) {

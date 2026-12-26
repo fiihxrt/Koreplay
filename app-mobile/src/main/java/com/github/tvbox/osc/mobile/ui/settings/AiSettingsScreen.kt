@@ -145,7 +145,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 subtitle = "影视/听书后台陪睡，播完停",
                 checked = tick.let { com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.enabled },
                 onCheckedChange = {
-                    com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.setEnabled(it)
+                    com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.chooseEnabled(it)
                     tick++
                 },
             )
@@ -161,7 +161,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                         com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.elf == elf
                     },
                     onClick = {
-                        com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.setElf(elf)
+                        com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.chooseElf(elf)
                         tick++
                     },
                     divider = elf != com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.Off,
