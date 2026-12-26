@@ -116,6 +116,18 @@ h1{font-size:33px;font-weight:600;letter-spacing:.02em;margin:0 0 0 4px;line-hei
   transform:translate3d(0,105%,0);transition:transform .32s cubic-bezier(.32,.72,.24,1);will-change:transform;backface-visibility:hidden;
   padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
 .drawer.show{transform:translate3d(0,0,0)}
+/* 抽屉改原生 ModalBottomSheet 承载（ui 1.0.42）：主页面不再画抽屉层，
+   sheet 内第二 WebView 同一份 HTML 抽屉模式，只显对应抽屉、无 scrim
+   无 transform 动画，动画全走原生 sheet。 */
+body:not(.drawer-mode) .drawer,body:not(.drawer-mode) .scrim{display:none}
+body.drawer-mode{background:#F4F3F8}
+body.drawer-mode .phone{display:none}
+body.drawer-mode .scrim{display:none}
+body.drawer-mode .drawer{position:static;transform:none;transition:none;will-change:auto;
+  max-height:none;height:100%;padding-bottom:0;display:none}
+body.drawer-mode .drawer.show{display:flex}
+body.drawer-mode .drawer .dbody{flex:1;min-height:0}
+body.drawer-mode .toast{bottom:24px}
 .drawer .grab{width:42px;height:5px;border-radius:99px;background:#CFCBD9;margin:10px auto 4px;flex:none}
 .drawer .dhead{padding:8px 20px 6px;position:relative;flex:none}
 .drawer h2{margin:0;font-size:21px;font-weight:600}
@@ -472,14 +484,11 @@ function countOf(key){ return key==='all' ? ITEMS.length : ITEMS.filter(function
 
 /* ---------------- native bridge ---------------- */
 function N(a,o){ try{ Native.action(a,JSON.stringify(o||{})); }catch(e){} }
-var __lastStateJson=null, __pendingState=null;
+var __lastStateJson=null;
+var __drawerMode=false;
 window.__applyState=function(j){
   var raw=(typeof j==='string')?j:JSON.stringify(j);
   if(raw===__lastStateJson) return;
-  /* 抽屉打开期间冻结背景重建：周期推送 render+buildItemMenu 会让
-     抽屉层与网格层交替重绘（真机文字拉伸重影/抽屉高度跳），
-     先存着，关抽屉时再应用。 */
-  if(typeof openName!=='undefined' && openName){ __pendingState=raw; return; }
   __lastStateJson=raw;
   var d=(typeof j==='string')?JSON.parse(j):j;
   ITEMS=d.items||[]; ITEMS.forEach(function(it,i){ it.ord=i; });
@@ -498,12 +507,14 @@ window.__applyState=function(j){
   render();
   if(openName==='item' && state.menuId && byId(state.menuId)) buildItemMenu();
   if(openName==='edit' && editItem && byId(editItem.id)){ editItem=byId(editItem.id); syncEditTile(); }
+  if(__drawerMode) reportDrawerHeight();
 };
 window.__toast=function(m){ showToast(m); };
 window.__pending=function(html){
   var el=document.getElementById('pickSummary');
   if(el){ el.innerHTML=html; el.classList.add('show'); }
   var btn=document.getElementById('fSubmit'); if(btn) btn.disabled=false;
+  if(__drawerMode) reportDrawerHeight();
 };
 window.__paste=function(t){
   var i=document.getElementById('fUrl'); if(i) i.value=t;
@@ -512,6 +523,12 @@ window.__paste=function(t){
 };
 window.__pasteFail=function(){ formError('读不到剪贴板，请长按直播列表地址框手动粘贴。'); showToast('读不到剪贴板，请手动粘贴'); };
 window.__closeDrawer=function(){ closeDrawer(); };
+window.__enterDrawerMode=function(name,menuId){
+  __drawerMode=true; document.body.classList.add('drawer-mode');
+  if(name==='item' && menuId){ openItemMenu(menuId); }
+  else if(name){ openDrawer(name); }
+  reportDrawerHeight();
+};
 window.__back=function(){
   if(openName==='form'){ openDrawer('add'); return true; }
   if(openName){ closeDrawer(); return true; }
@@ -586,6 +603,7 @@ function makeCard(it,cls,html){
 }
 function setCurrent(it){ if(isCurrent(it)){ showToast('「'+it.name+'」正在使用'); return; } N('setCurrent',{id:it.id}); }
 function render(){
+  if(__drawerMode) return; /* 抽屉模式不画网格，只同步抽屉 */
   renderCats();
   var list=visibleItems();
   if(!list.length){ contentEl.innerHTML='<div class="empty">没有匹配的资源</div>'; return; }
@@ -659,23 +677,30 @@ var drawers={add:document.getElementById('drawerAdd'), manage:document.getElemen
 var openName=null;
 /* 不用 history 栈管抽屉：history.back() 的异步 popstate 会把刚打开的
    下一个抽屉立刻关掉，表现为点了三点没反应。关闭只靠遮罩/×/Esc。 */
+function reportDrawerHeight(){
+  if(!__drawerMode || !openName) return;
+  var d=drawers[openName]; if(!d) return;
+  var grab=d.querySelector('.grab'), head=d.querySelector('.dhead'), body=d.querySelector('.dbody');
+  var h=(grab?grab.offsetHeight+14:0)+(head?head.offsetHeight:0)+(body?body.scrollHeight+34:0);
+  if(h>0) N('drawerHeight',{px:Math.ceil(h)});
+}
 function openDrawer(name){
+  if(!__drawerMode){ N('drawer',{open:true,name:name}); return; }
   if(openName && openName!==name){
     drawers[openName].classList.remove('show');
     drawers[openName].setAttribute('aria-hidden','true');
   }
   openName=name; N('drawer',{open:true,name:name});
-  scrim.classList.add('show');
   drawers[name].classList.add('show');
   drawers[name].setAttribute('aria-hidden','false');
+  reportDrawerHeight();
+  setTimeout(reportDrawerHeight,60); setTimeout(reportDrawerHeight,320);
 }
 function closeDrawer(){
   if(!openName) return;
   drawers[openName].classList.remove('show');
   drawers[openName].setAttribute('aria-hidden','true');
-  scrim.classList.remove('show');
   openName=null; N('drawer',{open:false});
-  if(__pendingState){ var p=__pendingState; __pendingState=null; window.__applyState(p); }
 }
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'){ if(openName) closeDrawer(); hideBubble(); }
@@ -755,6 +780,7 @@ function formShell(title,sub,inner){
   formBody.innerHTML=inner+
     '<div class="formerr" id="formErr" role="alert"></div>';
   openDrawer('form');
+  reportDrawerHeight();
 }
 function formError(msg){
   var e=document.getElementById('formErr');
@@ -817,6 +843,7 @@ function bindAdv(){
   advToggle.addEventListener('click',function(){
     var open=advBox.classList.toggle('open');
     advToggle.setAttribute('aria-expanded',open?'true':'false');
+    setTimeout(reportDrawerHeight,30);
   });
 }
 function readAdv(){
@@ -1166,8 +1193,9 @@ var confirmDeleteId=null;
 
 function openItemMenu(id){
   var it=byId(id); if(!it) return;
-  state.menuId=id; confirmDeleteId=null;
   hideBubble();
+  if(!__drawerMode){ N('drawer',{open:true,name:'item',menuId:id}); return; }
+  state.menuId=id; confirmDeleteId=null;
   buildItemMenu();
   openDrawer('item');
 }
@@ -1237,6 +1265,7 @@ function buildItemMenu(){
   if(dc) dc.addEventListener('click',function(){ confirmDeleteId=null; buildItemMenu(); });
   var dy=document.getElementById('mDelYes');
   if(dy) dy.addEventListener('click',function(){ deleteItem(it); });
+  if(__drawerMode) reportDrawerHeight();
 }
 function refreshMenuIfOpen(){
   if(openName==='item' && state.menuId) buildItemMenu();
@@ -1258,8 +1287,7 @@ function testSpeed(it,quiet){
 window.__latency=function(id,ms,lat,cls,quiet){
   var it=byId(id); delete state.testing[id];
   if(it){ it.ms=ms; it.lat=lat; it.latCls=cls; }
-  if(typeof openName!=='undefined' && openName){ if(!quiet) refreshMenuIfOpen(); }
-  else { render(); refreshMenuIfOpen(); }
+  render(); refreshMenuIfOpen();
   if(it && !quiet) showToast(it.name+' 测速：'+lat);
   if(window.__testDone && window.__testDone[id]){ window.__testDone[id](); delete window.__testDone[id]; }
 };
@@ -1309,6 +1337,7 @@ function openEdit(it){
   syncEditAdv();
   syncEditTile();
   openDrawer('edit');
+  reportDrawerHeight();
 }
 document.getElementById('editCat').addEventListener('change',syncEditAdv);
 document.getElementById('btnEditAvatar').addEventListener('click',function(){
@@ -1333,6 +1362,7 @@ var searchbar=document.getElementById('searchbar'), searchInput=document.getElem
 function toggleSearch(){
   var show=!searchbar.classList.contains('show');
   searchbar.classList.toggle('show',show);
+  N('search',{open:show});
   if(show){ searchInput.focus(); }
   else{ searchInput.value=''; state.query=''; render(); }
 }

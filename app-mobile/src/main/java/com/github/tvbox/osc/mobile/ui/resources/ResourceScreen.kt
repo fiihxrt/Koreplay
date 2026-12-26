@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.lazy.LazyColumn
@@ -97,6 +98,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -473,11 +475,28 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     }
 
     // ===== HTML zi-yuan-ye 原件打包 WebView + Native 桥接真数据 =====
+    // 抽屉改原生 ModalBottomSheet 承载（ui 1.0.42）：主 WebView 只画主体，
+    // sheet 内第二 WebView 加载同一 HTML 抽屉模式。网页 fixed 抽屉盖网格
+    // +壳子推数据组合真机交替闪/文字拉伸（1.0.41 冻结背景未治），原生
+    // sheet 是原生图层，与之前原生版一样稳，内容仍是定版 HTML 一模一样。
     var webView by remember { mutableStateOf<android.webkit.WebView?>(null) }
-    var drawerOpen by remember { mutableStateOf(false) }
+    var drawerWebView by remember { mutableStateOf<android.webkit.WebView?>(null) }
+    var drawerReady by remember { mutableStateOf(false) }
+    var sheetName by remember { mutableStateOf<String?>(null) }
+    var sheetMenuId by remember { mutableStateOf<String?>(null) }
+    var sheetSession by remember { mutableIntStateOf(0) }
+    var sheetHeightDp by remember { mutableStateOf(520f) }
+    var searchOpen by remember { mutableStateOf(false) }
     fun js(code: String) { webView?.post { webView?.evaluateJavascript(code, null) } }
-    fun jsToast(msg: String) = js("window.__toast && __toast(${JSONObject.quote(msg)})")
-    fun closeDrawerJs() = js("window.__closeDrawer && __closeDrawer()")
+    fun jsDrawer(code: String) { drawerWebView?.post { drawerWebView?.evaluateJavascript(code, null) } }
+    fun jsToast(msg: String) {
+        val code = "window.__toast && __toast(${JSONObject.quote(msg)})"
+        if (sheetName != null) jsDrawer(code) else js(code)
+    }
+    fun closeDrawerJs() {
+        sheetName = null
+        jsDrawer("window.__closeDrawer && __closeDrawer()")
+    }
 
     val presetIcons = listOf(
         "layers" to "t-orange", "play" to "t-green", "tv" to "t-purple",
@@ -530,13 +549,14 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             })
         }.toString()
     }
-    // 抖动修复：数据没变不重复推，页面不整块重画；ready 时强制推一次防新页面空白
-    val lastStateJson = remember { arrayOfNulls<String>(1) }
+    // 数据没变不重复推；主页面与抽屉页各自去重，ready 时强制推防空白
+    val lastMainJson = remember { arrayOfNulls<String>(1) }
+    val lastDrawerJson = remember { arrayOfNulls<String>(1) }
     fun pushState(force: Boolean = false) {
         val json = stateJson()
-        if (!force && json == lastStateJson[0]) return
-        lastStateJson[0] = json
-        js("window.__applyState && __applyState(${JSONObject.quote(json)})")
+        val code = "window.__applyState && __applyState(${JSONObject.quote(json)})"
+        if (force || json != lastMainJson[0]) { lastMainJson[0] = json; js(code) }
+        if (drawerReady && (force || json != lastDrawerJson[0])) { lastDrawerJson[0] = json; jsDrawer(code) }
     }
     // 底部栏避让：壳子底部栏实际占高（含间隙/系统栏，MobileRoot 的
     // LocalBottomNavigationInset）传给页面 --bottom-padding，抽屉和列表
@@ -572,7 +592,20 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
         fun item() = items.firstOrNull { it.key == o.optString("id") }
         when (action) {
             "ready" -> { lastBottomPx[0] = -1; pushBottomPadding(); pushState(force = true) }
-            "drawer" -> drawerOpen = o.optBoolean("open")
+            "drawer" -> {
+                if (o.optBoolean("open")) {
+                    if (sheetName == null) {
+                        sheetSession++
+                        sheetMenuId = o.optString("menuId").takeIf { it.isNotBlank() }
+                    }
+                    sheetName = o.optString("name").takeIf { it.isNotBlank() } ?: sheetName
+                } else sheetName = null
+            }
+            "drawerHeight" -> {
+                val px = o.optDouble("px", 0.0).toFloat()
+                if (px > 0f) sheetHeightDp = px
+            }
+            "search" -> searchOpen = o.optBoolean("open")
             "setCurrent" -> item()?.let { setCurrent(it) }
             "testOne" -> item()?.let { it2 ->
                 val quiet = o.optBoolean("quiet")
@@ -581,8 +614,9 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                     latency[it2.key] = ms; ResourcePrefs.putLatency(latency)
                     val lat = if (ms >= 0) formatMs(ms) else "超时"
                     val cls = when { ms < 0 -> "red"; ms < 1000 -> "green"; else -> "orange" }
-                    js("window.__latency && __latency(${JSONObject.quote(it2.key)},${if (ms >= 0) ms else "null"}," +
-                        "${JSONObject.quote(lat)},${JSONObject.quote(cls)},$quiet)")
+                    val code = "window.__latency && __latency(${JSONObject.quote(it2.key)},${if (ms >= 0) ms else "null"}," +
+                        "${JSONObject.quote(lat)},${JSONObject.quote(cls)},$quiet)"
+                    js(code); jsDrawer(code)
                 }
             }
             "delete" -> item()?.let { deleteItem(it) }
@@ -724,8 +758,8 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             }
             "paste" -> {
                 val text = clipboard.getText()?.text?.trim()
-                if (text.isNullOrBlank()) js("window.__pasteFail && __pasteFail()")
-                else { liveLocalPath = ""; liveLocalName = ""; js("window.__paste && __paste(${JSONObject.quote(text)})") }
+                if (text.isNullOrBlank()) jsDrawer("window.__pasteFail && __pasteFail()")
+                else { liveLocalPath = ""; liveLocalName = ""; jsDrawer("window.__paste && __paste(${JSONObject.quote(text)})") }
             }
             "manage" -> {
                 o.optString("layout").takeIf { it.isNotBlank() }?.let {
@@ -746,86 +780,145 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
     LaunchedEffect(items, layout, sort, showAll, daily) { pushState() }
     LaunchedEffect(bottomClearance) { pushBottomPadding() }
     LaunchedEffect(pendingSummary) {
-        if (pendingSummary.isNotBlank()) js("window.__pending && __pending(${JSONObject.quote(pendingSummary)})")
+        if (pendingSummary.isNotBlank()) jsDrawer("window.__pending && __pending(${JSONObject.quote(pendingSummary)})")
     }
     LaunchedEffect(formUrl, formName) {
         if (formUrl.isNotBlank()) {
             val label = if (formUrl.startsWith("file://")) "已选 ${formUrl.substringAfterLast('/')}，点下面添加导入"
                 else "已选 ${formName.ifBlank { formUrl }}，点下面导入"
-            js("window.__pending && __pending(${JSONObject.quote(label)})")
+            jsDrawer("window.__pending && __pending(${JSONObject.quote(label)})")
         }
     }
     LaunchedEffect(liveLocalName) {
         if (liveLocalName.isNotBlank()) {
-            js("window.__pending && __pending(${JSONObject.quote("已选本地配置 $liveLocalName，点下面「添加」导入")})")
+            jsDrawer("window.__pending && __pending(${JSONObject.quote("已选本地配置 $liveLocalName，点下面「添加」导入")})")
         }
     }
-    androidx.activity.compose.BackHandler(enabled = drawerOpen) {
-        js("window.__back && __back()")
+    // 逐步返回：form 回 add（sheet 内切换不关）、其他抽屉关 sheet、
+    // 搜索打开先关搜索，都没有交壳子（BackHandler 不启用）。
+    androidx.activity.compose.BackHandler(enabled = sheetName != null || searchOpen) {
+        when {
+            sheetName == "form" -> jsDrawer("window.__back && __back()")
+            sheetName != null -> closeDrawerJs()
+            searchOpen -> js("window.__back && __back()")
+        }
+    }
+
+    // 主/抽屉两个 WebView 同一份嵌入 HTML、同一桥。不要改回 assets：
+    // ui 1.0.37 loadUrl android_asset 只看本体 APK 报 ERR_FILE_NOT_FOUND，
+    // 1.0.38 assets.open 真机抛异常，插件包 assets 读不到，两次实测。
+    fun createResourceWebView(ctx: android.content.Context, isDrawer: Boolean): android.webkit.WebView {
+        return android.webkit.WebView(ctx).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            setBackgroundColor(android.graphics.Color.parseColor("#F4F3F8"))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            settings.loadWithOverviewMode = false
+            settings.useWideViewPort = false
+            settings.setSupportZoom(false)
+            // 照 GD漫画 ComicScreen：固定 textZoom 防系统字体缩放重排，
+            // 嵌套滚动让壳子 hideOnScroll / sheet 下滑正常感知滚动。
+            settings.textZoom = 100
+            isNestedScrollingEnabled = true
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                    if (isDrawer) {
+                        drawerReady = true
+                        pushState(force = true)
+                    }
+                }
+            }
+            addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface
+                fun action(name: String, json: String) {
+                    activity.runOnUiThread {
+                        handleAction(name, runCatching { JSONObject(json) }.getOrDefault(JSONObject()))
+                    }
+                }
+            }, "Native")
+            val html = runCatching {
+                val gz = android.util.Base64.decode(
+                    ResourceAssets.INDEX_GZ_B64.joinToString(""),
+                    android.util.Base64.DEFAULT,
+                )
+                java.util.zip.GZIPInputStream(gz.inputStream())
+                    .readBytes().toString(Charsets.UTF_8)
+            }.getOrNull()
+            if (html != null) {
+                loadDataWithBaseURL(
+                    "file:///android_asset/resources/", html,
+                    "text/html", "utf-8", null,
+                )
+            } else {
+                loadDataWithBaseURL(
+                    null,
+                    "<meta charset=utf-8><body style='font-family:sans-serif;padding:24px'>" +
+                        "<h3>资源页加载失败</h3><p>资源页嵌入件解码失败，" +
+                        "请更新界面插件后重试。</p></body>",
+                    "text/html", "utf-8", null,
+                )
+            }
+        }
+    }
+
+    // 抽屉 WebView 常驻复用：sheet 每次打开挂同一实例，状态/表单不丢，
+    // 打开时 __enterDrawerMode 切到对应抽屉并推最新 state。
+    val drawerWebViewInstance = remember {
+        createResourceWebView(context, isDrawer = true).also { drawerWebView = it }
+    }
+    LaunchedEffect(sheetSession, drawerReady) {
+        val name = sheetName
+        if (name != null && drawerReady && sheetSession > 0) {
+            pushState(force = true)
+            val menu = sheetMenuId?.let { JSONObject.quote(it) } ?: "null"
+            jsDrawer("window.__enterDrawerMode && __enterDrawerMode(${JSONObject.quote(name)},$menu)")
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color(0xFFF4F3F8)).statusBarsPadding()) {
         androidx.compose.ui.viewinterop.AndroidView(
-            factory = { ctx ->
-                android.webkit.WebView(ctx).apply {
-                    layoutParams = android.view.ViewGroup.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                    setBackgroundColor(android.graphics.Color.parseColor("#F4F3F8"))
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.allowFileAccess = true
-                    settings.loadWithOverviewMode = false
-                    settings.useWideViewPort = false
-                    settings.setSupportZoom(false)
-                    // 照 GD漫画 ComicScreen：固定 textZoom 防系统字体缩放重排，
-                    // 嵌套滚动让壳子 hideOnScroll 正常感知 WebView 滚动。
-                    settings.textZoom = 100
-                    isNestedScrollingEnabled = true
-                    webViewClient = android.webkit.WebViewClient()
-                    addJavascriptInterface(object {
-                        @android.webkit.JavascriptInterface
-                        fun action(name: String, json: String) {
-                            activity.runOnUiThread {
-                                handleAction(name, runCatching { JSONObject(json) }.getOrDefault(JSONObject()))
-                            }
-                        }
-                    }, "Native")
-                    webView = this
-                    // 资源页 HTML 照 GD刷刷 ShuaAssets / GD漫画 ComicAssets
-                    // 写法 gzip+base64 嵌入代码（ResourceAssets），解码原文
-                    // 再 loadData，base 保留 android_asset 目录让相对引用与
-                    // origin 不变。不要改回 assets：ui 1.0.37 loadUrl
-                    // android_asset 只看本体 APK 报 ERR_FILE_NOT_FOUND，
-                    // 1.0.38 applicationContext.assets.open 真机也抛异常，
-                    // 插件包 assets 在 AssetManager 里读不到，两次实测。
-                    val html = runCatching {
-                        val gz = android.util.Base64.decode(
-                            ResourceAssets.INDEX_GZ_B64.joinToString(""),
-                            android.util.Base64.DEFAULT,
-                        )
-                        java.util.zip.GZIPInputStream(gz.inputStream())
-                            .readBytes().toString(Charsets.UTF_8)
-                    }.getOrNull()
-                    if (html != null) {
-                        loadDataWithBaseURL(
-                            "file:///android_asset/resources/", html,
-                            "text/html", "utf-8", null,
-                        )
-                    } else {
-                        loadDataWithBaseURL(
-                            null,
-                            "<meta charset=utf-8><body style='font-family:sans-serif;padding:24px'>" +
-                                "<h3>资源页加载失败</h3><p>资源页嵌入件解码失败，" +
-                                "请更新界面插件后重试。</p></body>",
-                            "text/html", "utf-8", null,
-                        )
-                    }
-                }
-            },
+            factory = { ctx -> createResourceWebView(ctx, isDrawer = false).also { webView = it } },
             modifier = Modifier.fillMaxSize(),
         )
+    }
+
+    if (sheetName != null) {
+        val screenHeightDp = LocalConfiguration.current.screenHeightDp.toFloat()
+        val targetHeight = sheetHeightDp.coerceIn(240f, screenHeightDp * 0.9f)
+        val animatedHeight by androidx.compose.animation.core.animateDpAsState(
+            targetValue = targetHeight.dp,
+            animationSpec = androidx.compose.animation.core.tween(240),
+            label = "resourceSheetHeight",
+        )
+        ModalBottomSheet(
+            onDismissRequest = { closeDrawerJs() },
+            // 照壳子原生抽屉写法（CategorySheet/MobileRoot）：skipPartiallyExpanded
+            // 去两段式，dragHandle=null 用 HTML 自己的 grab 条，避免两根条。
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFFF4F3F8),
+            dragHandle = null,
+            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(animatedHeight)
+                    .imePadding(),
+            ) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = {
+                        (drawerWebViewInstance.parent as? android.view.ViewGroup)
+                            ?.removeView(drawerWebViewInstance)
+                        drawerWebViewInstance
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
     }
 }
 
