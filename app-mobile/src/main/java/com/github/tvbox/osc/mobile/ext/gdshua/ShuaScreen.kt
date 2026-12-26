@@ -54,7 +54,8 @@ import java.util.concurrent.Executors
 @Composable
 fun ShuaScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
-    val port = remember { ShuaWebServer.ensure(context.applicationContext) }
+    val jdxPort = remember { ShuaJdx.ensure(context.applicationContext) }
+    val port = remember { ShuaWebServer.ensure(context.applicationContext, jdxPort) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     // 页面层级（抽屉/详情/子页/全集/全屏）是否打开：pushState 不保证触发
@@ -173,6 +174,7 @@ private const val PLUGIN_CACHE_VERSION = "1.0.10"
 
 private object ShuaWebServer {
     @Volatile private var port = 0
+    @Volatile private var jdxBase = "http://127.0.0.1:0"
     private val pool = Executors.newCachedThreadPool { r ->
         Thread(r, "gdshua-web-worker").apply { isDaemon = true }
     }
@@ -185,7 +187,7 @@ private object ShuaWebServer {
     }
 
     @Synchronized
-    fun ensure(context: Context): Int {
+    fun ensure(context: Context, jdxPort: Int): Int {
         if (port != 0) return port
         var lastError: Exception? = null
         // 8920 起避开 GD漫画 8890/GD小说 8910 段与猫包端口
@@ -193,6 +195,7 @@ private object ShuaWebServer {
             try {
                 val server = ServerSocket(candidate, 50, InetAddress.getByName("127.0.0.1"))
                 port = candidate
+                jdxBase = "http://127.0.0.1:" + jdxPort
                 Thread({
                     while (true) {
                         val socket = runCatching { server.accept() }.getOrNull() ?: break
@@ -241,8 +244,12 @@ private object ShuaWebServer {
         val query = parseQuery(rawPath.substringAfter('?', ""))
         when (path) {
             "/" -> respond(out, 302, "text/plain", ByteArray(0), mapOf("Location" to "/Shua/"))
-            "/Shua/", "/Shua/index.html" ->
-                respond(out, 200, "text/html; charset=utf-8", indexBytes)
+            "/Shua/", "/Shua/index.html" -> {
+                val html = indexBytes.toString(Charsets.UTF_8)
+                    .replace("__JDX_BASE__", jdxBase)
+                    .toByteArray(Charsets.UTF_8)
+                respond(out, 200, "text/html; charset=utf-8", html)
+            }
             "/api/fetch" -> apiFetch(out, query)
             "/api/post" -> apiPost(out, query, body)
             "/api/prefs" -> ok(out, JSONObject().put("btmProgress",
