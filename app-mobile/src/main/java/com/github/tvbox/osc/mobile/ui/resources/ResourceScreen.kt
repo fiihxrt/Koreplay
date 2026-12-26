@@ -288,26 +288,26 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
+    // 测速口径：http 真发 Range 请求计到响应头；本地/Node 包不许拿
+    // 文件存在冒充 0ms——当前包探本地服务 /config，探不到就是失败，
+    // 不是当前的本地包没启动显示「未启动」灰色，不启动它测速。
     suspend fun measure(item: ResItem): Long = withContext(Dispatchers.IO) {
+        val url = item.url.trim()
+        val target = when {
+            url.startsWith("http://") || url.startsWith("https://") -> url
+            item.current -> "http://127.0.0.1:36987/config"
+            else -> return@withContext -2L
+        }
         val start = System.nanoTime()
         val ok = runCatching {
-            val url = item.url.trim()
-            when {
-                url.startsWith("http://") || url.startsWith("https://") -> {
-                    val client = OkHttpClient.Builder()
-                        .connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).build()
-                    val req = Request.Builder().url(url).header("Range", "bytes=0-0")
-                        .apply { item.live?.ua?.takeIf { it.isNotBlank() }?.let { header("User-Agent", it) } }
-                        .build()
-                    client.newCall(req).execute().use { it.isSuccessful || it.code() == 416 }
-                }
-                else -> {
-                    val file = LocalConfig.fromApi(url) ?: File(url)
-                    file.isFile && file.length() > 0
-                }
-            }
+            val client = OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).build()
+            val req = Request.Builder().url(target).header("Range", "bytes=0-0")
+                .apply { item.live?.ua?.takeIf { it.isNotBlank() }?.let { header("User-Agent", it) } }
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful || it.code() == 416 }
         }.getOrDefault(false)
-        if (ok) (System.nanoTime() - start) / 1_000_000 else -1L
+        if (ok) maxOf(1L, (System.nanoTime() - start) / 1_000_000) else -1L
     }
 
     fun testOne(item: ResItem) {
@@ -318,7 +318,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             latency[item.key] = ms
             ResourcePrefs.putLatency(latency)
             testing[item.key] = false
-            toast(if (ms >= 0) "${item.name} 测速：${formatMs(ms)}" else "${item.name} 测速：超时")
+            toast(when { ms >= 0 -> "${item.name} 测速：${formatMs(ms)}"; ms == -2L -> "${item.name} 未启动，切换为当前后再测"; else -> "${item.name} 测速：超时" })
         }
     }
 
@@ -538,8 +538,8 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 put("name", item.name); put("sub", item.sub)
                 put("icon", icon); put("tile", tile)
                 put("current", item.current)
-                put("lat", when { ms == null -> "未测速"; ms < 0 -> "超时"; else -> formatMs(ms) })
-                put("latCls", when { ms == null -> "gray"; ms < 0 -> "red"; ms < 1000 -> "green"; else -> "orange" })
+                put("lat", when { ms == null -> "未测速"; ms == -2L -> "未启动"; ms < 0 -> "超时"; else -> formatMs(ms) })
+                put("latCls", when { ms == null || ms == -2L -> "gray"; ms < 0 -> "red"; ms < 1000 -> "green"; else -> "orange" })
                 if (ms != null && ms >= 0) put("ms", ms) else put("ms", JSONObject.NULL)
                 put("host", hostOf(item.url).takeIf { item.url.startsWith("http") } ?: "")
                 put("url", item.url)
@@ -626,8 +626,8 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                 scope.launch {
                     val ms = measure(it2)
                     latency[it2.key] = ms; ResourcePrefs.putLatency(latency)
-                    val lat = if (ms >= 0) formatMs(ms) else "超时"
-                    val cls = when { ms < 0 -> "red"; ms < 1000 -> "green"; else -> "orange" }
+                    val lat = when { ms >= 0 -> formatMs(ms); ms == -2L -> "未启动"; else -> "超时" }
+                    val cls = when { ms == -2L -> "gray"; ms < 0 -> "red"; ms < 1000 -> "green"; else -> "orange" }
                     val code = "window.__latency && __latency(${JSONObject.quote(it2.key)},${if (ms >= 0) ms else "null"}," +
                         "${JSONObject.quote(lat)},${JSONObject.quote(cls)},$quiet)"
                     js(code); jsDrawer(code)
@@ -644,7 +644,10 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
             "avatar" -> item()?.let { avatarTarget = it.key; avatarPicker.launch(arrayOf("image/*")) }
             "editSave" -> item()?.let { it2 ->
                 val name = o.optString("name").trim()
-                val url = normUrl(o.optString("url"))
+                // 本地/Node 包地址不许 normUrl 拼 https:// 写坏记录
+                val rawUrl = o.optString("url").trim()
+                val url = if (it2.kind == ResKind.CAT && it2.apiLine?.isNode == true) it2.url
+                    else normUrl(rawUrl)
                 when {
                     name.isBlank() -> jsToast("名称不能为空")
                     it2.record != null && it2.record.path.isNotBlank() && url != it2.url ->

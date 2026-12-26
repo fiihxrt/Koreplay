@@ -30,7 +30,7 @@ h1{font-size:33px;font-weight:600;letter-spacing:.02em;margin:0 0 0 4px;line-hei
 .cats{display:flex;gap:10px;margin:20px 0 16px;flex-wrap:wrap}
 .cat{background:#fff;border-radius:999px;padding:9px 18px;font-size:16px;display:flex;gap:9px;align-items:baseline;min-height:42px}
 .cat .n{font-size:15px}
-.cat.on{background:#E89B1C;color:#fff}
+.cat.on{background:#2F45FF;color:#fff}
 .searchbar{display:none;margin:0 0 14px;background:#fff;border-radius:999px;padding:0 16px;align-items:center;gap:8px;height:44px;color:#8a8798}
 .searchbar.show{display:flex}
 .searchbar input{border:0;outline:0;font:inherit;font-size:15px;flex:1;background:none;color:#1c1c22;min-width:0}
@@ -48,8 +48,8 @@ h1{font-size:33px;font-weight:600;letter-spacing:.02em;margin:0 0 0 4px;line-hei
 .sat{width:16px;height:16px}
 .t-green{background:#DCE9DC;color:#5FA463}
 .t-purple{background:#DDD8F0;color:#8577C9}
-.t-yellow{background:#F4E9D2;color:#D29A35}
-.t-orange{background:#F7E3C2;color:#D9821E}
+.t-yellow{background:#E2E6FF;color:#2F45FF}
+.t-orange{background:#E2E6FF;color:#2F45FF}
 .t-pink{background:#F6DCE6;color:#D45D8A}
 .card .name{font-size:13px;font-weight:500;line-height:1.3;padding-top:2px;word-break:break-all;padding-right:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card .name .sat{display:inline-block;vertical-align:-3px;margin-right:3px}
@@ -76,7 +76,7 @@ h1{font-size:33px;font-weight:600;letter-spacing:.02em;margin:0 0 0 4px;line-hei
 .rowcard .more svg{width:20px;height:20px}
 /* ---------- folder mode ---------- */
 .folderhead{display:flex;align-items:center;gap:10px;padding:14px 6px 10px;font-size:16px;font-weight:600;width:100%;text-align:left}
-.folderhead .ftile{width:38px;height:38px;border-radius:11px;background:#F7E3C2;color:#D9821E;display:grid;place-items:center}
+.folderhead .ftile{width:38px;height:38px;border-radius:11px;background:#E2E6FF;color:#2F45FF;display:grid;place-items:center}
 .folderhead .ftile svg{width:20px;height:20px}
 .folderhead .cnt{color:#8a8798;font-weight:400;font-size:14px}
 .folderhead .chev{margin-left:auto;color:#a5a2b3;transition:transform .2s}
@@ -94,8 +94,8 @@ h1{font-size:33px;font-weight:600;letter-spacing:.02em;margin:0 0 0 4px;line-hei
 .navitem{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12.5px;color:#33333d;border-radius:999px;padding:2px 0 1px;min-width:0}
 .navitem .ic{width:min(52px,100%);height:30px;border-radius:999px;display:grid;place-items:center}
 .navitem svg{width:23px;height:23px}
-.navitem.on{color:#C97F0E}
-.navitem.on .ic{background:#E89B1C;color:#1c1c22}
+.navitem.on{color:#141F8A}
+.navitem.on .ic{background:#2F45FF;color:#1c1c22}
 .searchfab{pointer-events:auto;width:66px;border-radius:50%;background:#fff;box-shadow:0 6px 24px rgba(50,45,80,.16),0 1px 4px rgba(50,45,80,.08);
   display:grid;place-items:center;color:#1c1c22;flex:none;align-self:center;height:66px}
 .searchfab svg{width:27px;height:27px}
@@ -148,30 +148,30 @@ body.drawer-mode .toast{bottom:24px}
 .arow .chev{color:#C4C1D1;flex:none}
 .arow .chev svg{width:16px;height:16px}
 .bg-green{background:#4CAF6D}.bg-blue{background:#3E8FE0}.bg-pink{background:#E05D8A}.bg-purple{background:#8B6FD8}
-.bg-orange{background:#E89B1C}.bg-teal{background:#1FA8A0}.bg-gray{background:#8E8B9C}
+.bg-orange{background:#2F45FF}.bg-teal{background:#1FA8A0}.bg-gray{background:#8E8B9C}
 /* manage drawer */
 .seg{display:flex;background:#ECEAF1;border-radius:14px;padding:4px;gap:4px}
 .seg button{flex:1;border-radius:11px;padding:9px 0;font-size:14.5px;display:flex;align-items:center;justify-content:center;gap:6px;color:#55525f}
 .seg button svg{width:17px;height:17px}
-.seg button.on{background:#E89B1C;color:#fff;font-weight:600}
+.seg button.on{background:#2F45FF;color:#fff;font-weight:600}
 .mrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px 14px;min-height:56px}
 .mrow+.mrow{border-top:1px solid #F0EEF5}
 .mrow .mmid{flex:1;min-width:0}
 .mrow .mname{font-size:15.5px;font-weight:500}
 .mrow .mdesc{font-size:12.5px;color:#9b98a9;margin-top:2px;line-height:1.45}
-.mrow .check{color:#E89B1C;flex:none;width:22px;display:grid;place-items:center}
+.mrow .check{color:#2F45FF;flex:none;width:22px;display:grid;place-items:center}
 .mrow .check svg{width:19px;height:19px}
 .switch{width:50px;height:30px;border-radius:999px;background:#D8D5E2;position:relative;flex:none;transition:background .2s;min-height:30px}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);transition:left .2s}
-.switch.on{background:#E89B1C}
+.switch.on{background:#2F45FF}
 .switch.on::after{left:23px}
 .note{font-size:12.5px;color:#9b98a9;line-height:1.55;margin:9px 6px 0}
-.orange-text{color:#D9821E;font-weight:600}
+.orange-text{color:#2F45FF;font-weight:600}
 /* ---------- card current / avatar / more ---------- */
 .card,.rowcard{cursor:pointer}
-.card.current{box-shadow:inset 0 0 0 2px #E89B1C}
-.rowcard.current{box-shadow:inset 0 0 0 2px #E89B1C}
-.curbadge{display:inline-block;background:#E89B1C;color:#fff;font-size:11px;font-weight:600;
+.card.current{box-shadow:inset 0 0 0 2px #2F45FF}
+.rowcard.current{box-shadow:inset 0 0 0 2px #2F45FF}
+.curbadge{display:inline-block;background:#2F45FF;color:#fff;font-size:11px;font-weight:600;
   border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:2px;line-height:1.5}
 .tile{overflow:hidden}
 .tile img{width:100%;height:100%;object-fit:cover;display:block}
@@ -199,13 +199,13 @@ body.drawer-mode .toast{bottom:24px}
 .presets{display:flex;gap:8px;padding:12px;flex-wrap:wrap}
 .preset{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none}
 .preset svg{width:25px;height:25px}
-.preset.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #E89B1C}
+.preset.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #2F45FF}
 .field{margin:0 0 11px}
 .field label{display:block;font-size:13.5px;color:#8a8798;margin:0 6px 7px}
 .field input,.field select{width:100%;border:0;outline:0;font:inherit;font-size:15.5px;color:#1c1c22;
   background:#fff;border-radius:14px;padding:12px 16px;min-height:47px;appearance:none}
-.field input:focus,.field select:focus{box-shadow:inset 0 0 0 2px #E89B1C}
-.savebtn{width:100%;background:#E89B1C;color:#fff;font-size:16px;font-weight:600;
+.field input:focus,.field select:focus{box-shadow:inset 0 0 0 2px #2F45FF}
+.savebtn{width:100%;background:#2F45FF;color:#fff;font-size:16px;font-weight:600;
   border-radius:999px;padding:15px 0;margin-top:6px}
 .editavatar{display:flex;align-items:center;gap:14px;background:#fff;border-radius:18px;padding:12px 14px;margin-bottom:12px}
 .editavatar .tile{width:56px;height:56px;border-radius:16px}
@@ -236,7 +236,7 @@ body.drawer-mode .toast{bottom:24px}
 .field .hint{font-size:12.5px;color:#9b98a9;margin:6px 6px 0;line-height:1.5}
 /* ---------- 直播表单：粘贴链接、高级选项（直播频道/导入文件共用）、说明框 ---------- */
 .duobtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
-.duobtn{background:#F7E3C2;color:#C97F0E;border-radius:16px;padding:13px 0 11px;
+.duobtn{background:#E2E6FF;color:#141F8A;border-radius:16px;padding:13px 0 11px;
   display:flex;flex-direction:column;align-items:center;gap:6px;font-size:15px;font-weight:600;min-height:68px}
 .duobtn:active{background:#F3D8AC}
 .duobtn svg{width:23px;height:23px}
@@ -261,7 +261,7 @@ body.drawer-mode .toast{bottom:24px}
   padding:12px 0 4px;margin-top:14px}
 .formfoot .cancelbtn{flex:1;background:#fff;color:#1c1c22;font-size:16px;font-weight:500;
   border-radius:999px;padding:15px 0}
-.formfoot .addbtn{flex:1.35;background:#E89B1C;color:#fff;font-size:16px;font-weight:600;
+.formfoot .addbtn{flex:1.35;background:#2F45FF;color:#fff;font-size:16px;font-weight:600;
   border-radius:999px;padding:15px 0}
 .formfoot .addbtn[disabled]{opacity:.45}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -420,7 +420,7 @@ body.drawer-mode .toast{bottom:24px}
 var I = {
   play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 5.8v12.4c0 .8.9 1.3 1.6.9l9.6-6.2c.6-.4.6-1.4 0-1.8L10.1 4.9c-.7-.4-1.6.1-1.6.9Z"/></svg>',
   link:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 14.5a4.2 4.2 0 0 0 6 0l3-3a4.24 4.24 0 1 0-6-6l-1.5 1.5"/><path d="M14 9.5a4.2 4.2 0 0 0-6 0l-3 3a4.24 4.24 0 1 0 6 6l1.5-1.5"/></svg>',
-  clapper:'<svg viewBox="0 0 24 24"><g transform="rotate(-8 12 7)"><rect x="3" y="4.6" width="18" height="4.6" rx="1.4" fill="currentColor"/><path d="m6.2 4.6 2.4 4.6M11 4.6l2.4 4.6M15.8 4.6l2.4 4.6" stroke="#F4E9D2" stroke-width="1.7"/></g><rect x="3.4" y="10.6" width="17.2" height="9.4" rx="1.8" fill="currentColor"/><path d="M7 14.4h10M7 17.4h6.5" stroke="#F4E9D2" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  clapper:'<svg viewBox="0 0 24 24"><g transform="rotate(-8 12 7)"><rect x="3" y="4.6" width="18" height="4.6" rx="1.4" fill="currentColor"/><path d="m6.2 4.6 2.4 4.6M11 4.6l2.4 4.6M15.8 4.6l2.4 4.6" stroke="#E2E6FF" stroke-width="1.7"/></g><rect x="3.4" y="10.6" width="17.2" height="9.4" rx="1.8" fill="currentColor"/><path d="M7 14.4h10M7 17.4h6.5" stroke="#E2E6FF" stroke-width="1.7" stroke-linecap="round"/></svg>',
   tv:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"/><path d="m8.5 3.5 3.5 3.5 3.5-3.5"/></svg>',
   book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.7A1.7 1.7 0 0 0 5 19.7z"/><path d="M5 19.7A1.7 1.7 0 0 1 6.7 18H19v3H6.5A1.5 1.5 0 0 1 5 19.5z"/></svg>',
   layers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3.5 8.5 4.5L12 12.5 3.5 8z"/><path d="m4.5 12.5 7.5 4 7.5-4"/><path d="m4.5 16.5 7.5 4 7.5-4"/></svg>',
@@ -464,8 +464,7 @@ function displaySub(it){ return isCurrent(it) ? '当前使用' : it.sub; }
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
 function visibleItems(){
   var list = ITEMS.filter(function(it){
-    /* 有搜索词跨分类全库匹配，清空恢复原分类 */
-    if(!state.query && state.cat!=='all' && it.cat!==state.cat) return false;
+    if(state.cat!=='all' && it.cat!==state.cat) return false;
     if(state.query && it.name.toLowerCase().indexOf(state.query)<0) return false;
     return true;
   });
