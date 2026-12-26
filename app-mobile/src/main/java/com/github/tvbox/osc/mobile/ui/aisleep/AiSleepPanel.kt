@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -471,7 +472,7 @@ fun AiSleepPanel(
     }
 
     val scheme = MaterialTheme.colorScheme
-    // 横屏高度矮：对话区限高让位，输入框保底不被压扁；竖屏保持原样
+    // 横屏面板大小不变（撑满全高），对话区 weight 滚动让位，输入框保底不压扁；竖屏保持原样
     val landscape = LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
     ModalBottomSheet(
@@ -484,6 +485,7 @@ fun AiSleepPanel(
         Column(
             Modifier
                 .fillMaxWidth()
+                .then(if (landscape) Modifier.fillMaxHeight() else Modifier)
                 .imePadding()
                 .navigationBarsPadding(),
         ) {
@@ -579,7 +581,10 @@ fun AiSleepPanel(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = if (landscape) 70.dp else 220.dp, max = if (landscape) 190.dp else 430.dp)
+                    .then(
+                        if (landscape) Modifier.weight(1f)
+                        else Modifier.heightIn(min = 220.dp, max = 430.dp),
+                    )
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
