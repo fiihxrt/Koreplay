@@ -181,7 +181,17 @@ fun BadgeSpecsUnderLogo(session: PlayerSession, fileText: String, fullscreen: Bo
         BadgeStore.match(pack, fileText, stream, includeProvider = !cornerPlatform && BadgeStore.showPlatform)
     }
     if (clusters.isEmpty()) return
-    Box(Modifier.padding(start = 20.dp, top = 6.dp, bottom = bottomPadding)) {
+    // 与剧名 Logo 左缘对齐且吃安全区：横屏至少 32、竖屏 20，挖孔边再加，别贴边超出
+    val portrait = LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_PORTRAIT
+    val bars = WindowInsets.systemBars.asPaddingValues()
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val edge = maxOf(
+        maxOf(bars.calculateLeftPadding(LayoutDirection.Ltr), bars.calculateRightPadding(LayoutDirection.Ltr)),
+        maxOf(cutout.calculateLeftPadding(LayoutDirection.Ltr), cutout.calculateRightPadding(LayoutDirection.Ltr)),
+    )
+    val side = maxOf(if (edge > 0.dp) edge + 12.dp else 0.dp, if (portrait) 20.dp else 32.dp)
+    Box(Modifier.padding(start = side, top = 6.dp, bottom = bottomPadding)) {
         BadgeClusterRow(
             pack = pack,
             clusters = clusters,

@@ -1931,12 +1931,24 @@ private fun TmdbLogoWatermark(
     specsBelow: Boolean = false,
 ) {
     val onTop = corner == 1 || corner == 3
+    // 横竖屏吃安全区与规格徽章左缘对齐：横屏至少 32、竖屏 20，挖孔边再加
+    val portrait = LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_PORTRAIT
+    val bars = WindowInsets.systemBars.asPaddingValues()
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val edge = maxOf(
+        maxOf(bars.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+            bars.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)),
+        maxOf(cutout.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+            cutout.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)),
+    )
+    val side = maxOf(if (edge > 0.dp) edge + 12.dp else 0.dp, if (portrait) 20.dp else 32.dp)
     TmdbWatermarkLogo(
         logoUrl = logoUrl,
         height = TmdbStore.playerWatermarkSize.dp,
         opacity = TmdbStore.playerWatermarkAlpha / 100f,
         modifier = Modifier
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = side)
             .padding(top = if (onTop) statusTop + 24.dp else 0.dp, bottom = if (onTop || specsBelow) 0.dp else navBottom + 28.dp),
     )
 }
