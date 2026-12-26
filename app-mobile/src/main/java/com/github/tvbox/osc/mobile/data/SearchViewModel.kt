@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -335,6 +336,176 @@ class SearchViewModel : ViewModel() {
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+
+    // ---- AI陪睡搜源（直连单源快搜，不走搜索页状态） ----
+    // 根因（2026-12-26 真机）：旧写法借搜索页聚合状态 collect，搜索页的
+    // 只搜默认源/屏蔽源设置、批次调度与提前判完会让陪睡几秒就误判无源；
+    // 且用户明说站源（如我的鸭鸭）根本没被识别，全站搜把指定源淹了。
+
+    /** 站源名归一：去前缀标记（Cd/Cpy/Da/Prx 等）与标点空格，小写 */
+    private fun sleepNormName(name: String): String =
+        name.lowercase().replace(Regex("^(cd|cpy|da|prx|rec|upt|cfg|mus)\\s+"), "")
+            .filter { it.isLetterOrDigit() }
+
+    /** 按用户说的站源名解析站源；没指定返回空表（调用方走跨源） */
+    private fun sleepResolveSources(sourceName: String): List<com.github.tvbox.osc.bean.SourceBean> {
+        if (sourceName.isBlank()) return emptyList()
+        val wanted = sleepNormName(sourceName)
+        val beans = runCatching { ApiConfig.get().sourceBeanList.visibleSources() }
+            .getOrDefault(emptyList()).filter { it.isSearchable() }
+        val exact = beans.filter { sleepNormName(it.name.orEmpty()) == wanted }
+        if (exact.isNotEmpty()) return exact
+        return beans.filter {
+            val n = sleepNormName(it.name.orEmpty())
+            n.contains(wanted) || wanted.contains(n)
+        }
+    }
+
+    /** 片名匹配分：完全一致 > 包含 > 被包含；0 = 不匹配（防挂错剧） */
+    private fun sleepMatchScore(itemName: String, title: String): Int {
+        fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val name = norm(itemName)
+        val wanted = norm(title)
+        if (name.isEmpty() || wanted.isEmpty()) return 0
+        val base = wanted.replace(Regex("(第[一二三四五六七八九十0-9]+季|s[0-9]+)$"), "")
+        return when {
+            name == wanted -> 100
+            base.isNotEmpty() && name == base -> 90
+            name.contains(wanted) -> 80
+            base.length >= 2 && name.contains(base) -> 70
+            name.length >= 2 && wanted.contains(name) -> 60
+            else -> 0
+        }
+    }
+
+    /**
+     * AI陪睡按片名搜源：指定站源只搜该源；没指定跨源并发（我的鸭鸭与首页源优先）。
+     * 单源 12 秒超时、整体 30 秒，先命中先返回；不受搜索页只搜默认源/屏蔽设置影响。
+     */
+    suspend fun sleepSearch(title: String, sourceName: String = ""): VodItem? {
+        if (title.isBlank()) return null
+        val specified = sleepResolveSources(sourceName)
+        val beans = if (specified.isNotEmpty()) {
+            specified
+        } else if (sourceName.isNotBlank()) {
+            // 明说了站源但解析不到：不擅自换源，返回空让上层目录兜底/换一部
+            return null
+        } else {
+            val all = runCatching { ApiConfig.get().sourceBeanList.visibleSources() }
+                .getOrDefault(emptyList()).filter { it.isSearchable() }
+            val homeKey = runCatching { ApiConfig.get().homeSourceBean?.key.orEmpty() }.getOrDefault("")
+            all.sortedByDescending { bean ->
+                when {
+                    sleepNormName(bean.name.orEmpty()).contains("我的鸭鸭") -> 2
+                    bean.key == homeKey -> 1
+                    else -> 0
+                }
+            }
+        }
+        if (beans.isEmpty()) return null
+        // 搜词：原片名 + 去季后缀（鸭鸭剧名原样、可能带季）
+        val base = title.replace(Regex("(第[一二三四五六七八九十0-9]+季|\\s*[Ss][0-9]+)$"), "").trim()
+        val words = listOf(title, base).distinct().filter { it.isNotBlank() }
+        for (word in words) {
+            val hit = sleepSearchOnce(word, title, beans)
+            if (hit != null) return hit
+            if (specified.isEmpty()) break // 跨源只搜一轮原名，省时间换下一部
+        }
+        return null
+    }
+
+    private suspend fun sleepSearchOnce(
+        word: String,
+        title: String,
+        beans: List<com.github.tvbox.osc.bean.SourceBean>,
+    ): VodItem? = coroutineScope {
+        val semaphore = kotlinx.coroutines.sync.Semaphore(8)
+        val found = kotlinx.coroutines.CompletableDeferred<VodItem?>()
+        val jobs = beans.map { bean ->
+            launch {
+                semaphore.withPermit {
+                    val items = withTimeoutOrNull(12_000L) {
+                        runCatching { quickSearch(word, bean.key) }.getOrDefault(emptyList())
+                    }.orEmpty()
+                    val best = items
+                        .map { it to sleepMatchScore(it.name, title) }
+                        .filter { it.second > 0 }
+                        .maxByOrNull { it.second }?.first
+                    if (best != null && !found.isCompleted) found.complete(best)
+                }
+            }
+        }
+        val result = withTimeoutOrNull(30_000L) {
+            // 全部搜完还没命中就别等满 30 秒
+            launch {
+                jobs.forEach { it.join() }
+                if (!found.isCompleted) found.complete(null)
+            }
+            found.await()
+        }
+        jobs.forEach { it.cancel() }
+        result
+    }
+
+    /**
+     * 目录兜底挑片：AI 挑的片名在库里都没有时，直接从站源分类目录里挑真有的。
+     * 指定站源从该源挑；没指定从「我的鸭鸭」按类型分类挑（日番/美剧/国际电影…）。
+     * 避开历史/收藏与成人分类，随机页随机一部，不造假条目。
+     */
+    suspend fun sleepCatalogPick(
+        kindLabel: String,
+        domestic: Boolean,
+        sourceName: String = "",
+        avoidTitles: List<String> = emptyList(),
+    ): VodItem? {
+        val specified = sleepResolveSources(sourceName)
+        val bean = specified.firstOrNull()
+            ?: runCatching { ApiConfig.get().sourceBeanList.visibleSources() }
+                .getOrDefault(emptyList())
+                .firstOrNull { sleepNormName(it.name.orEmpty()).contains("我的鸭鸭") }
+            ?: return null
+        val classNames = when {
+            kindLabel.contains("动漫") -> if (domestic) listOf("国漫", "动漫", "日番") else listOf("日番", "动漫")
+            kindLabel.contains("电视剧") -> if (domestic) listOf("国剧", "电视剧") else listOf("美剧", "外剧", "电视剧")
+            else -> if (domestic) listOf("国产电影", "国剧", "电影") else listOf("国际电影", "电影", "美剧")
+        }
+        val sortSource = SourceViewModel()
+        val sortXml = sortSource.sortResult.request {
+            withContext(Dispatchers.IO) { sortSource.getSort(bean.key) }
+        } ?: return null
+        val classes = sortXml.classes?.sortList.orEmpty()
+            .filter { c -> listOf("里番", "音乐", "MV", "短剧").none { c.name.orEmpty().contains(it) } }
+        val target = classNames.firstNotNullOfOrNull { wanted ->
+            classes.firstOrNull { it.name.orEmpty().contains(wanted) }
+        } ?: classes.firstOrNull() ?: return null
+        val avoid = avoidTitles.map { it.trim() }.toSet()
+        // 随机页试 3 页，挑到不在历史/收藏里的
+        val pages = (1..6).shuffled().take(3)
+        for (page in pages) {
+            val listSource = SourceViewModel()
+            val xml = listSource.listResult.request {
+                withContext(Dispatchers.IO) {
+                    listSource.getList(bean.key, target.id.orEmpty(), page, emptyMap())
+                }
+            } ?: continue
+            val items = xml.movie?.videoList.orEmpty()
+                .filter { !it.id.isNullOrBlank() && it.tag != "folder" }
+                .map { video ->
+                    VodItem(
+                        id = video.id.orEmpty(), name = video.name.orEmpty(),
+                        pic = video.pic.orEmpty(), note = video.note.orEmpty(),
+                        year = video.year, type = video.type.orEmpty(),
+                        area = video.area.orEmpty(), sourceKey = bean.key,
+                        tag = video.tag.orEmpty(), action = video.action,
+                        des = video.des.orEmpty(), score = video.score.orEmpty(),
+                    )
+                }
+                .filter { it.name.isNotBlank() && it.name.trim() !in avoid }
+            if (items.isNotEmpty()) return items.random()
+        }
+        return null
     }
 
     /** 离开搜索页时暂停 */

@@ -44,6 +44,8 @@ data class SleepIntent(
     val domestic: Boolean,
     /** 用户话里剩下的具体要求/关键词（听书搜故事、影视给大模型参考） */
     val keyword: String,
+    /** 用户明说的站源名（如「站源我的鸭鸭」）；空 = 没指定，跨源搜 */
+    val sourceName: String = "",
 ) {
     /** 推荐地区口径：默认国外，明说国产才国产 */
     val regionLabel: String
@@ -59,6 +61,8 @@ data class SleepIntent(
 /** 解析陪睡指令：类型 + 是否明说国产 + 剩余关键词。纯函数，可桩测。 */
 fun parseSleepIntent(raw: String): SleepIntent {
     val text = raw.trim()
+    // 指定站源：「站源我的鸭鸭」「在我的鸭鸭里找」「用木偶」——明说就只在该源找
+    val sourceName = extractSleepSourceName(text)
     val domestic = listOf("国产", "国内", "国剧", "中国").any { text.contains(it) }
     val kind = when {
         listOf("听书", "有声书", "有声", "讲个故事", "讲故事", "睡前故事", "听故事", "听小说", "小说", "故事")
@@ -69,14 +73,44 @@ fun parseSleepIntent(raw: String): SleepIntent {
         else -> SleepKind.Movie
     }
     var keyword = text
+    if (sourceName.isNotBlank()) {
+        keyword = keyword.replace("站源$sourceName", " ").replace(sourceName, " ")
+    }
     listOf(
+        "站源", "在里面找", "里面找",
         "推荐一部", "推荐一个", "推荐", "找一部", "找一个", "来一部", "来一个", "放一部", "播一部",
         "陪睡", "睡前", "我想", "我要", "帮我", "给我", "请", "一部", "一个", "的",
         "电影", "电视剧", "动漫", "日漫", "美剧", "韩剧", "国产剧", "国产", "欧美", "听书",
         "讲个故事", "讲故事", "听故事", "故事", "后台播放", "后台听", "后台",
     ).forEach { keyword = keyword.replace(it, " ") }
     keyword = keyword.replace(Regex("\\s+"), " ").trim(' ', '，', '。', '、')
-    return SleepIntent(kind, domestic, keyword)
+    return SleepIntent(kind, domestic, keyword, sourceName)
+}
+
+/**
+ * 抽指定站源名：先认已知别名（我的鸭鸭最常用），再认「站源X / 在X里 / 用X」句式。
+ * 抽不到返回空（跨源搜）。纯函数，可桩测。
+ */
+fun extractSleepSourceName(text: String): String {
+    val aliases = listOf(
+        "我的鸭鸭", "鸭鸭影视", "GDrile热播", "热播", "木偶", "玩偶", "蜡笔", "闪电",
+        "多多", "欧歌", "花卷", "蜗牛", "人人", "观影", "红果", "哔哩",
+    )
+    // 明说站源语境才认别名，避免片名里带词误判
+    val hasSourceContext = listOf("站源", "在", "用", "从", "里找", "里面").any { text.contains(it) }
+    if (hasSourceContext) {
+        aliases.firstOrNull { text.contains(it) }?.let { return it }
+    }
+    val patterns = listOf(
+        Regex("站源[：:\\s]*([^\\s，,。；;]+)"),
+        Regex("在([^\\s，,。；;]{2,10}?)(?:里|里面|中)(?:找|搜|播|放)?"),
+        Regex("用([^\\s，,。；;]{2,10}?)(?:找|搜|播|放)"),
+    )
+    for (pattern in patterns) {
+        val hit = pattern.find(text)?.groupValues?.get(1)?.trim().orEmpty()
+        if (hit.isNotBlank() && hit !in listOf("站源", "里面", "这里")) return hit
+    }
+    return ""
 }
 
 object AiSleepStore {
@@ -159,6 +193,29 @@ object AiSleepStore {
         armedTitle = ""
     }
 
+    /** 正在陪睡的播放器注册的停止回调（影视 PlayerSession / 听书 AiSleepAudio） */
+    @Volatile
+    private var stopper: (() -> Unit)? = null
+
+    fun registerStopper(stop: () -> Unit) {
+        stopper = stop
+    }
+
+    fun clearStopper(stop: (() -> Unit)? = null) {
+        if (stop == null || stopper === stop) stopper = null
+    }
+
+    /**
+     * 停止陪睡：立刻停播（影视/听书都停）、清陪睡状态、精灵退出睡觉态。
+     * 上次陪睡记录保留，「继续陪睡」还能续。
+     */
+    fun requestStop() {
+        val stop = stopper
+        stopper = null
+        runCatching { stop?.invoke() }
+        finished()
+    }
+
     /** 上次陪睡（继续陪睡优先续这个；播完清掉） */
     data class LastSleep(
         val kind: SleepKind,
@@ -221,12 +278,15 @@ object AiSleepStore {
  * 陪睡候选片名：配了大模型走大模型（AI总开关关了不调），
  * 没配走 TMDB discover 真数据按地区口径挑，不造假片名。
  */
-suspend fun sleepCandidateTitles(
+/** 陪睡候选：片名 + 一句理由（海报卡展示） */
+data class SleepCandidate(val title: String, val reason: String)
+
+suspend fun sleepCandidates(
     intent: SleepIntent,
     userText: String,
     historyTitles: List<String> = emptyList(),
     favoriteTitles: List<String> = emptyList(),
-): List<String> {
+): List<SleepCandidate> {
     if (HubAiStore.configured && HubAiStore.enabled) {
         val region = when {
             intent.domestic -> "国产（中国大陆）"
@@ -241,6 +301,9 @@ suspend fun sleepCandidateTitles(
             append("陪睡选片偏安静治愈、剧情、喜剧、日常，节奏舒缓；")
             append("不推恐怖、惊悚、血腥、大场面动作片，睡前听着不能吓人也不能太吵。")
             if (intent.keyword.isNotBlank()) append("用户额外要求：${intent.keyword}，尽量满足。")
+            if (intent.sourceName.isNotBlank()) {
+                append("用户指定只在站源「${intent.sourceName}」里找，优先推热门、经典、完结的，冷门老番库里大概率没有。")
+            }
             val avoid = (historyTitles + favoriteTitles).distinct().take(40)
             if (avoid.isNotEmpty()) {
                 append("避开用户最近观看和收藏里已有的，不要重复推：")
@@ -256,12 +319,15 @@ suspend fun sleepCandidateTitles(
             temperature = 0.8,
         )
         val avoidSet = (historyTitles + favoriteTitles).map { it.trim() }.toSet()
-        val titles = parseHubAiPicks(reply).map { it.title }
-            .filter { it.isNotBlank() && it.trim() !in avoidSet }.distinct()
-        if (titles.isNotEmpty()) return titles
+        val picks = parseHubAiPicks(reply)
+            .filter { it.title.isNotBlank() && it.title.trim() !in avoidSet }
+            .distinctBy { it.title.trim() }
+            .map { SleepCandidate(it.title.trim(), it.reason.ifBlank { "安静治愈，适合睡前听" }) }
+        if (picks.isNotEmpty()) return picks
         throw IllegalStateException("大模型没有给出片名")
     }
     return tmdbSleepTitles(intent, historyTitles + favoriteTitles)
+        .map { SleepCandidate(it, "${intent.regionLabel}${intent.kind.label}，节奏舒缓适合睡前听") }
 }
 
 /** 未配大模型兜底：TMDB discover 按地区/类型真挑片 */

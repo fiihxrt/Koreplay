@@ -486,3 +486,20 @@ fun AiSleepElfOverlay(onTap: () -> Unit) {
         }
     }
 }
+
+/** 精灵头像（陪睡聊天面板顶部 / 海报拿不到时占位）：同一套 3D 渲染小尺寸 */
+@Composable
+fun AiSleepElfAvatar(modifier: Modifier = Modifier) {
+    val kind = if (AiSleepStore.elf == ElfKind.Off) ElfKind.Sheep else AiSleepStore.elf
+    val sleeping = AiSleepStore.playingTitle.isNotBlank()
+    var glView by remember { androidx.compose.runtime.mutableStateOf<ElfGlView?>(null) }
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx -> ElfGlView(ctx).also { glView = it; it.startTicking() } },
+        update = { view ->
+            view.renderer.kind = kind
+            view.renderer.sleeping = sleeping
+        },
+        onRelease = { view -> view.stopTicking() },
+    )
+}

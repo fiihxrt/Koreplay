@@ -603,6 +603,8 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
             audioModeOverridden = true
             audioOnly = true
             updateBackgroundPlayback(true)
+            // 面板「停止陪睡」按钮经 AiSleepStore 回调到这里立刻停播
+            com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.registerStopper { stopSleepPlayback() }
         }
         applyAudioOnlyView()
         message = ""
@@ -834,8 +836,22 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         sleepStopAtEnd = false
         runCatching { videoView.pause() }
         BackgroundPlaybackService.disable(appContext, this)
+        com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.clearStopper()
         com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.finishLastSleep()
         message = "陪睡播完，已自动停止"
+    }
+
+    /**
+     * 手动停止陪睡（面板按钮/通知栏停止）：立刻停播、关后台、清陪睡状态、
+     * 精灵退出睡觉态；上次陪睡记录保留，「继续陪睡」还能续。
+     */
+    fun stopSleepPlayback() {
+        sleepStopAtEnd = false
+        runCatching { videoView.pause() }
+        updateBackgroundPlayback(false)
+        BackgroundPlaybackService.disable(appContext, this)
+        com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.finished()
+        message = "陪睡已停止"
     }
 
     /** 切到后台（且没开后台播放、没进小窗）时暂停，回前台接着播 */

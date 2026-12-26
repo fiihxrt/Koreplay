@@ -281,9 +281,16 @@ internal class BackgroundPlaybackService : Service() {
     }
 
     private fun stopPlayback() {
-        activePlayer()?.let {
-            it.pause()
-            it.disableBackground()
+        // 陪睡播放：通知栏停止要真停陪睡（清状态、精灵醒），不只是暂停
+        val session = synchronized(stateLock) { player }
+        if (session != null && session.sleepStopAtEnd) {
+            session.stopSleepPlayback()
+        } else {
+            activePlayer()?.let {
+                it.pause()
+                it.disableBackground()
+            }
+            com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.requestStop()
         }
         stopIfIdle()
     }
@@ -308,6 +315,11 @@ internal class BackgroundPlaybackService : Service() {
                 actionIntent(ACTION_TOGGLE, 2),
             )
             .addAction(android.R.drawable.ic_media_next, if (player?.live == true) "下一台" else "下一集", actionIntent(ACTION_NEXT, 3))
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                if (com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.playingTitle.isNotBlank()) "停止陪睡" else "停止",
+                actionIntent(ACTION_STOP, 4),
+            )
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSession.sessionToken)
@@ -508,5 +520,20 @@ internal class BackgroundPlaybackService : Service() {
         }
 
         private fun activePlayer(): Target? = target
+
+        /** 面板「停止陪睡」：停当前后台播放并清陪睡状态（影视/听书都停） */
+        fun stopActive(context: Context) {
+            val session = synchronized(stateLock) { player }
+            if (session != null && session.sleepStopAtEnd) {
+                session.stopSleepPlayback()
+            } else {
+                target?.let {
+                    runCatching { it.pause() }
+                    runCatching { it.disableBackground() }
+                }
+            }
+            com.github.tvbox.osc.mobile.ui.aisleep.AiSleepStore.requestStop()
+            service?.stopIfIdle()
+        }
     }
 }

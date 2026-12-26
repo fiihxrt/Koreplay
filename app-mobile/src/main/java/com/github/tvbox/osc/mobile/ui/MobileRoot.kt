@@ -2211,30 +2211,17 @@ fun MobileRoot() {
         com.github.tvbox.osc.mobile.ui.aisleep.AiSleepPanel(
             historyTitles = libraryState.history.take(20).map { it.vodInfo.name.orEmpty() }.filter { it.isNotBlank() },
             favoriteTitles = libraryState.favorites.take(20).map { it.name }.filter { it.isNotBlank() },
-            searchTitle = { title ->
-                // 跨站源搜片名：等聚合结果里出现同名（归一化包含）或超时，搜不到换一部
-                searchVm.search(title)
-                val wanted = com.github.tvbox.osc.mobile.ui.tmdb.normalizeAutoBindName(title)
-                var hit: VodItem? = null
-                kotlinx.coroutines.withTimeoutOrNull(25_000L) {
-                    searchVm.state.collect { state ->
-                        val match = state.aggregated.firstOrNull { item ->
-                            val name = com.github.tvbox.osc.mobile.ui.tmdb.normalizeAutoBindName(item.name)
-                            name == wanted || name.contains(wanted) || wanted.contains(name)
-                        }
-                        if (match != null) {
-                            hit = match
-                            throw kotlinx.coroutines.CancellationException("found")
-                        }
-                        if (!state.searching && state.keyword == title && state.results.isNotEmpty() &&
-                            state.results.values.none { it.loading }
-                        ) {
-                            throw kotlinx.coroutines.CancellationException("done")
-                        }
-                    }
-                }
-                searchVm.pauseSearch()
-                hit
+            searchTitle = { title, sourceName ->
+                // 直连单源快搜（指定站源只搜该源），不借搜索页聚合状态：
+                // 旧写法被搜索页只搜默认源/批次调度误判无源（2026-12-26 真机）
+                searchVm.sleepSearch(title, sourceName)
+            },
+            catalogPick = { kindLabel, domestic, sourceName ->
+                searchVm.sleepCatalogPick(
+                    kindLabel, domestic, sourceName,
+                    avoidTitles = libraryState.history.map { it.vodInfo.name.orEmpty() } +
+                        libraryState.favorites.map { it.name },
+                )
             },
             onOpenItem = { item -> openPlaybackItem(item) },
             recentItem = libraryState.history
