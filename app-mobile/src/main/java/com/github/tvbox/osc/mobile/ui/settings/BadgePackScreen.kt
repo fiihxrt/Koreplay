@@ -370,11 +370,8 @@ private fun BadgeSwitchRow(
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = BadgeOrange,
-                    checkedBorderColor = BadgeOrange,
-                ),
+                // 与字幕描边等现有设置开关同色（钴蓝 primary）
+                colors = settingsSwitchColors(),
             )
         },
     )
