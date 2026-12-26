@@ -19,6 +19,13 @@ the previous catalog published) and the host version did not increase,
 every plugin must therefore ALSO pass against that previous host.
 Shipping a plugin that needs new host symbols requires bumping
 hostVersion (and binding minHostVersion to it) in the same batch.
+
+The plugin glob must be recursive and an empty result must fail
+(2026-12-26 ui 1.0.36 incident): plugin packages land nested under
+mobile-plugins/<variant>/<id>/<abi>/, so a flat "*.koreplugin" glob
+matched 0 files, ran 0 subset checks and passed, shipping a ui that
+imported SequencesKt.count(Sequence) which the published host 1.0.35
+build had stripped. A gate that checks nothing is a failed gate.
 """
 import base64
 import glob
@@ -106,11 +113,21 @@ def main():
                     f"-{len(prev[0] - host_exports)} symbols); devices "
                     "will not receive this host build"
                 )
-    elif opts.get("previous-host"):
-        print("WARN previous host APK not found, skipping previous-host check")
+    elif "previous-host" in opts:
+        # The workflow always passes --previous-host; an empty/missing
+        # value means the previous catalog host could not be located and
+        # the previous-host check would silently not run. Fail instead.
+        print(
+            "FAIL --previous-host given but not a file: "
+            f"{opts.get('previous-host')!r}; cannot verify plugins "
+            "against the host devices still run"
+        )
+        sys.exit(1)
 
     plugins = {}
-    for path in sorted(glob.glob(os.path.join(plugin_dir, "*.koreplugin"))):
+    for path in sorted(
+        glob.glob(os.path.join(plugin_dir, "**", "*.koreplugin"), recursive=True)
+    ):
         with zipfile.ZipFile(path) as z:
             manifest = json.loads(z.read("plugin.json"))
         plugins.setdefault(manifest["pluginId"], []).append((path, manifest))
@@ -160,6 +177,13 @@ def main():
         )
         sys.exit(1)
     total = sum(len(v) for v in plugins.values())
+    if total == 0 or checked == 0:
+        print(
+            f"FAIL plugin contract self-test checked nothing: {total} "
+            f"plugin files under {plugin_dir}, {checked} subset checks; "
+            "refusing to pass an empty gate"
+        )
+        sys.exit(1)
     print(f"plugin contract self-test ok: {total} plugin files, {checked} subset checks, missing 0")
 
 

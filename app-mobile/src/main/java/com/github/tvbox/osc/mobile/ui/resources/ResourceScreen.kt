@@ -454,7 +454,11 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
         }
     }
     fun countChannels(text: String): Int {
-        val ext = Regex("#EXTINF").findAll(text).count()
+        // toList().size, not Sequence.count(): the published host 1.0.35
+        // build R8-stripped SequencesKt.count(Sequence), so ui 1.0.36
+        // importing it was rejected on device (2026-12-26). toList is in
+        // that host's exports.
+        val ext = Regex("#EXTINF").findAll(text).toList().size
         if (ext > 0) return ext
         return text.lines().count { Regex("[,，]\\s*(https?|rtmp|rtsp)://").containsMatchIn(it) }
     }
