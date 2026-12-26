@@ -766,15 +766,20 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                         }
                     }, "Native")
                     webView = this
-                    // 资源页 HTML 在 ui 插件包 assets 里，插件资源只挂载进
-                    // Application 的 AssetManager（见 DmFontIcon 同款坑）；
-                    // WebView 用 Activity context loadUrl android_asset 只看
-                    // 本体 APK，真机报 ERR_FILE_NOT_FOUND。照 GD漫画/GD刷刷
-                    // 写法：applicationContext.assets 读出原文再 loadData，
-                    // base 保留 android_asset 目录让相对引用与 origin 不变。
+                    // 资源页 HTML 照 GD刷刷 ShuaAssets / GD漫画 ComicAssets
+                    // 写法 gzip+base64 嵌入代码（ResourceAssets），解码原文
+                    // 再 loadData，base 保留 android_asset 目录让相对引用与
+                    // origin 不变。不要改回 assets：ui 1.0.37 loadUrl
+                    // android_asset 只看本体 APK 报 ERR_FILE_NOT_FOUND，
+                    // 1.0.38 applicationContext.assets.open 真机也抛异常，
+                    // 插件包 assets 在 AssetManager 里读不到，两次实测。
                     val html = runCatching {
-                        ctx.applicationContext.assets.open("resources/index.html")
-                            .use { it.readBytes().toString(Charsets.UTF_8) }
+                        val gz = android.util.Base64.decode(
+                            ResourceAssets.INDEX_GZ_B64.joinToString(""),
+                            android.util.Base64.DEFAULT,
+                        )
+                        java.util.zip.GZIPInputStream(gz.inputStream())
+                            .readBytes().toString(Charsets.UTF_8)
                     }.getOrNull()
                     if (html != null) {
                         loadDataWithBaseURL(
@@ -785,7 +790,7 @@ fun ResourceScreen(onApplied: () -> Unit, apiVm: ApiConfigViewModel = viewModel(
                         loadDataWithBaseURL(
                             null,
                             "<meta charset=utf-8><body style='font-family:sans-serif;padding:24px'>" +
-                                "<h3>资源页加载失败</h3><p>resources/index.html 不在界面插件包里，" +
+                                "<h3>资源页加载失败</h3><p>资源页嵌入件解码失败，" +
                                 "请更新界面插件后重试。</p></body>",
                             "text/html", "utf-8", null,
                         )

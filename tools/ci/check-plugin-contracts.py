@@ -38,8 +38,18 @@ existed in the ui package and every contract check passed. Therefore:
 a loadUrl("file:///android_asset/<path>") literal must name a file in
 the host APK assets, and every other android_asset / assets.open /
 createFromAsset literal must exist in the host or some plugin package.
-Plugin HTML must be read through applicationContext.assets and fed to
-loadDataWithBaseURL (the GD漫画/GD刷刷 pattern), never loadUrl'd.
+
+That was still not enough (2026-12-26 ui 1.0.38 incident): reading the
+resource page through applicationContext.assets.open threw on device
+too, even though assets/resources/index.html was registered in the ui
+package manifest. Plugin package assets are not reliably readable
+through AssetManager at all. Plugin HTML must therefore be embedded in
+code as gzip+base64 and decoded at runtime (the ShuaAssets/ComicAssets
+pattern), never read from assets. The resource page payload
+(ResourceAssets.INDEX_GZ_B64) must decode byte-for-byte to
+app-mobile/src/main/assets/resources/index.html, and any assets.open /
+createFromAsset / android_asset reference to resources/index.html
+fails this gate.
 """
 import base64
 import glob
@@ -126,9 +136,10 @@ def asset_failures(apk, plugins, source_dir):
                     failures.append(
                         f"{path}: loadUrl android_asset {match.group(1)} is in {where}, "
                         "not the host APK; a WebView on the Activity context cannot "
-                        "resolve plugin assets (mounted only into the Application "
-                        "AssetManager) and dies with ERR_FILE_NOT_FOUND. Read it via "
-                        "applicationContext.assets and loadDataWithBaseURL instead."
+                        "resolve plugin assets and dies with ERR_FILE_NOT_FOUND. "
+                        "Embed the HTML in code (gzip+base64, ShuaAssets pattern) "
+                        "and loadDataWithBaseURL instead; assets.open of plugin "
+                        "assets throws on device too (ui 1.0.38)."
                     )
             for match in re.finditer(r'"file:///android_asset/([^"$]+)"', text):
                 refs += 1
@@ -148,6 +159,53 @@ def asset_failures(apk, plugins, source_dir):
                             f"{path}: asset {match.group(1)} exists in neither "
                             "the host APK nor any plugin package"
                         )
+            # The resource page must never be read from assets again:
+            # loadUrl android_asset died in ui 1.0.37 and assets.open
+            # threw on device in ui 1.0.38, both with the file present
+            # in the ui package. It ships embedded (ResourceAssets).
+            if name != "ResourceAssets.kt" and re.search(
+                    r'(assets\.open|createFromAsset|android_asset/)'
+                    r'[^\n]*resources/index\.html', text):
+                refs += 1
+                failures.append(
+                    f"{path}: resource page referenced through assets; "
+                    "plugin package assets are not readable on device "
+                    "(ui 1.0.37/1.0.38). Use the embedded "
+                    "ResourceAssets payload instead."
+                )
+    # Embedded resource page payload must decode to the source file
+    # byte-for-byte; an empty or stale payload is a failed gate.
+    refs += 1
+    embedded = os.path.join(
+        source_dir, "com/github/tvbox/osc/mobile/ui/resources",
+        "ResourceAssets.kt")
+    source_html = os.path.normpath(os.path.join(
+        source_dir, "..", "assets", "resources", "index.html"))
+    if not os.path.isfile(embedded):
+        failures.append(
+            f"embedded resource page missing: {embedded} not found; "
+            "the resource page would have nothing to load")
+    elif not os.path.isfile(source_html):
+        failures.append(
+            f"resource page source missing: {source_html} not found; "
+            "cannot verify the embedded payload")
+    else:
+        with open(embedded, encoding="utf-8") as fh:
+            chunks = re.findall(r'"([A-Za-z0-9+/=]+)"', fh.read())
+        try:
+            decoded = gzip.decompress(base64.b64decode("".join(chunks)))
+        except Exception as error:
+            failures.append(
+                f"{embedded}: embedded payload does not decode: {error}")
+        else:
+            with open(source_html, "rb") as fh:
+                expected = fh.read()
+            if decoded != expected:
+                failures.append(
+                    f"{embedded}: embedded payload decodes to "
+                    f"{len(decoded)} bytes, source {source_html} is "
+                    f"{len(expected)} bytes; regenerate ResourceAssets "
+                    "from the source file")
     return failures, refs
 
 
