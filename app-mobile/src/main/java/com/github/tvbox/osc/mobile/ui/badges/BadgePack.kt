@@ -16,6 +16,9 @@ import com.orhanobut.hawk.Hawk
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,6 +33,8 @@ data class BadgeFilter(
     val groupId: String,
     val image: String,
     val enabled: Boolean = true,
+    /** 自定义包图片的原始远程地址：本地没预下载时按需加载（Coil 缓存），不假图。 */
+    val remoteImage: String = "",
 ) {
     val regex: Regex? by lazy {
         runCatching {
@@ -45,6 +50,8 @@ data class BadgePackInfo(
     val subtitle: String,
     val builtin: Boolean,
     val sourceUrl: String = "",
+    /** 安装结果说明（预下载/失败/按需数量），只在刚装完时有值。 */
+    val installNote: String = "",
 )
 
 data class LoadedBadgePack(
@@ -157,6 +164,13 @@ object BadgeStore {
         return bmp
     }
 
+    /** 自定义包本地图片文件（预下载到的），没有返回 null，调用方改走 remoteImage 按需加载。 */
+    fun imageFile(context: Context, pack: LoadedBadgePack, filter: BadgeFilter): File? {
+        if (pack.info.builtin || filter.image.isBlank()) return null
+        return File(customRoot(context), "${pack.info.id}/images/${filter.image}")
+            .takeIf { it.isFile && it.length() > 0 }
+    }
+
     private val bitmapCache = HashMap<String, ImageBitmap>()
 
     private fun readAsset(context: Context, path: String): ByteArray? {
@@ -174,6 +188,7 @@ object BadgeStore {
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
         .build()
 
     private fun download(url: String): ByteArray {
@@ -185,17 +200,29 @@ object BadgeStore {
     }
 
     /** 粘贴链接安装：.zip 包或 Nuvio .json 包。失败抛异常，调用方 toast 真报错。 */
-    fun installFromUrl(context: Context, url: String): BadgePackInfo {
+    fun installFromUrl(
+        context: Context,
+        url: String,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+        isCancelled: () -> Boolean = { false },
+    ): BadgePackInfo {
         val clean = url.trim()
         if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
             throw IllegalArgumentException("链接要以 http:// 或 https:// 开头")
         }
+        if (isCancelled()) throw CancellationException("已取消安装")
         val bytes = download(clean)
-        return installBytes(context, bytes, sourceUrl = clean, fallbackName = nameFromUrl(clean))
+        return installBytes(context, bytes, sourceUrl = clean, fallbackName = nameFromUrl(clean), onProgress = onProgress, isCancelled = isCancelled)
     }
 
-    fun installFromFile(context: Context, bytes: ByteArray, fileName: String): BadgePackInfo =
-        installBytes(context, bytes, sourceUrl = "", fallbackName = fileName.substringBeforeLast('.'))
+    fun installFromFile(
+        context: Context,
+        bytes: ByteArray,
+        fileName: String,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+        isCancelled: () -> Boolean = { false },
+    ): BadgePackInfo =
+        installBytes(context, bytes, sourceUrl = "", fallbackName = fileName.substringBeforeLast('.'), onProgress = onProgress, isCancelled = isCancelled)
 
     fun update(context: Context, info: BadgePackInfo): BadgePackInfo {
         if (info.sourceUrl.isBlank()) throw IllegalStateException("这个包是文件导入的，没有更新地址")
@@ -222,6 +249,8 @@ object BadgeStore {
         sourceUrl: String,
         fallbackName: String,
         forceId: String? = null,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+        isCancelled: () -> Boolean = { false },
     ): BadgePackInfo {
         val isZip = bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
         val id = forceId ?: ("custom-" + sha1(sourceUrl.ifBlank { fallbackName + bytes.size }).take(10))
@@ -259,20 +288,79 @@ object BadgeStore {
                 ?: throw IllegalArgumentException("徽章包 JSON 解析失败")
             val filters = parseFilters(jsonText)
             if (filters.isEmpty()) throw IllegalArgumentException("徽章包里没有可用的徽章规则")
-            // 图片：zip 里已有的用本地；json 包按 imageURL 下载缓存到本机
+            // 图片：zip 里已有的用本地。远程图只并行预下载播放器规格组（上限 160 张），
+            // 其余保留远程地址按需加载（Coil 磁盘缓存）——上千张的包全量预下会卡死导入。
+            if (isCancelled()) throw CancellationException("已取消安装")
             val rewritten = JSONArray()
-            var downloaded = 0
             for (f in filters) {
-                val local = f.image.substringAfterLast('/').substringBefore('?')
-                val target = File(tmpImages, local)
-                if (!target.isFile && (f.image.startsWith("http://") || f.image.startsWith("https://"))) {
-                    runCatching { target.writeBytes(download(f.image)); downloaded++ }
+                val remote = f.remoteImage.ifBlank {
+                    f.image.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: ""
                 }
                 rewritten.put(
                     JSONObject()
                         .put("id", f.id).put("name", f.name).put("pattern", f.pattern)
-                        .put("groupId", f.groupId).put("imageURL", local).put("isEnabled", f.enabled),
+                        .put("groupId", f.groupId).put("imageURL", f.image)
+                        .put("remoteImageURL", remote).put("isEnabled", f.enabled),
                 )
+            }
+            val prefetch = filters
+                .filter { canonicalGroup(it.groupId) in SPEC_GROUPS }
+                .mapNotNull { f ->
+                    val remote = f.remoteImage.ifBlank {
+                        f.image.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: ""
+                    }
+                    if (remote.isBlank() || f.image.isBlank()) null else remote to File(tmpImages, f.image)
+                }
+                .filter { !it.second.isFile }
+                .distinctBy { it.first }
+                .take(160)
+            val deferred = filters.count { f ->
+                val remote = f.remoteImage.ifBlank {
+                    f.image.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: ""
+                }
+                remote.isNotBlank() && !File(tmpImages, f.image).isFile &&
+                    prefetch.none { it.first == remote }
+            }
+            var downloaded = 0
+            var failed = 0
+            if (prefetch.isNotEmpty()) {
+                onProgress(0, prefetch.size)
+                val pool = Executors.newFixedThreadPool(12)
+                try {
+                    val futures = prefetch.map { (remote, target) ->
+                        pool.submit<Boolean> {
+                            runCatching { target.writeBytes(download(remote)); true }.getOrDefault(false)
+                        }
+                    }
+                    val deadline = System.currentTimeMillis() + 90_000
+                    var done = 0
+                    while (done < futures.size) {
+                        if (isCancelled()) {
+                            futures.forEach { it.cancel(true) }
+                            throw CancellationException("已取消安装")
+                        }
+                        if (System.currentTimeMillis() > deadline) {
+                            futures.forEach { if (!it.isDone) it.cancel(true) }
+                            break
+                        }
+                        done = futures.count { it.isDone }
+                        onProgress(done, futures.size)
+                        if (done < futures.size) Thread.sleep(120)
+                    }
+                    for (fut in futures) {
+                        if (fut.isDone && !fut.isCancelled && runCatching { fut.get() }.getOrDefault(false)) downloaded++
+                        else failed++
+                    }
+                    onProgress(futures.size, futures.size)
+                } finally {
+                    pool.shutdownNow()
+                    pool.awaitTermination(3, TimeUnit.SECONDS)
+                }
+            }
+            val installNote = buildString {
+                if (prefetch.isNotEmpty()) append("规格图预下载 $downloaded/${prefetch.size}")
+                if (failed > 0) append(if (isEmpty()) "预下载失败 $failed 张" else "，失败 $failed 张")
+                if (deferred > 0) append(if (isEmpty()) "其余 $deferred 张按需下载" else "，其余 $deferred 张按需下载")
             }
             val packJson = JSONObject()
                 .put("groups", root.optJSONArray("groups") ?: JSONArray())
@@ -291,7 +379,7 @@ object BadgeStore {
             packCache.remove(id)
             bitmapCache.keys.removeAll { it.startsWith(id + "/") }
             revision++
-            return BadgePackInfo(id, name, subtitle, builtin = false, sourceUrl = sourceUrl)
+            return BadgePackInfo(id, name, subtitle, builtin = false, sourceUrl = sourceUrl, installNote = installNote)
         } catch (e: Exception) {
             tmp.deleteRecursively()
             throw e
@@ -311,18 +399,44 @@ object BadgeStore {
             val pattern = o.optString("pattern").ifBlank { o.optString("regex") }
             val name = o.optString("name")
             if (pattern.isBlank() || name.isBlank()) continue
+            val rawImage = o.optString("imageURL").ifBlank { o.optString("image") }
+            val remote = o.optString("remoteImageURL").ifBlank {
+                rawImage.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: ""
+            }
             out.add(
                 BadgeFilter(
                     id = o.optString("id").ifBlank { "f$i" },
                     name = name,
                     pattern = pattern,
                     groupId = o.optString("groupId").ifBlank { o.optString("group") },
-                    image = o.optString("imageURL").ifBlank { o.optString("image") },
+                    image = if (remote.isNotBlank() && rawImage == remote) {
+                        rawImage.substringAfterLast('/').substringBefore('?')
+                    } else rawImage,
                     enabled = o.optBoolean("isEnabled", true),
+                    remoteImage = remote,
                 ),
             )
         }
         return out
+    }
+
+    /** 播放器规格组（规范名）：预下载与播放器显示只认这几组，额外组只进预览。 */
+    private val SPEC_GROUPS = setOf("gr", "gq", "gco", "gv", "ga", "gc", "gp")
+
+    /**
+     * 第三方包分组名 → 内置规范组。eplayerx 这类包用 resolution/source/video-codec 等长名，
+     * 不映射的话文件名命中会被 match() 全部漏掉。映射不上的（字幕/语言/厂牌/番号等）原样返回，
+     * 播放器不显示、完整预览可见。
+     */
+    fun canonicalGroup(groupId: String): String = when (groupId.lowercase()) {
+        "gr", "resolution" -> "gr"
+        "gq", "source", "quality" -> "gq"
+        "gco", "video-codec", "codec" -> "gco"
+        "gv", "video-tech", "visual", "dv-profile", "bit-depth", "hdr" -> "gv"
+        "ga", "audio-tech", "audio", "audio-codec" -> "ga"
+        "gc", "audio-channels", "channels" -> "gc"
+        "gp", "provider", "platform", "streaming" -> "gp"
+        else -> groupId
     }
 
     // ------------------------------------------------------------ 匹配与排序
@@ -338,7 +452,30 @@ object BadgeStore {
         includeProvider: Boolean = true,
     ): List<List<BadgeFilter>> {
         val byName = pack.filters.associateBy { it.name.lowercase() }
-        fun named(name: String): BadgeFilter? = byName[name.lowercase()]
+        // 真实流规格名 → 第三方包徽章名别名（4K→4K Ultra HD、x265→HEVC、Atmos→Dolby Atmos…）
+        val aliases = mapOf(
+            "4k" to listOf("4k ultra hd", "2160p", "uhd"),
+            "1080p" to listOf("1080p full hd", "full hd"),
+            "720p" to listOf("720p hd"),
+            "480p" to listOf("480p sd"),
+            "x265" to listOf("hevc", "h.265", "h265"),
+            "x264" to listOf("avc", "h.264", "h264"),
+            "atmos" to listOf("dolby atmos"),
+            "dd+" to listOf("dolby digital plus", "eac3", "ddp"),
+            "dd" to listOf("dolby digital", "ac3"),
+            "dts:x" to listOf("dts:x", "dtsx"),
+            "7.1" to listOf("7.1 audio"),
+            "5.1" to listOf("5.1 audio"),
+            "2.0" to listOf("2.0 audio", "stereo"),
+            "10bit" to listOf("10-bit", "10 bit"),
+            "remux" to listOf("remux"),
+        )
+        fun named(name: String): BadgeFilter? {
+            if (name.isBlank()) return null
+            byName[name.lowercase()]?.let { return it }
+            for (alt in aliases[name.lowercase()].orEmpty()) byName[alt]?.let { return it }
+            return null
+        }
         // 文件名命中：按包内顺序（即优先级）每组取第一个
         val hitByGroup = LinkedHashMap<String, BadgeFilter>()
         val imaxHit = ArrayList<BadgeFilter>()
@@ -348,7 +485,13 @@ object BadgeStore {
             if (!rx.containsMatchIn(fileText)) continue
             if (f.name.startsWith("IMAX")) { imaxHit.add(f); continue }
             if (f.name == "SDR") continue
-            if (f.groupId !in hitByGroup) hitByGroup[f.groupId] = f
+            val cg = canonicalGroup(f.groupId)
+            if (cg !in SPEC_GROUPS) continue // 字幕/语言/厂牌等额外组不上播放器，只进预览
+            if (cg !in hitByGroup) hitByGroup[cg] = f
+            // 色深单独记一份：HDR + 10Bit 可以同排出现，不被 visual 组首个命中吃掉
+            if (f.groupId.equals("bit-depth", true) && "bitdepth" !in hitByGroup) {
+                hitByGroup["bitdepth"] = f
+            }
         }
         fun group(id: String) = hitByGroup[id]
         // 真实流覆盖
@@ -365,11 +508,12 @@ object BadgeStore {
             named(audio.name + " + Vision")?.let { audio = it; visual = null }
         }
         val channels = named(stream.channels) ?: group("gc")
+        val bitDepth = group("bitdepth")?.takeIf { it.id != visual?.id }
         val provider = if (includeProvider) group("gp") else null
         val clusters = listOf(
             listOfNotNull(provider),
             listOfNotNull(resolution, quality, codec),
-            listOfNotNull(visual) + imaxHit.take(1) + listOfNotNull(audio),
+            listOfNotNull(visual, bitDepth) + imaxHit.take(1) + listOfNotNull(audio),
             listOfNotNull(channels),
         ).filter { it.isNotEmpty() }
         // 去重保序
@@ -421,7 +565,7 @@ object BadgeStore {
     /** 文件名正则命中的平台（厂牌没有时兜底）。 */
     fun platformForFileText(pack: LoadedBadgePack, fileText: String): String {
         for (f in pack.filters) {
-            if (f.groupId != "gp" || !f.enabled) continue
+            if (canonicalGroup(f.groupId) != "gp" || !f.enabled) continue
             val rx = f.regex ?: continue
             if (rx.containsMatchIn(fileText)) return f.name
         }

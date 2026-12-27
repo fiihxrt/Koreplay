@@ -5,8 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -26,7 +22,11 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -58,7 +58,6 @@ import kotlinx.coroutines.withContext
 private val BadgeOrange = Color(0xFFF59E0B)
 
 /** 设置 → 徽章包：照参照形态——显示三开关、徽章包列表、添加、效果预览。 */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BadgePackScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -67,6 +66,10 @@ fun BadgePackScreen(onBack: () -> Unit) {
     var showFullPreview by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var managePack by remember { mutableStateOf<BadgePackInfo?>(null) }
+    // 安装进度（已下/总数）与取消标记：大包预下载规格图时真显示、真可取消
+    var installDone by remember { mutableStateOf(0) }
+    var installTotal by remember { mutableStateOf(0) }
+    var installCancelled by remember { mutableStateOf(false) }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 
@@ -165,10 +168,12 @@ fun BadgePackScreen(onBack: () -> Unit) {
         SettingsGroup("效果预览") {
             if (loaded != null) {
                 val previewNames = listOf(
-                    "Netflix", "4K", "Remux", "x265", "Dolby Vision", "Atmos", "7.1",
+                    listOf("Netflix"), listOf("4K", "4K Ultra HD"), listOf("Remux", "REMUX"),
+                    listOf("x265", "HEVC"), listOf("Dolby Vision"),
+                    listOf("Atmos", "Dolby Atmos"), listOf("7.1", "7.1 Audio"),
                 )
-                val preview = previewNames.mapNotNull { name ->
-                    loaded.filters.firstOrNull { it.name == name }
+                val preview = previewNames.mapNotNull { names ->
+                    loaded.filters.firstOrNull { it.name in names }
                 }.map { listOf(it) }
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     BadgeClusterRow(
@@ -228,7 +233,19 @@ fun BadgePackScreen(onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("下载安装中…", fontSize = 13.sp)
+                            Text(
+                                if (installTotal > 0) {
+                                    "下载规格徽章 $installDone/$installTotal（其余按需下载）"
+                                } else "下载安装中…",
+                                fontSize = 13.sp,
+                            )
+                        }
+                        if (installTotal > 0) {
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { installDone.toFloat() / installTotal.coerceAtLeast(1) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -239,16 +256,36 @@ fun BadgePackScreen(onBack: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = BadgeOrange),
                     onClick = {
                         busy = true
+                        installDone = 0
+                        installTotal = 0
+                        installCancelled = false
                         scope.launch {
                             val result = runCatching {
-                                withContext(Dispatchers.IO) { BadgeStore.installFromUrl(context, url) }
+                                withContext(Dispatchers.IO) {
+                                    BadgeStore.installFromUrl(
+                                        context, url,
+                                        onProgress = { done, total ->
+                                            installDone = done
+                                            installTotal = total
+                                        },
+                                        isCancelled = { installCancelled },
+                                    )
+                                }
                             }
                             busy = false
                             result.onSuccess {
                                 BadgeStore.updatePackId(it.id)
                                 showAdd = false
-                                toast("已安装并启用「${it.name}」")
-                            }.onFailure { toast("安装失败：${it.message ?: "链接不对"}") }
+                                toast(
+                                    "已安装并启用「${it.name}」" +
+                                        if (it.installNote.isNotBlank()) "（${it.installNote}）" else ""
+                                )
+                            }.onFailure {
+                                toast(
+                                    if (installCancelled) "已取消安装"
+                                    else "安装失败：${it.message ?: "链接不对"}"
+                                )
+                            }
                         }
                     },
                 ) { Text("下载并安装") }
@@ -262,7 +299,11 @@ fun BadgePackScreen(onBack: () -> Unit) {
                             filePicker.launch(arrayOf("application/zip", "application/json", "*/*"))
                         },
                     ) { Text("从文件导入") }
-                    TextButton(enabled = !busy, onClick = { showAdd = false }) { Text("取消") }
+                    TextButton(
+                        onClick = {
+                            if (busy) installCancelled = true else showAdd = false
+                        },
+                    ) { Text(if (busy) "取消安装" else "取消") }
                 }
             },
         )
@@ -316,24 +357,20 @@ fun BadgePackScreen(onBack: () -> Unit) {
                         .height(420.dp)
                         .padding(top = 4.dp),
                 ) {
-                    val scroll = rememberScrollState()
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .verticalScroll(scroll),
+                    // 上千条的大包用懒加载网格，只组合可见项，图片按需加载
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 72.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            for (filter in loaded.filters) {
-                                BadgeClusterRow(
-                                    pack = loaded,
-                                    clusters = listOf(listOf(filter)),
-                                    height = 24.dp,
-                                    shadow = false,
-                                )
-                            }
+                        items(loaded.filters, key = { it.id }) { filter ->
+                            BadgeClusterRow(
+                                pack = loaded,
+                                clusters = listOf(listOf(filter)),
+                                height = 24.dp,
+                                shadow = false,
+                            )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
