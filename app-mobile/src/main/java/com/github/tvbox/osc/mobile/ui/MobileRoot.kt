@@ -2925,6 +2925,33 @@ internal fun TmdbDetailWithPlay(
                     },
                     onSelectQuality = ::selectInlineQuality,
                     onDismiss = { episodeSheetOpen = false },
+                    onDownloadEpisodes = { indices ->
+                        com.github.tvbox.osc.mobile.ui.download.OfflineDownloads.init(context)
+                        val episodes = inline.sources.getOrNull(inline.sourceIndex)?.episodes.orEmpty()
+                        Toast.makeText(context, "正在解析 ${indices.size} 集下载地址…", Toast.LENGTH_SHORT).show()
+                        scope.launch {
+                            var queued = 0
+                            var failed = 0
+                            for (index in indices) {
+                                val request = runCatching { vm.resolveForDownload(index) }.getOrNull()
+                                if (request == null || request.url.isBlank()) { failed++; continue }
+                                val task = com.github.tvbox.osc.mobile.ui.download.OfflineDownloads.enqueue(
+                                    title = inline.info?.name.orEmpty().ifBlank { state.title },
+                                    episodeName = episodes.getOrNull(index)?.name.orEmpty(),
+                                    pic = inline.info?.pic.orEmpty(),
+                                    url = request.url,
+                                    headers = request.headers,
+                                )
+                                if (task != null) queued++ else failed++
+                            }
+                            Toast.makeText(
+                                context,
+                                if (failed == 0) "已加入离线下载 $queued 集（设置→服务与存储→离线下载）"
+                                else "已加入 $queued 集，$failed 集解析失败",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    },
                 )
             }
         }
@@ -2946,7 +2973,10 @@ private fun InlineEpisodeSheet(
     onSelectEpisode: (Int) -> Unit,
     onSelectQuality: (Int) -> Unit = {},
     onDismiss: () -> Unit,
+    onDownloadEpisodes: (List<Int>) -> Unit = {},
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var downloadPickerOpen by remember { mutableStateOf(false) }
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val landscape = config.screenWidthDp > config.screenHeightDp
     val playerHeight = config.screenWidthDp.dp * 9f / 16f
@@ -2968,6 +2998,11 @@ private fun InlineEpisodeSheet(
             qualities = inline.qualities,
             qualityIndex = inline.qualityIndex,
             onSelectQuality = onSelectQuality,
+            onDownload = {
+                if (inline.sources.getOrNull(inline.sourceIndex)?.episodes.isNullOrEmpty()) {
+                    Toast.makeText(context, "当前线路暂无集数，无法下载", Toast.LENGTH_SHORT).show()
+                } else downloadPickerOpen = true
+            },
             toolbarActions = {
                 Box(
                     Modifier
@@ -2988,6 +3023,17 @@ private fun InlineEpisodeSheet(
                     )
                 }
             },
+        )
+    }
+    if (downloadPickerOpen) {
+        com.github.tvbox.osc.mobile.ui.detail.DownloadEpisodePicker(
+            episodes = inline.sources.getOrNull(inline.sourceIndex)?.episodes.orEmpty(),
+            onDismiss = { downloadPickerOpen = false },
+            onConfirm = { indices ->
+                downloadPickerOpen = false
+                onDownloadEpisodes(indices)
+            },
+            dark = true,
         )
     }
     if (portraitArtwork != null) {

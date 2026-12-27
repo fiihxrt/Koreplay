@@ -2110,7 +2110,7 @@ private fun IntroDetailSheet(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             dragHandle = null,
             shape = RoundedCornerShape(topStart = sheetRadius, topEnd = sheetRadius),
-            containerColor = scheme.surface,
+            containerColor = sheetBg,
         ) {
             Column(
                 Modifier
@@ -2426,14 +2426,21 @@ private class DetailScrollGate(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DownloadEpisodePicker(
+internal fun DownloadEpisodePicker(
     episodes: List<Episode>,
     onDismiss: () -> Unit,
     onConfirm: (List<Int>) -> Unit,
+    dark: Boolean = false,
 ) {
     var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
     val scheme = MaterialTheme.colorScheme
     val cobalt = Color(0xFF2456C8)
+    // 内联抽屉入口照抽屉深色：深灰底/浅字/选中照抽屉集数钮；详情页入口保持白色
+    val sheetBg = if (dark) Color(0xFF23262C) else scheme.surface
+    val titleColor = if (dark) Color.White else scheme.onSurface
+    val subColor = if (dark) Color.White.copy(alpha = 0.65f) else scheme.onSurfaceVariant
+    val cellBg = if (dark) Color.White.copy(alpha = 0.10f) else scheme.surfaceContainerHighest.copy(alpha = 0.45f)
+    val cellColor = if (dark) Color.White else scheme.onSurface
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -2447,10 +2454,10 @@ private fun DownloadEpisodePicker(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("离线下载", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("离线下载", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = titleColor)
                     Text(
                         "已选 ${selected.size}/${episodes.size} 集",
-                        fontSize = 12.sp, color = scheme.onSurfaceVariant,
+                        fontSize = 12.sp, color = subColor,
                     )
                 }
                 TextButton(onClick = {
@@ -2479,7 +2486,7 @@ private fun DownloadEpisodePicker(
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 if (isSelected) cobalt
-                                else scheme.surfaceContainerHighest.copy(alpha = 0.45f),
+                                else cellBg,
                             )
                             .then(
                                 if (isSelected) Modifier.border(1.2.dp, cobalt, RoundedCornerShape(8.dp))
@@ -2495,7 +2502,7 @@ private fun DownloadEpisodePicker(
                             episodes[index].name.ifBlank { "第${index + 1}集" },
                             fontSize = 13.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) Color.White else scheme.onSurface,
+                            color = if (isSelected) Color.White else cellColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,

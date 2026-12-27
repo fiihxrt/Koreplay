@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
@@ -129,6 +130,7 @@ internal fun EpisodePanel(
     onSelectQuality: (Int) -> Unit = {},
     allowDisplayModeSwitch: Boolean = false,
     hasSheetHeader: Boolean = false,
+    onDownload: (() -> Unit)? = null,
 ) {
     val modern = com.github.tvbox.osc.mobile.ui.theme.isModernUi()
     var preference by remember(allowDisplayModeSwitch) {
@@ -159,7 +161,7 @@ internal fun EpisodePanel(
     if (modern) {
         ModernEpisodePanel(
             sources, sourceIndex, episodeIndex, onSelectSource, onPickEpisode, onDismiss,
-            episodeMeta, toolbarActions, qualities, qualityIndex, onSelectQuality, displayMode, modeButton,
+            episodeMeta, toolbarActions, qualities, qualityIndex, onSelectQuality, displayMode, modeButton, onDownload,
         )
         return
     }
@@ -202,6 +204,7 @@ internal fun EpisodePanel(
                 Spacer(Modifier.weight(1f))
             }
             modeButton()
+            if (onDownload != null) ToolbarIcon(Icons.Rounded.Download, "离线下载", onClick = onDownload)
             ToolbarIcon(
                 icon = if (reversed) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
                 label = if (reversed) "切换为正序" else "切换为倒序",

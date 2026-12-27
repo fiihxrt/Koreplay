@@ -1091,6 +1091,25 @@ class TmdbDetailViewModel : ViewModel() {
         return payload.request.copy(title = "") to payload.qualities
     }
 
+    /** 离线下载解析：当前网盘/线路/画质上下文逐集拿真实地址，不起播不写历史 */
+    suspend fun resolveForDownload(episodeIndex: Int): PlayRequest? {
+        val current = _inline.value
+        val source = current.sources.getOrNull(current.sourceIndex) ?: return null
+        val episode = source.episodes.getOrNull(episodeIndex) ?: return null
+        val sourceKey = source.siteKey.ifBlank { vodRef?.sourceKey.orEmpty() }.takeIf { it.isNotBlank() } ?: return null
+        val payload = resolvePlayPayload(
+            sourceKey = sourceKey,
+            sourceIndex = current.sourceIndex,
+            flag = source.playFlag,
+            episodeIndex = episodeIndex,
+            episode = episode,
+            preferredQualityName = current.qualities.getOrNull(current.qualityIndex)?.name,
+            preferredQualityIndex = current.qualityIndex,
+            allowInteractiveChallenge = false,
+        ) ?: return null
+        return payload.request
+    }
+
     private suspend fun resolvePlayPayload(
         sourceKey: String,
         sourceIndex: Int,

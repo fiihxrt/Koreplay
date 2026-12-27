@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -79,6 +80,7 @@ internal fun ModernEpisodePanel(
     onSelectQuality: (Int) -> Unit,
     displayMode: EpisodeDisplayMode?,
     modeButton: @Composable () -> Unit,
+    onDownload: (() -> Unit)? = null,
 ) {
     val palette = modernPalette()
     // 长按集数看完整集名
@@ -106,6 +108,7 @@ internal fun ModernEpisodePanel(
                 ModernIconButton(icon, label, onClick = click, size = 30.dp, iconSize = 15.dp, tint = if (active) palette.onAccent else palette.label, background = if (active) palette.accent else null)
                 Spacer(Modifier.width(4.dp))
             }
+            if (onDownload != null) tool(Icons.Rounded.Download, "离线下载", false) { onDownload() }
             tool(ModernIcons.Sort, if (reversed) "切换为正序" else "切换为倒序", reversed) { reversed = !reversed }
             tool(Icons.Rounded.VerticalAlignTop, "跳至顶部", false) { paging.jumpTo(0) }
             tool(Icons.Rounded.VerticalAlignBottom, "跳至底部", false) { paging.jumpTo(episodes.lastIndex) }
