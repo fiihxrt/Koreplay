@@ -27,3 +27,9 @@
 - 原包：Xperience Prism / Xperience Aurora，作者 Xperience，经 https://nuviobadges.com/ 索引。
 - 原包地址：https://xperience-app.com/badges/7e2dd228-b40c-411a-8e7f-6706ff778f25.json （Prism）、https://xperience-app.com/badges/4e78abe1-5d0f-4486-b93e-d62cc0b3513c.json （Aurora）。
 - 本仓库镜像了徽章图片并把 JSON 的 imageURL 改指本仓库，避免依赖原 CDN；国内 5 个平台徽章为本项目自制。平台名称与商标归各平台所有。
+
+## 原盘风（自制，未内置）
+
+- **原盘**（GDriplay 自制）：`gdriplay-disc.json`，图片在 `disc/`；白色无框官方标志式排版（4K ULTRA HD / ISO DISC IMAGE / H.265 HEVC / DOLBY DIGITAL PLUS / 2.0 CHANNELS），37 个徽章、7 个分组（Resolution / Source / Codec / Visual / Bit Depth / Audio / Channels），无平台组（平台走壳子官方角标）。在壳子「添加徽章包」粘贴直链导入看效果：
+
+https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/gdriplay-disc.json
