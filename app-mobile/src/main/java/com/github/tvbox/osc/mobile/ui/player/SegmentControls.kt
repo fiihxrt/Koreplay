@@ -127,9 +127,9 @@ internal fun rememberResumeCapsule(
         session.dismissResumeCapsule()
     }
     if (!visible) return null
-    // 与回顾 segment 胶囊原样：同图标、同「回顾」两字、同蓝色填充与 ×，不加任何文案。
+    // 与回顾 segment 胶囊原样：同图标、「续播」两字、同蓝色填充与 ×，不加任何文案。
     val tint = Color(0xFF58ADFF)
-    val label = "回顾"
+    val label = "续播"
     return {
         GlassCapsule(height = 30.dp) {
             Row(
@@ -140,14 +140,14 @@ internal fun rememberResumeCapsule(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Rounded.SkipNext, "回顾", Modifier.size(16.dp), tint = tint)
+                Icon(Icons.Rounded.SkipNext, "续播", Modifier.size(16.dp), tint = tint)
                 Text(label, color = Color.White,
                     fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
             Box(Modifier.width(1.dp).height(14.dp).background(Color.White.copy(alpha = .24f)))
             Box(Modifier.size(32.dp, 30.dp).clickable { session.undoCrossResume() },
                 contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Close, "取消回顾", Modifier.size(15.dp), tint = Color.White)
+                Icon(Icons.Rounded.Close, "取消续播", Modifier.size(15.dp), tint = Color.White)
             }
         }
     }
