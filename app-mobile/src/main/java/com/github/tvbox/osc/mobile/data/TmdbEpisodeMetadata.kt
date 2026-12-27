@@ -169,8 +169,10 @@ internal fun EpisodeDisplayMode?.episodeLabels(
         val metaNumber = if (this == EpisodeDisplayMode.TMDB) metas.getOrNull(index)?.episodeNumber else null
         metaNumber ?: EpisodeNumber.parse(episode.name)
     }
-    val duplicated = numbers.filterNotNull().groupingBy { it }.eachCount()
-        .filterValues { it >= 3 }.keys
+    // 手写计数：groupingBy/eachCount 符号被已发布本体 R8 裁掉，契约门会拦
+    val counts = HashMap<Int, Int>()
+    for (number in numbers) if (number != null) counts[number] = (counts[number] ?: 0) + 1
+    val duplicated = counts.filterValues { it >= 3 }.keys
     if (duplicated.isEmpty()) return labels
     return labels.mapIndexed { index, label ->
         if (numbers[index] in duplicated) {
