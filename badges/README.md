@@ -33,3 +33,7 @@
 - **原盘**（GDriplay 自制）：`gdriplay-disc.json`，图片在 `disc/`；白色无框官方标志式排版（4K ULTRA HD / ISO DISC IMAGE / H.265 HEVC / DOLBY DIGITAL PLUS / 2.0 CHANNELS），52 个徽章、8 个分组（Resolution / Source / Codec / Visual / Bit Depth / Audio / Channels / Provider），含 15 个平台图标（白色无框，厂牌角标未命中时文件名平台进规格排兜底）。在壳子「添加徽章包」粘贴直链导入看效果：
 
 https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/gdriplay-disc.json
+
+## 官方（壳子内置备份）
+
+- **官方**（壳子内置备份，84 个：规格 52 + 字幕 10 + 语言 7 + 平台 15，无 2.0）：`gdriplay-official.json`，图片在 `official/`；直链 https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/gdriplay-official.json

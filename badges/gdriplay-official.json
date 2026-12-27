@@ -1,0 +1,911 @@
+{
+ "name": "官方",
+ "version": "1.0.0",
+ "groups": [
+  {
+   "id": "gr",
+   "name": "Resolution",
+   "color": "#000000",
+   "borderColor": "#00000000",
+   "isExpanded": true
+  },
+  {
+   "id": "gq",
+   "name": "Source",
+   "color": "#000000",
+   "borderColor": "#00000000",
+   "isExpanded": true
+  },
+  {
+   "id": "gco",
+   "name": "Codec",
+   "color": "#000000",
+   "borderColor": "#00000000",
+   "isExpanded": true
+  },
+  {
+   "id": "gv",
+   "name": "Visual",
+   "color": "#000000",
+   "borderColor": "#00000000",
+   "isExpanded": true
+  },
+  {
+   "id": "ga",
+   "name": "Audio",
+   "color": "#000000",
+   "borderColor": "#00000000",
+   "isExpanded": true
+  },
+  {
+   "id": "gc",
+   "name": "Channels",
+   "color": "#000000",
+   "borderColor": "#00000000",
+   "isExpanded": true
+  },
+  {
+   "id": "subtitle",
+   "name": "字幕",
+   "color": "#000000",
+   "borderColor": "#00000000",
+   "isExpanded": true
+  },
+  {
+   "id": "language",
+   "name": "语言",
+   "color": "#000000",
+   "borderColor": "#00000000",
+   "isExpanded": true
+  },
+  {
+   "id": "gp",
+   "name": "Provider",
+   "color": "#000000",
+   "borderColor": "#00000000",
+   "isExpanded": true
+  }
+ ],
+ "filters": [
+  {
+   "type": "filter",
+   "id": "r-8k",
+   "name": "8K",
+   "pattern": "(?i)\\b(8k|4320[pi]?)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/r-8k.svg",
+   "isEnabled": true,
+   "groupId": "gr",
+   "srcGroup": "resolution"
+  },
+  {
+   "type": "filter",
+   "id": "r-4k-ultra-hd",
+   "name": "4K Ultra HD",
+   "pattern": "(?i)\\b(4k|2160[pi]?|uhd|ultra[\\s._-]*hd)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/r-4k-ultra-hd.svg",
+   "isEnabled": true,
+   "groupId": "gr",
+   "srcGroup": "resolution"
+  },
+  {
+   "type": "filter",
+   "id": "r-1080p-full-hd",
+   "name": "1080p Full HD",
+   "pattern": "(?i)\\b(1080[pi]?|fhd|full[\\s._-]*hd)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/r-1080p-full-hd.svg",
+   "isEnabled": true,
+   "groupId": "gr",
+   "srcGroup": "resolution"
+  },
+  {
+   "type": "filter",
+   "id": "r-720p-hd",
+   "name": "720p HD",
+   "pattern": "(?i)\\b720[pi]?\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/r-720p-hd.svg",
+   "isEnabled": true,
+   "groupId": "gr",
+   "srcGroup": "resolution"
+  },
+  {
+   "type": "filter",
+   "id": "r-480p-sd",
+   "name": "480p SD",
+   "pattern": "(?i)\\b480[pi]?\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/r-480p-sd.svg",
+   "isEnabled": true,
+   "groupId": "gr",
+   "srcGroup": "resolution"
+  },
+  {
+   "type": "filter",
+   "id": "q-ultra-hd-blu-ray",
+   "name": "Ultra HD Blu-ray",
+   "pattern": "(?i)\\b(uhd|ultra[\\s._-]*hd)[\\s._-]*(blu[\\s._-]?ray|bluray|bd)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-ultra-hd-blu-ray.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-blu-ray-disc",
+   "name": "Blu-ray Disc",
+   "pattern": "(?i)\\b(blu[\\s._-]?ray|bluray|bdmv|原盘)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-blu-ray-disc.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-remux",
+   "name": "REMUX",
+   "pattern": "(?i)\\b(remux|bdremux)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-remux.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-bdrip",
+   "name": "BDRip",
+   "pattern": "(?i)\\b(bd[\\s._-]?rip|br[\\s._-]?rip)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-bdrip.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-web-dl",
+   "name": "WEB-DL",
+   "pattern": "(?i)\\b(web[\\s._-]?dl|webdl)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-web-dl.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-webrip",
+   "name": "WEBRip",
+   "pattern": "(?i)\\b(web[\\s._-]?rip|webrip)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-webrip.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-hdrip",
+   "name": "HDRip",
+   "pattern": "(?i)\\b(hd[\\s._-]?rip|hdrip)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-hdrip.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-hdtv",
+   "name": "HDTV",
+   "pattern": "(?i)\\bhdtv\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-hdtv.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-dvd-rip",
+   "name": "DVD RIP",
+   "pattern": "(?i)\\b(dvd[\\s._-]?rip|dvdrip)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-dvd-rip.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-iso",
+   "name": "ISO 镜像",
+   "pattern": "(?i)(\\biso\\b|原盘镜像|镜像原盘)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-iso.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "q-highbit",
+   "name": "高码率",
+   "pattern": "(?i)(高码率|高码|high[\\s._-]*bitrate)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/q-highbit.svg",
+   "isEnabled": true,
+   "groupId": "gq",
+   "srcGroup": "source"
+  },
+  {
+   "type": "filter",
+   "id": "co-hevc",
+   "name": "HEVC",
+   "pattern": "(?i)\\b(hevc|h[\\s._-]?265|x265)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/co-hevc.svg",
+   "isEnabled": true,
+   "groupId": "gco",
+   "srcGroup": "video-codec"
+  },
+  {
+   "type": "filter",
+   "id": "co-avc",
+   "name": "AVC",
+   "pattern": "(?i)\\b(avc|h[\\s._-]?264|x264)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/co-avc.svg",
+   "isEnabled": true,
+   "groupId": "gco",
+   "srcGroup": "video-codec"
+  },
+  {
+   "type": "filter",
+   "id": "co-av1",
+   "name": "AV1",
+   "pattern": "(?i)\\bav1\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/co-av1.svg",
+   "isEnabled": true,
+   "groupId": "gco",
+   "srcGroup": "video-codec"
+  },
+  {
+   "type": "filter",
+   "id": "co-vvc",
+   "name": "VVC",
+   "pattern": "(?i)\\b(vvc|h[\\s._-]?266|x266)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/co-vvc.svg",
+   "isEnabled": true,
+   "groupId": "gco",
+   "srcGroup": "video-codec"
+  },
+  {
+   "type": "filter",
+   "id": "v-dolby-vision-p5",
+   "name": "Dolby Vision P5",
+   "pattern": "(?i)\\b(?:dovi|dv|dolby[\\s._-]*vision)[\\s._-]*(?:p(?:rofile)?[.\\s_-]?0?5|0?5)\\b|\\bprofile[.\\s_-]?0?5\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-dolby-vision-p5.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "dv-profile"
+  },
+  {
+   "type": "filter",
+   "id": "v-dolby-vision-p7",
+   "name": "Dolby Vision P7",
+   "pattern": "(?i)\\b(?:dovi|dv|dolby[\\s._-]*vision)[\\s._-]*(?:p(?:rofile)?[.\\s_-]?0?7|0?7)\\b|\\bprofile[.\\s_-]?0?7\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-dolby-vision-p7.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "dv-profile"
+  },
+  {
+   "type": "filter",
+   "id": "v-dolby-vision-p8",
+   "name": "Dolby Vision P8",
+   "pattern": "(?i)\\b(?:dovi|dv|dolby[\\s._-]*vision)[\\s._-]*(?:p(?:rofile)?[.\\s_-]?0?8|0?8)\\b|\\bprofile[.\\s_-]?0?8\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-dolby-vision-p8.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "dv-profile"
+  },
+  {
+   "type": "filter",
+   "id": "v-dolby-vision",
+   "name": "Dolby Vision",
+   "pattern": "(?i)(\\b(dolby[\\s._-]*vision|dovi|dv)\\b|杜比视界)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-dolby-vision.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "video-tech"
+  },
+  {
+   "type": "filter",
+   "id": "v-hdr10plus",
+   "name": "HDR10+",
+   "pattern": "(?i)\\b(hdr10\\+|hdr10[\\s._-]*plus\\b|hdr[\\s._-]*10[\\s._-]*\\+)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-hdr10plus.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "video-tech"
+  },
+  {
+   "type": "filter",
+   "id": "v-hdr10",
+   "name": "HDR10",
+   "pattern": "(?i)\\b(hdr10|hdr[\\s._-]*10)\\b(?!\\s*\\+|\\s*plus)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-hdr10.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "video-tech"
+  },
+  {
+   "type": "filter",
+   "id": "v-hdr",
+   "name": "HDR",
+   "pattern": "(?i)\\bhdr\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-hdr.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "video-tech"
+  },
+  {
+   "type": "filter",
+   "id": "v-sdr",
+   "name": "SDR",
+   "pattern": "(?i)\\bsdr\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-sdr.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "video-tech"
+  },
+  {
+   "type": "filter",
+   "id": "v-hlg",
+   "name": "HLG",
+   "pattern": "(?i)\\bhlg\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-hlg.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "video-tech"
+  },
+  {
+   "type": "filter",
+   "id": "v-hdr-vivid",
+   "name": "HDR Vivid",
+   "pattern": "(?i)(hdr[\\s._-]*vivid|hdrvivid|菁彩hdr|菁彩视听)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-hdr-vivid.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "video-tech"
+  },
+  {
+   "type": "filter",
+   "id": "v-imax-enhanced",
+   "name": "IMAX Enhanced",
+   "pattern": "(?i)\\bimax[\\s._-]*enhanced\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-imax-enhanced.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "video-tech"
+  },
+  {
+   "type": "filter",
+   "id": "v-imax",
+   "name": "IMAX",
+   "pattern": "(?i)\\bimax\\b(?![\\s._-]*enhanced)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-imax.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "video-tech"
+  },
+  {
+   "type": "filter",
+   "id": "v-12bit",
+   "name": "12Bit",
+   "pattern": "(?i)\\b(12[\\s._-]?bit|12b)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-12bit.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "bit-depth"
+  },
+  {
+   "type": "filter",
+   "id": "v-10bit",
+   "name": "10Bit",
+   "pattern": "(?i)\\b(10[\\s._-]?bit|10b|hi10p)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-10bit.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "bit-depth"
+  },
+  {
+   "type": "filter",
+   "id": "v-8bit",
+   "name": "8Bit",
+   "pattern": "(?i)\\b(8[\\s._-]?bit|8b)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/v-8bit.svg",
+   "isEnabled": true,
+   "groupId": "gv",
+   "srcGroup": "bit-depth"
+  },
+  {
+   "type": "filter",
+   "id": "a-dolby-atmos",
+   "name": "Dolby Atmos",
+   "pattern": "(?i)(\\b(dolby[\\s._-]*atmos|atmos)\\b|杜比全景声|全景声)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-dolby-atmos.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-truehd",
+   "name": "TrueHD",
+   "pattern": "(?i)(\\b(truehd|true[\\s._-]*hd|dolby[\\s._-]*truehd)\\b|杜比无损)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-truehd.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-dolby-digital-plus",
+   "name": "Dolby Digital Plus",
+   "pattern": "(?i)(\\b(ddp[\\s._-]*[0-9][\\s._-]*[0-9]|ddp|dd\\+|dolby[\\s._-]*digital[\\s._-]*plus|e-?ac-?3)(?![a-z])|杜比数字\\+)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-dolby-digital-plus.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-dolby-digital",
+   "name": "Dolby Digital",
+   "pattern": "(?i)(\\b(dd[\\s._-]*[0-9][\\s._-]*[0-9]|dd|dolby[\\s._-]*digital|ac-?3)(?![\\s._-]*plus|\\+|p|[a-z])|杜比数字(?!\\+))",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-dolby-digital.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-dtsx",
+   "name": "DTS:X",
+   "pattern": "(?i)\\b(dts[:\\s._-]*x)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-dtsx.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-dts-hd-master-audio",
+   "name": "DTS-HD Master Audio",
+   "pattern": "(?i)\\b(dts[\\s._-]*hd[\\s._-]*ma|dtshd[\\s._-]*ma|dts[\\s._-]*hd[\\s._-]*master)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-dts-hd-master-audio.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-dts-hd",
+   "name": "DTS-HD",
+   "pattern": "(?i)\\b(dts[\\s._-]*hd|dtshd)(?![\\s._-]*(ma|master)|ma)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-dts-hd.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-dts",
+   "name": "DTS",
+   "pattern": "(?i)\\bdts\\b(?![\\s._:-]*(x|hd))",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-dts.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-flac",
+   "name": "FLAC",
+   "pattern": "(?i)\\bflac\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-flac.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-lpcm",
+   "name": "LPCM",
+   "pattern": "(?i)\\b(lpcm|pcm)\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-lpcm.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-aac",
+   "name": "AAC",
+   "pattern": "(?i)\\baac\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-aac.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "a-lossless",
+   "name": "无损音轨",
+   "pattern": "(?i)(无损|lossless|\\balac\\b|\\bape\\b|\\bwav\\b)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/a-lossless.svg",
+   "isEnabled": true,
+   "groupId": "ga",
+   "srcGroup": "audio-tech"
+  },
+  {
+   "type": "filter",
+   "id": "c-714-audio",
+   "name": "7.1.4 Audio",
+   "pattern": "(?i)\\b7[.\\-]1[.\\-]4\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/c-714-audio.svg",
+   "isEnabled": true,
+   "groupId": "gc",
+   "srcGroup": "audio-channels"
+  },
+  {
+   "type": "filter",
+   "id": "c-514-audio",
+   "name": "5.1.4 Audio",
+   "pattern": "(?i)\\b5[.\\-]1[.\\-]4\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/c-514-audio.svg",
+   "isEnabled": true,
+   "groupId": "gc",
+   "srcGroup": "audio-channels"
+  },
+  {
+   "type": "filter",
+   "id": "c-512-audio",
+   "name": "5.1.2 Audio",
+   "pattern": "(?i)\\b5[.\\-]1[.\\-]2\\b",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/c-512-audio.svg",
+   "isEnabled": true,
+   "groupId": "gc",
+   "srcGroup": "audio-channels"
+  },
+  {
+   "type": "filter",
+   "id": "c-71-audio",
+   "name": "7.1 Audio",
+   "pattern": "(?i)\\b(7\\.1|7-1|8ch|8[\\s._-]*channel)\\b(?![.\\-]\\d)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/c-71-audio.svg",
+   "isEnabled": true,
+   "groupId": "gc",
+   "srcGroup": "audio-channels"
+  },
+  {
+   "type": "filter",
+   "id": "c-51-audio",
+   "name": "5.1 Audio",
+   "pattern": "(?i)\\b(5\\.1|5-1|6ch|6[\\s._-]*channel)\\b(?![.\\-]\\d)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/c-51-audio.svg",
+   "isEnabled": true,
+   "groupId": "gc",
+   "srcGroup": "audio-channels"
+  },
+  {
+   "type": "filter",
+   "id": "sub-fx",
+   "name": "特效字幕",
+   "pattern": "(特效字幕|特效字幕组|ass特效)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-fx.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "sub-zh",
+   "name": "中字",
+   "pattern": "(?i)(中字|中文字幕|简繁|chs|cht|软字幕)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-zh.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "sub-zhcn",
+   "name": "简中",
+   "pattern": "(?i)(简中|简体|简体中文|chs|gb)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-zhcn.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "sub-zhtw",
+   "name": "繁中",
+   "pattern": "(?i)(?:^|[^简])(繁中|繁体|cht|big5)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-zhtw.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "sub-zhen",
+   "name": "中英",
+   "pattern": "(中英|简英|繁英)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-zhen.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "sub-in",
+   "name": "内封",
+   "pattern": "(内封)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-in.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "sub-emb",
+   "name": "内嵌",
+   "pattern": "(内嵌)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-emb.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "sub-ext",
+   "name": "外挂",
+   "pattern": "(外挂)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-ext.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "sub-en",
+   "name": "英字",
+   "pattern": "(?i)(英字|英文字幕|eng[\\s._-]*sub)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-en.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "sub-none",
+   "name": "无字幕",
+   "pattern": "(无字幕|无中字)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/sub-none.svg",
+   "isEnabled": true,
+   "groupId": "subtitle",
+   "srcGroup": "subtitle"
+  },
+  {
+   "type": "filter",
+   "id": "lang-gu",
+   "name": "国配",
+   "pattern": "(?:^|[^配])(国配|国语|中文配音|普通话)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/lang-gu.svg",
+   "isEnabled": true,
+   "groupId": "language",
+   "srcGroup": "language"
+  },
+  {
+   "type": "filter",
+   "id": "lang-tw",
+   "name": "台配",
+   "pattern": "(台配|台湾配音|台版国语)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/lang-tw.svg",
+   "isEnabled": true,
+   "groupId": "language",
+   "srcGroup": "language"
+  },
+  {
+   "type": "filter",
+   "id": "lang-yue",
+   "name": "粤语",
+   "pattern": "(粤语|粤配)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/lang-yue.svg",
+   "isEnabled": true,
+   "groupId": "language",
+   "srcGroup": "language"
+  },
+  {
+   "type": "filter",
+   "id": "lang-jp",
+   "name": "日语",
+   "pattern": "(日语|日配)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/lang-jp.svg",
+   "isEnabled": true,
+   "groupId": "language",
+   "srcGroup": "language"
+  },
+  {
+   "type": "filter",
+   "id": "lang-kr",
+   "name": "韩语",
+   "pattern": "(韩语|韩配)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/lang-kr.svg",
+   "isEnabled": true,
+   "groupId": "language",
+   "srcGroup": "language"
+  },
+  {
+   "type": "filter",
+   "id": "lang-en",
+   "name": "英语",
+   "pattern": "(英语|英配)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/lang-en.svg",
+   "isEnabled": true,
+   "groupId": "language",
+   "srcGroup": "language"
+  },
+  {
+   "type": "filter",
+   "id": "lang-dual",
+   "name": "双语",
+   "pattern": "(双语|中英双语|简日|繁日|中日|简繁日)",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/lang-dual.svg",
+   "isEnabled": true,
+   "groupId": "language",
+   "srcGroup": "language"
+  },
+  {
+   "type": "filter",
+   "id": "p-netflix",
+   "name": "Netflix",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:NF|Netflix)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-netflix.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-disneyplus",
+   "name": "Disney+",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:DSNP|DisneyPlus|Disney\\+)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-disneyplus.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-prime-video",
+   "name": "Prime Video",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:AMZN|Amazon|Prime[\\s._-]*Video)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-prime-video.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-apple-tvplus",
+   "name": "Apple TV+",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:ATVP|AppleTV|Apple[\\s._-]*TV\\+?)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-apple-tvplus.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-hbo-max",
+   "name": "HBO Max",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:HMAX|HBO[\\s._-]*Max|HBO)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-hbo-max.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-hulu",
+   "name": "Hulu",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:HULU)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-hulu.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-peacock",
+   "name": "Peacock",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:PCOK|Peacock)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-peacock.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-paramountplus",
+   "name": "Paramount+",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:PMTP|Paramount\\+?)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-paramountplus.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-crave",
+   "name": "Crave",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:CRAVE)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-crave.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-crunchyroll",
+   "name": "Crunchyroll",
+   "pattern": "(?i)(?:^|[^a-z0-9])(?:CR|Crunchyroll)(?![a-z0-9])",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-crunchyroll.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-iqiyi",
+   "name": "爱奇艺",
+   "pattern": "(?i)(爱奇艺|(?:^|[^a-z0-9])iQIYI(?![a-z0-9]))",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-iqiyi.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-youku",
+   "name": "优酷",
+   "pattern": "(?i)(优酷|(?:^|[^a-z0-9])YOUKU(?![a-z0-9]))",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-youku.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-mango",
+   "name": "芒果TV",
+   "pattern": "(?i)(芒果TV|芒果|(?:^|[^a-z0-9])(?:MGTV|MangoTV)(?![a-z0-9]))",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-mango.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-bilibili",
+   "name": "哔哩哔哩",
+   "pattern": "(?i)(哔哩哔哩|(?:^|[^a-z0-9])(?:BILIBILI|BILI)(?![a-z0-9]))",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-bilibili.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  },
+  {
+   "type": "filter",
+   "id": "p-tencent",
+   "name": "腾讯视频",
+   "pattern": "(?i)(腾讯视频|(?:^|[^a-z0-9])(?:WeTV|TENCENT)(?![a-z0-9]))",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-tencent.svg",
+   "isEnabled": true,
+   "groupId": "gp",
+   "srcGroup": "release-group"
+  }
+ ]
+}
