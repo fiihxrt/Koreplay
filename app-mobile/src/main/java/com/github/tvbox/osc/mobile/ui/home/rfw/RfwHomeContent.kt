@@ -403,18 +403,47 @@ private fun RfwHomeViewport(
     }
     LaunchedEffect(cardDealSession, state.items.isNotEmpty()) {
         val session = cardDealSession
-        if (session > 0 && session != cardDealPlayedSession && state.items.isNotEmpty()) {
-            cardDealPlayedSession = session
-            if (System.currentTimeMillis() - cardDealArmedAt[0] <= RfwCardDealSpec.ARM_WINDOW_MS) {
-                cardDealAnim.snapTo(0f)
-                cardDealAnim.animateTo(
-                    1f,
-                    androidx.compose.animation.core.tween(
-                        RfwCardDealSpec.TOTAL_MS,
-                        easing = androidx.compose.animation.core.LinearEasing,
-                    ),
-                )
+        if (session > 0 && state.items.isNotEmpty()) {
+            if (session == cardDealPlayedSession) {
+                // 已播过但进度没到终态：开页时旧数据先触发动画、切分类又把
+                // items 清空，key 翻转取消了 animateTo，新数据到时 played
+                // 标记挡住重播，进度冻在叠摞态。直接落到展开终态，不再飞。
+                if (cardDealAnim.value < 1f) cardDealAnim.snapTo(1f)
             } else {
+                cardDealPlayedSession = session
+                if (System.currentTimeMillis() - cardDealArmedAt[0] <= RfwCardDealSpec.ARM_WINDOW_MS) {
+                    try {
+                        cardDealAnim.snapTo(0f)
+                        cardDealAnim.animateTo(
+                            1f,
+                            androidx.compose.animation.core.tween(
+                                RfwCardDealSpec.TOTAL_MS,
+                                easing = androidx.compose.animation.core.LinearEasing,
+                            ),
+                        )
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        // 动画被取消（数据清空/重组竞态）也必须落终态，
+                        // 否则网格停在一摞牌+黑空。NonCancellable 里 snap。
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            cardDealAnim.snapTo(1f)
+                        }
+                        throw e
+                    }
+                } else {
+                    cardDealAnim.snapTo(1f)
+                }
+            }
+        }
+    }
+    // 超时兜底：武装后最迟 ARM 窗口+动画时长+1 秒必达展开终态，
+    // 覆盖数据迟到、动画被取消且无后续 key 变化等所有停叠摞路径。
+    LaunchedEffect(cardDealSession) {
+        val session = cardDealSession
+        if (session > 0) {
+            kotlinx.coroutines.delay(
+                RfwCardDealSpec.ARM_WINDOW_MS + RfwCardDealSpec.TOTAL_MS + 1000L,
+            )
+            if (session == cardDealSession && cardDealAnim.value < 1f) {
                 cardDealAnim.snapTo(1f)
             }
         }
