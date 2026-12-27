@@ -26,6 +26,7 @@ object PlaybackPrefs {
     private const val KEY_NEXT_PRECACHE_LEVEL = "mobile_next_precache_level"
     private const val KEY_NEXT_SEAMLESS = "mobile_next_seamless"
     private const val KEY_RESUME_PROGRESS = "mobile_resume_progress"
+    private const val KEY_CROSS_RESUME = "mobile_cross_resume"
     private const val KEY_REMEMBER_SPEED = "mobile_remember_speed"
     private const val KEY_AUTO_FULLSCREEN = "mobile_auto_fullscreen"
     private const val KEY_FULLSCREEN_ORIENTATION = "mobile_fullscreen_orientation"
@@ -187,6 +188,11 @@ object PlaybackPrefs {
         get() = Hawk.get(KEY_RESUME_PROGRESS, true)
         set(value) { Hawk.put(KEY_RESUME_PROGRESS, value) }
 
+    /** 换线/换源续播：同一剧同一集换线路或站源后从历史进度续播，默认开。 */
+    var crossResume: Boolean
+        get() = Hawk.get(KEY_CROSS_RESUME, true)
+        set(value) { Hawk.put(KEY_CROSS_RESUME, value) }
+
     var rememberSpeed: Boolean
         get() = Hawk.get(KEY_REMEMBER_SPEED, true)
         set(value) { Hawk.put(KEY_REMEMBER_SPEED, value) }
@@ -255,7 +261,7 @@ object PlaybackPrefs {
             KEY_NOISY_PAUSE, KEY_AUTO_PLAY, KEY_PLAYER_BG, KEY_AUTO_NEXT,
             KEY_NEXT_PRELOAD, KEY_NEXT_PRECACHE, KEY_NEXT_PRECACHE_WIFI_ONLY,
             KEY_NEXT_PRECACHE_LEVEL, KEY_NEXT_SEAMLESS,
-            KEY_RESUME_PROGRESS, KEY_REMEMBER_SPEED,
+            KEY_RESUME_PROGRESS, KEY_CROSS_RESUME, KEY_REMEMBER_SPEED,
             KEY_AUTO_FULLSCREEN, KEY_FULLSCREEN_ORIENTATION, KEY_CELLULAR_HINT, KEY_DANMAKU_TOAST, KEY_DOUBLE_TAP, KEY_SEEK_STEP,
             KEY_LONG_PRESS_SPEED, KEY_GESTURE_SEEK, KEY_GESTURE_LEVEL, KEY_SUB_TRANSLATE,
         ).forEach { Hawk.delete(it) }

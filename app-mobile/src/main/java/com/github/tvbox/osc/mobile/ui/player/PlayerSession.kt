@@ -31,6 +31,7 @@ import com.github.tvbox.osc.mobile.data.ExternalSubtitle
 import com.github.tvbox.osc.mobile.data.PlayRequest
 import com.github.tvbox.osc.mobile.data.Segment
 import com.github.tvbox.osc.mobile.data.SegmentRepository
+import com.github.tvbox.osc.mobile.data.CrossResume
 import com.github.tvbox.osc.mobile.data.PlaybackHistory
 import com.github.tvbox.osc.mobile.data.PreloadProgressSnapshot
 import com.github.tvbox.osc.mobile.data.SeamlessQueueDriver
@@ -574,6 +575,12 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         discChapters = emptyList()
         discEditions = emptyList()
         val previous = this.request
+        // 换线/换源/切集前先把当前进度存进历史，跨源续播查的正是这份数据。
+        if (previous != null && !previous.isLive && mediaRequest === previous &&
+            videoView.currentPlayState != VideoView.STATE_IDLE && videoView.currentPosition > 0
+        ) {
+            progress.saveProgress(progressKey(previous), videoView.currentPosition)
+        }
         val continuingLiveRecovery = pendingLiveRefresh?.title == request.title
         pendingLiveRefresh = null
         if (!continuingLiveRecovery) liveRecoveryAttempted = false
@@ -627,11 +634,45 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         // 切画质：同集只换地址，起播前记住进度，
         // STATE_PREPARED 后 seek 回去；换集时标题不同，自然不走这段。
         // 带续播定位（startPositionMs）时以续播为准，不被"当前进度"覆盖。
+        // 换线/换源（开关开）：同一剧同一集也带当前进度，并出续播胶囊可撤销回从头。
+        val crossKey = if (!request.isLive && PlaybackPrefs.resumeProgress && PlaybackPrefs.crossResume) {
+            CrossResume.keyOf(request)
+        } else {
+            null
+        }
         if (!request.isLive && request.startPositionMs <= 0 && previous != null && previous.historyApi == request.historyApi &&
-            previous.title == request.title && (request.historyEntry == null || progressKey(previous) == progressKey(request)) &&
-            previous.url != request.url && videoView.currentPlayState != VideoView.STATE_IDLE
+            previous.url != request.url && videoView.currentPlayState != VideoView.STATE_IDLE &&
+            ((previous.title == request.title &&
+                (request.historyEntry == null || progressKey(previous) == progressKey(request))) ||
+                (crossKey != null && crossKey == CrossResume.keyOf(previous)))
         ) {
             resumePosition = videoView.currentPosition
+            val prevEntry = previous.historyEntry
+            val newEntry = request.historyEntry
+            if (crossKey != null && prevEntry != null && newEntry != null &&
+                (prevEntry.sourceKey != newEntry.sourceKey || prevEntry.playFlag != newEntry.playFlag)
+            ) {
+                showResumeCapsule(resumePosition)
+            }
+        } else if (crossKey != null && request.startPositionMs <= 0) {
+            // 新会话/换站源进来：查历史记录里同一剧同一集的进度（清历史后查不到，不跳）。
+            val capturedRequest = request
+            PlaybackHistory.lookupCross(request) { pos ->
+                if (this.request !== capturedRequest || pos < 5_000L) return@lookupCross
+                if (videoView.currentPosition >= pos - 3_000L) return@lookupCross
+                resumePosition = pos
+                showResumeCapsule(pos)
+                if (videoView.currentPlayState == VideoView.STATE_PREPARED ||
+                    videoView.currentPlayState == VideoView.STATE_PLAYING ||
+                    videoView.currentPlayState == VideoView.STATE_BUFFERED
+                ) {
+                    if (videoView.isSeekable) {
+                        seekPlayerTo(pos)
+                        position = pos
+                    }
+                    resumePosition = 0L
+                }
+            }
         }
         PlayerHelper.updateCfg(videoView)
         activeRender = PlaybackPrefs.render
@@ -891,6 +932,26 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         private set
     internal var undoPosition by mutableStateOf<Long?>(null)
         private set
+    /** 换线/换源续播胶囊：跳到的位置（毫秒），null 不显示；照回顾胶囊形态，5 秒自动消失。 */
+    internal var resumeCapsulePosition by mutableStateOf<Long?>(null)
+        private set
+    private var resumeCapsuleUntil = 0L
+
+    internal fun dismissResumeCapsule() {
+        resumeCapsulePosition = null
+    }
+
+    /** 点胶囊/×：回从头播。 */
+    internal fun undoCrossResume() {
+        resumeCapsulePosition = null
+        seekTo(0L)
+    }
+
+    private fun showResumeCapsule(positionMs: Long) {
+        if (positionMs < 5_000L) return
+        resumeCapsulePosition = positionMs
+        resumeCapsuleUntil = android.os.SystemClock.elapsedRealtime() + 5_000L
+    }
     private var segmentJob: kotlinx.coroutines.Job? = null
     private var segmentDuration = 0L
     private var segmentLoaded = false
@@ -913,6 +974,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         segments = emptyList()
         suppressed.clear()
         undoPosition = null
+        resumeCapsulePosition = null
         dismissedSegment = null
         undoSegment = null
     }
@@ -995,6 +1057,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         val target = if (duration > 0) ms.coerceIn(0L, duration) else ms
         manualSeekPosition = target
         undoPosition = null
+        resumeCapsulePosition = null
         dismissedSegment = null
         suppressed.addAll(segments.filter { it !in suppressed && target in it.start until it.end })
         seekPlayerTo(target)
@@ -2439,6 +2502,11 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         tcpSpeed = videoView.tcpSpeed.coerceAtLeast(0L)
         duration = videoView.duration.coerceAtLeast(0L)
         position = videoView.currentPosition.coerceAtLeast(0L)
+        if (resumeCapsulePosition != null &&
+            android.os.SystemClock.elapsedRealtime() >= resumeCapsuleUntil
+        ) {
+            resumeCapsulePosition = null
+        }
         if (playing) history?.checkpoint(position, duration)
         updateCurrentLyric(position)
         syncSegments()

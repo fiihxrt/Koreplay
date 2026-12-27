@@ -150,6 +150,7 @@ fun PlaybackSettingScreen(onBack: () -> Unit, onOpenEpisodeRules: () -> Unit = {
     val autoPlay = remember(resetKey) { Pref(PlaybackPrefs.autoPlay) { PlaybackPrefs.autoPlay = it } }
     val playerBg = remember(resetKey) { Pref(PlaybackPrefs.playerBackground) { PlaybackPrefs.playerBackground = it } }
     val resume = remember(resetKey) { Pref(PlaybackPrefs.resumeProgress) { PlaybackPrefs.resumeProgress = it } }
+    val crossResume = remember(resetKey) { Pref(PlaybackPrefs.crossResume) { PlaybackPrefs.crossResume = it } }
     val rememberSpeed = remember(resetKey) { Pref(PlaybackPrefs.rememberSpeed) { PlaybackPrefs.rememberSpeed = it } }
     val autoFullscreen = remember(resetKey) { Pref(PlaybackPrefs.autoFullscreen) { PlaybackPrefs.autoFullscreen = it } }
     val fullscreenOrientation = remember(resetKey) {
@@ -405,6 +406,12 @@ fun PlaybackSettingScreen(onBack: () -> Unit, onOpenEpisodeRules: () -> Unit = {
                 subtitle = "再次打开同一集从上次的位置继续",
                 checked = resume.value,
                 onCheckedChange = resume::set,
+            )
+            SettingsSwitchRow(
+                title = "换线换源续播",
+                subtitle = "同一集换线路或站源后，从历史播放进度继续；关闭后换线换源从头播",
+                checked = crossResume.value,
+                onCheckedChange = crossResume::set,
             )
             SettingsSwitchRow(
                 title = "记忆播放倍速",

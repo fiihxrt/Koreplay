@@ -45,6 +45,30 @@ internal object PlaybackHistory {
         }
     }
 
+    /**
+     * 换线/换源续播：在历史记录里跨站源找同一剧同一集的进度。
+     * 走同一条写队列，排在切线前的进度保存之后，读到的是最新位置。
+     * 结果回调到主线程；没命中回调 0。
+     */
+    fun lookupCross(request: PlayRequest, onResult: (Long) -> Unit) {
+        queue.execute {
+            val pos = try {
+                if (request.historyApi.isNotBlank() &&
+                    request.historyApi != RoomDataManger.currentHistoryApi()
+                ) {
+                    0L
+                } else {
+                    val records = RoomDataManger.getAllVodRecord(Int.MAX_VALUE)
+                    CrossResume.matchPosition(request, records)
+                }
+            } catch (error: Exception) {
+                android.util.Log.e("PlaybackHistory", "Cross resume lookup failed", error)
+                0L
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(pos) }
+        }
+    }
+
     class Session(private val request: PlayRequest) {
         private var started = false
         private var lastCheckpoint = 0L

@@ -424,9 +424,11 @@ fun PlayerHost(
         // 控件样式：经典 / 影院，状态和回调两套共用，只换外观
         val cinema = PlaybackPrefs.cinema
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val segmentAction = rememberSegmentAction(session, hasNext, onNext,
-            started && !locked && !pip && sheet == PlayerSheet.None && !resolving &&
-                dragging < 0f && hud == null && !chromeMenuOpen)
+        val segmentVisible = started && !locked && !pip && sheet == PlayerSheet.None && !resolving &&
+            dragging < 0f && hud == null && !chromeMenuOpen
+        val segmentActionOnly = rememberSegmentAction(session, hasNext, onNext, segmentVisible)
+        val resumeCapsule = rememberResumeCapsule(session, segmentVisible)
+        val segmentAction = resumeCapsule ?: segmentActionOnly
 
         val chrome = remember { androidx.compose.animation.core.MutableTransitionState(false) }
         chrome.targetState = controls && !locked && !pip

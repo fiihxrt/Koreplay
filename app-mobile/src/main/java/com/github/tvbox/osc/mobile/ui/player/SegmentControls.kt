@@ -104,3 +104,51 @@ internal fun rememberSegmentAction(
         }
     }
 }
+
+/**
+ * 换线/换源续播胶囊：照回顾胶囊形态——GlassCapsule + 倒计时进度填充 + ×。
+ * 与回顾胶囊原样（图标/「回顾」两字/蓝色填充/×），点胶囊或 × 回从头，
+ * 不操作 5 秒自动消失接着播。
+ */
+@Composable
+internal fun rememberResumeCapsule(
+    session: PlayerSession, visible: Boolean
+): (@Composable () -> Unit)? {
+    val pos = session.resumeCapsulePosition ?: return null
+    val progress = remember(session, pos) { mutableFloatStateOf(0f) }
+    LaunchedEffect(session, pos, visible) {
+        if (!visible) return@LaunchedEffect
+        var previous = withFrameNanos { it }
+        while (progress.floatValue < 1f) {
+            val now = withFrameNanos { it }
+            progress.floatValue = (progress.floatValue + (now - previous).coerceAtMost(100000000L) / 5e9f).coerceAtMost(1f)
+            previous = now
+        }
+        session.dismissResumeCapsule()
+    }
+    if (!visible) return null
+    // 与回顾 segment 胶囊原样：同图标、同「回顾」两字、同蓝色填充与 ×，不加任何文案。
+    val tint = Color(0xFF58ADFF)
+    val label = "回顾"
+    return {
+        GlassCapsule(height = 30.dp) {
+            Row(
+                Modifier.fillMaxHeight().drawBehind {
+                    drawRect(tint.copy(alpha = .36f), size = size.copy(width = size.width * progress.floatValue))
+                }.clickable { session.undoCrossResume() }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Rounded.SkipNext, "回顾", Modifier.size(16.dp), tint = tint)
+                Text(label, color = Color.White,
+                    fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+            Box(Modifier.width(1.dp).height(14.dp).background(Color.White.copy(alpha = .24f)))
+            Box(Modifier.size(32.dp, 30.dp).clickable { session.undoCrossResume() },
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Close, "取消回顾", Modifier.size(15.dp), tint = Color.White)
+            }
+        }
+    }
+}
