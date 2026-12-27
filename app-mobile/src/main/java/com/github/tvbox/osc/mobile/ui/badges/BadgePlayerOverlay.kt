@@ -67,12 +67,12 @@ fun BadgePlayerOverlay(
             delay(2000)
         }
     }
-    // 刻字两套：平台走右上官方角标，左上排不含平台；自定义保持原样平台在排内
-    val cornerPlatform = pack.info.id == "engraved-color" || pack.info.id == "engraved-white"
-    val clusters = remember(pack, fileText, stream, cornerPlatform, BadgeStore.showPlatform) {
+    // 平台一律走右上官方角标（内置官方/自定义包都一样），左下一排不含平台防重复；
+    // 一排 = 规格 + 字幕 + 语言，规格/字幕语言开关各管各的
+    val clusters = remember(pack, fileText, stream, BadgeStore.showSpecs, BadgeStore.showSubLang) {
         BadgeStore.match(
-            pack, fileText, stream,
-            includeProvider = !cornerPlatform && BadgeStore.showPlatform,
+            pack, fileText, stream, includeProvider = false,
+            includeSpecs = BadgeStore.showSpecs, includeSubLang = BadgeStore.showSubLang,
         )
     }
     // 徽章层兜底：上层没传厂牌时按 tmdbId 自拉 networks，两条详情路径都覆盖
@@ -97,9 +97,8 @@ fun BadgePlayerOverlay(
             BadgeStore.platformForFileText(pack, fileText)
         }
     }
-    val showCorner = cornerPlatform && BadgeStore.showPlatform && platform.isNotEmpty()
+    val showCorner = BadgeStore.showPlatform && platform.isNotEmpty()
     if (clusters.isEmpty() && !showCorner) return
-    if (!BadgeStore.showSpecs && !showCorner && cornerPlatform) return
 
     // 控件在左上；控件藏且随控件开：有 Logo 水印时规格在 Logo 下（水印列渲染，
     // 这里不出），没 Logo 时退左下顶替 S07 位置；随控件关控件藏规格藏
@@ -119,7 +118,7 @@ fun BadgePlayerOverlay(
     } else 20.dp
     Box(modifier.fillMaxSize()) {
         // 左上规格徽章排（双开关之一；随控件开关只管这一排）
-        if (BadgeStore.showSpecs && clusters.isNotEmpty()) {
+        if (clusters.isNotEmpty()) {
             AnimatedVisibility(
                 visible = visible,
                 enter = fadeIn(),
@@ -136,10 +135,8 @@ fun BadgePlayerOverlay(
                 BadgeClusterRow(
                     pack = pack,
                     clusters = clusters,
-                    height = if (cornerPlatform) {
-                        if (fullscreen) 19.dp else 17.dp
-                    } else if (fullscreen) 22.dp else 19.dp,
-                    shadow = !cornerPlatform,
+                    height = if (fullscreen) 22.dp else 19.dp,
+                    shadow = true,
                 )
             }
         }
@@ -147,7 +144,7 @@ fun BadgePlayerOverlay(
         // 控件藏时回右上角官方位置。随控件开关不管它，平台开关和总开关管。
         if (showCorner) {
             val bmp = remember(platform, BadgeStore.revision) {
-                BadgeStore.cornerBitmap(context, platform, white = pack.info.id == "engraved-white")
+                BadgeStore.cornerBitmap(context, platform)
             }
             if (bmp != null) {
                 // 照官方角标按宽度定尺寸（约画面宽 9%），高封顶防方图过大
@@ -181,7 +178,8 @@ fun BadgePlayerOverlay(
  * Logo 右上时也在 Logo 下左对齐，不碰右上平台角标）。随控件关不出。 */
 @Composable
 fun BadgeSpecsUnderLogo(session: PlayerSession, fileText: String, fullscreen: Boolean, bottomPadding: Dp = 0.dp) {
-    if (!BadgeStore.enabled || !BadgeStore.inPlayer || !BadgeStore.showSpecs ||
+    if (!BadgeStore.enabled || !BadgeStore.inPlayer ||
+        (!BadgeStore.showSpecs && !BadgeStore.showSubLang) ||
         !BadgeStore.followControls) return
     val context = LocalContext.current
     val pack = remember(BadgeStore.packId, BadgeStore.revision) {
@@ -195,9 +193,11 @@ fun BadgeSpecsUnderLogo(session: PlayerSession, fileText: String, fullscreen: Bo
             delay(2000)
         }
     }
-    val cornerPlatform = pack.info.id == "engraved-color" || pack.info.id == "engraved-white"
-    val clusters = remember(pack, fileText, stream, cornerPlatform) {
-        BadgeStore.match(pack, fileText, stream, includeProvider = !cornerPlatform && BadgeStore.showPlatform)
+    val clusters = remember(pack, fileText, stream, BadgeStore.showSpecs, BadgeStore.showSubLang) {
+        BadgeStore.match(
+            pack, fileText, stream, includeProvider = false,
+            includeSpecs = BadgeStore.showSpecs, includeSubLang = BadgeStore.showSubLang,
+        )
     }
     if (clusters.isEmpty()) return
     // 与剧名 Logo 左缘对齐且吃安全区：横屏至少 32、竖屏 20，挖孔边再加，别贴边超出
@@ -214,8 +214,8 @@ fun BadgeSpecsUnderLogo(session: PlayerSession, fileText: String, fullscreen: Bo
         BadgeClusterRow(
             pack = pack,
             clusters = clusters,
-            height = if (cornerPlatform) 19.dp else 22.dp,
-            shadow = !cornerPlatform,
+            height = 22.dp,
+            shadow = true,
         )
     }
 }
@@ -226,6 +226,7 @@ private fun streamInfo(session: PlayerSession): BadgeStreamInfo {
     val numbers = size.split("×", "x", "X").mapNotNull { it.trim().toIntOrNull() }
     val resolution = if (numbers.size >= 2) {
         when {
+            numbers.max() >= 7680 -> "8K"
             numbers.max() >= 3840 -> "4K"
             numbers.max() >= 1920 -> "1080p"
             numbers.max() >= 1280 -> "720p"
@@ -252,11 +253,13 @@ private fun streamInfo(session: PlayerSession): BadgeStreamInfo {
         "ATMOS" in audio || "JOC" in audio -> "Atmos"
         "TRUEHD" in audio || "TRUE HD" in audio || "MLP" in audio -> "TrueHD"
         "DTS:X" in audio || "DTSX" in audio -> "DTS:X"
-        "DTS-HD MA" in audio || "DTSHDMA" in audio -> "DTS-HD MA"
+        "DTS-HD MA" in audio || "DTSHDMA" in audio || "DTS-HD MASTER" in audio -> "DTS-HD MA"
         "DTS-HD" in audio || "DTSHD" in audio -> "DTS-HD"
         "DTS" in audio -> "DTS"
         "EC-3" in audio || "EAC3" in audio || "DDP" in audio || "DD+" in audio -> "DD+"
         "AC-3" in audio || "AC3" in audio -> "DD"
+        "FLAC" in audio -> "FLAC"
+        "LPCM" in audio || "PCM" in audio -> "LPCM"
         "AAC" in audio || "MP4A" in audio -> "AAC"
         else -> ""
     }

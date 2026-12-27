@@ -75,10 +75,10 @@ object BadgeStore {
         private set
     var followControls by mutableStateOf(Hawk.get("badge_follow_controls", false))
         private set
-    // 只留刻字带彩（默认）+ 刻字白色；旧 Prism/Aurora 已删除，老设置自动切带彩
+    // 内置只有一套「官方」84 条；旧彩色/白色/Prism/Aurora 已移除，老设置自动切官方
     var packId by mutableStateOf(
-        Hawk.get("badge_pack_id", "engraved-color").let {
-            if (it == "prism" || it == "aurora") "engraved-color" else it
+        Hawk.get("badge_pack_id", "official").let {
+            if (it in setOf("engraved-color", "engraved-white", "prism", "aurora")) "official" else it
         }
     )
         private set
@@ -86,6 +86,9 @@ object BadgeStore {
     var showSpecs by mutableStateOf(Hawk.get("badge_show_specs", true))
         private set
     var showPlatform by mutableStateOf(Hawk.get("badge_show_platform", true))
+        private set
+    /** 字幕语言徽章开关（第六开关）：与规格/平台独立，默认开 */
+    var showSubLang by mutableStateOf(Hawk.get("badge_show_sub_lang", true))
         private set
     /** 自定义包增删后自增，设置页列表靠它刷新 */
     var revision by mutableIntStateOf(0)
@@ -97,10 +100,10 @@ object BadgeStore {
     fun updatePackId(v: String) { packId = v; Hawk.put("badge_pack_id", v) }
     fun updateShowSpecs(v: Boolean) { showSpecs = v; Hawk.put("badge_show_specs", v) }
     fun updateShowPlatform(v: Boolean) { showPlatform = v; Hawk.put("badge_show_platform", v) }
+    fun updateShowSubLang(v: Boolean) { showSubLang = v; Hawk.put("badge_show_sub_lang", v) }
 
     val builtins = listOf(
-        BadgePackInfo("engraved-color", "彩色", "透明描边彩字 · 官方平台角标 · GDriplay 自制", builtin = true),
-        BadgePackInfo("engraved-white", "白色", "透明描边白字 · 白色平台角标 · GDriplay 自制", builtin = true),
+        BadgePackInfo("official", "官方", "官方标 84 个 · 规格/字幕/语言/平台 · 内置", builtin = true),
     )
 
     fun currentName(context: Context): String =
@@ -145,7 +148,7 @@ object BadgeStore {
     }
 
     fun loadCurrent(context: Context): LoadedBadgePack? =
-        load(context, packId) ?: load(context, "engraved-color")
+        load(context, packId) ?: load(context, "official")
 
     /** 内置包图片走挂载 assets（照 RatingMarks 写法），自定义包读本机文件。 */
     fun bitmap(context: Context, pack: LoadedBadgePack, filter: BadgeFilter): ImageBitmap? {
@@ -235,7 +238,7 @@ object BadgeStore {
         File(customRoot(context), info.id).deleteRecursively()
         packCache.remove(info.id)
         bitmapCache.keys.removeAll { it.startsWith(info.id + "/") }
-        if (packId == info.id) updatePackId("engraved-color")
+        if (packId == info.id) updatePackId("official")
         revision++
     }
 
@@ -304,7 +307,7 @@ object BadgeStore {
                 )
             }
             val prefetch = filters
-                .filter { canonicalGroup(it.groupId) in SPEC_GROUPS }
+                .filter { canonicalGroup(it.groupId, it.name) in SPEC_GROUPS }
                 .mapNotNull { f ->
                     val remote = f.remoteImage.ifBlank {
                         f.image.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: ""
@@ -421,14 +424,14 @@ object BadgeStore {
     }
 
     /** 播放器规格组（规范名）：预下载与播放器显示只认这几组，额外组只进预览。 */
-    private val SPEC_GROUPS = setOf("gr", "gq", "gco", "gv", "ga", "gc", "gp")
+    private val SPEC_GROUPS = setOf("gr", "gq", "gco", "gv", "ga", "gc", "gp", "subtitle", "language")
 
     /**
      * 第三方包分组名 → 内置规范组。eplayerx 这类包用 resolution/source/video-codec 等长名，
      * 不映射的话文件名命中会被 match() 全部漏掉。映射不上的（字幕/语言/厂牌/番号等）原样返回，
      * 播放器不显示、完整预览可见。
      */
-    fun canonicalGroup(groupId: String): String = when (groupId.lowercase()) {
+    fun canonicalGroup(groupId: String, name: String = ""): String = when (groupId.lowercase()) {
         "gr", "resolution" -> "gr"
         "gq", "source", "quality" -> "gq"
         "gco", "video-codec", "codec" -> "gco"
@@ -436,7 +439,22 @@ object BadgeStore {
         "ga", "audio-tech", "audio", "audio-codec" -> "ga"
         "gc", "audio-channels", "channels" -> "gc"
         "gp", "provider", "platform", "streaming" -> "gp"
+        "subtitle", "subtitles", "sub", "caption", "captions" -> "subtitle"
+        "language", "lang", "audio-language", "dub", "dubbing" -> "language"
+        // eplayerx 等包把平台混在制作组里：名字是平台才算平台组，其余制作组不上播放器
+        "release-group", "release_group", "rg" ->
+            if (platformCanonical(name).isNotEmpty()) "gp" else groupId
         else -> groupId
+    }
+
+    /** 平台名（中英别名）→ canonical 名，认不出返回空。 */
+    fun platformCanonical(name: String): String {
+        val n = name.trim().lowercase()
+        if (n.isEmpty()) return ""
+        for ((canonical, aliases) in platformAliases) {
+            if (canonical.lowercase() == n || aliases.any { it.lowercase() == n }) return canonical
+        }
+        return ""
     }
 
     // ------------------------------------------------------------ 匹配与排序
@@ -450,6 +468,8 @@ object BadgeStore {
         fileText: String,
         stream: BadgeStreamInfo,
         includeProvider: Boolean = true,
+        includeSpecs: Boolean = true,
+        includeSubLang: Boolean = true,
     ): List<List<BadgeFilter>> {
         val byName = pack.filters.associateBy { it.name.lowercase() }
         // 真实流规格名 → 第三方包徽章名别名（4K→4K Ultra HD、x265→HEVC、Atmos→Dolby Atmos…）
@@ -464,6 +484,8 @@ object BadgeStore {
             "dd+" to listOf("dolby digital plus", "eac3", "ddp"),
             "dd" to listOf("dolby digital", "ac3"),
             "dts:x" to listOf("dts:x", "dtsx"),
+            "dts-hd ma" to listOf("dts-hd master audio"),
+            "8k" to listOf("8k"),
             "7.1" to listOf("7.1 audio"),
             "5.1" to listOf("5.1 audio"),
             "2.0" to listOf("2.0 audio", "stereo"),
@@ -479,17 +501,19 @@ object BadgeStore {
         // 文件名命中：按包内顺序（即优先级）每组取第一个
         val hitByGroup = LinkedHashMap<String, BadgeFilter>()
         val imaxHit = ArrayList<BadgeFilter>()
+        // 字幕可出两个：字幕类型（中字/简中…）+ 封装方式（内封/内嵌/外挂）
+        val subPackNames = setOf("内封", "内嵌", "外挂")
         for (f in pack.filters) {
             if (!f.enabled) continue
             val rx = f.regex ?: continue
             if (!rx.containsMatchIn(fileText)) continue
             if (f.name.startsWith("IMAX")) { imaxHit.add(f); continue }
-            if (f.name == "SDR") continue
-            val cg = canonicalGroup(f.groupId)
-            if (cg !in SPEC_GROUPS) continue // 字幕/语言/厂牌等额外组不上播放器，只进预览
-            if (cg !in hitByGroup) hitByGroup[cg] = f
+            val cg = canonicalGroup(f.groupId, f.name)
+            if (cg !in SPEC_GROUPS) continue // 厂牌/番号等额外组不上播放器，只进预览
+            val key = if (cg == "subtitle" && f.name in subPackNames) "subtitle-pack" else cg
+            if (key !in hitByGroup) hitByGroup[key] = f
             // 色深单独记一份：HDR + 10Bit 可以同排出现，不被 visual 组首个命中吃掉
-            if (f.groupId.equals("bit-depth", true) && "bitdepth" !in hitByGroup) {
+            if ((f.groupId.equals("bit-depth", true) || f.name in setOf("12Bit", "10Bit", "8Bit")) && "bitdepth" !in hitByGroup) {
                 hitByGroup["bitdepth"] = f
             }
         }
@@ -510,23 +534,27 @@ object BadgeStore {
         val channels = named(stream.channels) ?: group("gc")
         val bitDepth = group("bitdepth")?.takeIf { it.id != visual?.id }
         val provider = if (includeProvider) group("gp") else null
-        val clusters = listOf(
-            listOfNotNull(provider),
-            listOfNotNull(resolution, quality, codec),
-            listOfNotNull(visual, bitDepth) + imaxHit.take(1) + listOfNotNull(audio),
-            listOfNotNull(channels),
-        ).filter { it.isNotEmpty() }
+        // 一排：分辨率/片源/编码/色彩/音频/声道/字幕/语言（平台只在 includeProvider 时排头，播放器走右上角标不进排）
+        val specRow = if (includeSpecs) {
+            listOfNotNull(resolution, quality, codec, visual, bitDepth) +
+                imaxHit.take(1) + listOfNotNull(audio, channels)
+        } else emptyList()
+        val subLangRow = if (includeSubLang) {
+            listOfNotNull(group("subtitle"), group("subtitle-pack"), group("language"))
+        } else emptyList()
+        val clusters = listOf(listOfNotNull(provider) + specRow + subLangRow)
+            .filter { it.isNotEmpty() }
         // 去重保序
         val seen = HashSet<String>()
         return clusters.map { c -> c.filter { seen.add(it.id) } }.filter { it.isNotEmpty() }
     }
     // ------------------------------------------------------------ 平台角标
 
-    /** 15 平台：canonical 名 -> 角标图 stem（官方 logo 原色透明图） */
+    /** 15 平台：canonical 名 -> 官方包内平台图 stem（白色 logo + STREAMING） */
     val platformStems = linkedMapOf(
-        "Netflix" to "p-netflix", "Prime Video" to "p-prime", "Apple TV+" to "p-appletv",
-        "Disney+" to "p-disney", "HBO Max" to "p-max", "Hulu" to "p-hulu",
-        "Peacock" to "p-peacock", "Paramount+" to "p-paramount", "Crave" to "p-crave",
+        "Netflix" to "p-netflix", "Prime Video" to "p-prime-video", "Apple TV+" to "p-apple-tvplus",
+        "Disney+" to "p-disneyplus", "HBO Max" to "p-hbo-max", "Hulu" to "p-hulu",
+        "Peacock" to "p-peacock", "Paramount+" to "p-paramountplus", "Crave" to "p-crave",
         "Crunchyroll" to "p-crunchyroll", "爱奇艺" to "p-iqiyi", "腾讯视频" to "p-tencent",
         "优酷" to "p-youku", "芒果TV" to "p-mango", "哔哩哔哩" to "p-bilibili",
     )
@@ -565,19 +593,18 @@ object BadgeStore {
     /** 文件名正则命中的平台（厂牌没有时兜底）。 */
     fun platformForFileText(pack: LoadedBadgePack, fileText: String): String {
         for (f in pack.filters) {
-            if (canonicalGroup(f.groupId) != "gp" || !f.enabled) continue
+            if (canonicalGroup(f.groupId, f.name) != "gp" || !f.enabled) continue
             val rx = f.regex ?: continue
-            if (rx.containsMatchIn(fileText)) return f.name
+            if (rx.containsMatchIn(fileText)) return platformCanonical(f.name).ifBlank { f.name }
         }
         return ""
     }
 
-    fun cornerBitmap(context: Context, canonical: String, white: Boolean = false): ImageBitmap? {
+    fun cornerBitmap(context: Context, canonical: String): ImageBitmap? {
         val stem = platformStems[canonical] ?: return null
-        val dir = if (white) "platform-corner-white" else "platform-corner"
-        val key = "corner/$dir/$stem"
+        val key = "corner/official/$stem"
         bitmapCache[key]?.let { return it }
-        val bytes = readAsset(context, "badges/$dir/$stem.webp") ?: return null
+        val bytes = readAsset(context, "badges/official/$stem.webp") ?: return null
         val bmp = runCatching {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }.getOrNull() ?: return null
