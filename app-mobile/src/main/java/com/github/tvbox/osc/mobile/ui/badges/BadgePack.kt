@@ -75,10 +75,11 @@ object BadgeStore {
         private set
     var followControls by mutableStateOf(Hawk.get("badge_follow_controls", false))
         private set
-    // 内置只有一套「官方」84 条；旧彩色/白色/Prism/Aurora 已移除，老设置自动切官方
+    // 内置两套「官方·白色/官方·彩色」各 84 条（规格/字幕/语言相同，平台角标白/彩）；
+    // 老设置「官方」与旧彩色/白色/Prism/Aurora 自动落官方·白色
     var packId by mutableStateOf(
-        Hawk.get("badge_pack_id", "official").let {
-            if (it in setOf("engraved-color", "engraved-white", "prism", "aurora")) "official" else it
+        Hawk.get("badge_pack_id", "official-white").let {
+            if (it in setOf("official", "engraved-color", "engraved-white", "prism", "aurora")) "official-white" else it
         }
     )
         private set
@@ -103,7 +104,8 @@ object BadgeStore {
     fun updateShowSubLang(v: Boolean) { showSubLang = v; Hawk.put("badge_show_sub_lang", v) }
 
     val builtins = listOf(
-        BadgePackInfo("official", "官方", "官方标 84 个 · 规格/字幕/语言/平台 · 内置", builtin = true),
+        BadgePackInfo("official-white", "官方·白色", "官方标 84 个 · 平台白色带名角标 · 内置", builtin = true),
+        BadgePackInfo("official-color", "官方·彩色", "官方标 84 个 · 平台彩色带名角标 · 内置", builtin = true),
     )
 
     fun currentName(context: Context): String =
@@ -148,7 +150,7 @@ object BadgeStore {
     }
 
     fun loadCurrent(context: Context): LoadedBadgePack? =
-        load(context, packId) ?: load(context, "official")
+        load(context, packId) ?: load(context, "official-white")
 
     /** 内置包图片走挂载 assets（照 RatingMarks 写法），自定义包读本机文件。 */
     fun bitmap(context: Context, pack: LoadedBadgePack, filter: BadgeFilter): ImageBitmap? {
@@ -238,7 +240,7 @@ object BadgeStore {
         File(customRoot(context), info.id).deleteRecursively()
         packCache.remove(info.id)
         bitmapCache.keys.removeAll { it.startsWith(info.id + "/") }
-        if (packId == info.id) updatePackId("official")
+        if (packId == info.id) updatePackId("official-white")
         revision++
     }
 
@@ -550,11 +552,11 @@ object BadgeStore {
     }
     // ------------------------------------------------------------ 平台角标
 
-    /** 15 平台：canonical 名 -> 官方包内平台图 stem（白色 logo + STREAMING） */
+    /** 15 平台：canonical 名 -> 带名角标图 stem（白/彩两套同名，目录按所选包分） */
     val platformStems = linkedMapOf(
-        "Netflix" to "p-netflix", "Prime Video" to "p-prime-video", "Apple TV+" to "p-apple-tvplus",
-        "Disney+" to "p-disneyplus", "HBO Max" to "p-hbo-max", "Hulu" to "p-hulu",
-        "Peacock" to "p-peacock", "Paramount+" to "p-paramountplus", "Crave" to "p-crave",
+        "Netflix" to "p-netflix", "Prime Video" to "p-prime", "Apple TV+" to "p-appletv",
+        "Disney+" to "p-disney", "HBO Max" to "p-max", "Hulu" to "p-hulu",
+        "Peacock" to "p-peacock", "Paramount+" to "p-paramount", "Crave" to "p-crave",
         "Crunchyroll" to "p-crunchyroll", "爱奇艺" to "p-iqiyi", "腾讯视频" to "p-tencent",
         "优酷" to "p-youku", "芒果TV" to "p-mango", "哔哩哔哩" to "p-bilibili",
     )
@@ -600,11 +602,13 @@ object BadgeStore {
         return ""
     }
 
-    fun cornerBitmap(context: Context, canonical: String): ImageBitmap? {
+    /** 右上平台角标随所选内置包走白/彩；自定义包用白色带名角标。 */
+    fun cornerBitmap(context: Context, canonical: String, packId: String = this.packId): ImageBitmap? {
         val stem = platformStems[canonical] ?: return null
-        val key = "corner/official/$stem"
+        val dir = if (packId == "official-color") "official-color" else "official-white"
+        val key = "corner/$dir/$stem"
         bitmapCache[key]?.let { return it }
-        val bytes = readAsset(context, "badges/official/$stem.webp") ?: return null
+        val bytes = readAsset(context, "badges/$dir/$stem.webp") ?: return null
         val bmp = runCatching {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }.getOrNull() ?: return null

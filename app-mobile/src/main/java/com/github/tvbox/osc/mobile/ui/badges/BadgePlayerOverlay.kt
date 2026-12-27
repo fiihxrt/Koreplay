@@ -67,7 +67,7 @@ fun BadgePlayerOverlay(
             delay(2000)
         }
     }
-    // 平台一律走右上官方角标（内置官方/自定义包都一样），左下一排不含平台防重复；
+    // 平台一律走右上带名角标（随所选官方白/彩，自定义包白色），左下一排不含平台防重复；
     // 一排 = 规格 + 字幕 + 语言，规格/字幕语言开关各管各的
     val clusters = remember(pack, fileText, stream, BadgeStore.showSpecs, BadgeStore.showSubLang) {
         BadgeStore.match(
@@ -143,8 +143,8 @@ fun BadgePlayerOverlay(
         // 右上平台官方角标：原色半透明无框常显；控件在时在图标胶囊下面右缘对齐，
         // 控件藏时回右上角官方位置。随控件开关不管它，平台开关和总开关管。
         if (showCorner) {
-            val bmp = remember(platform, BadgeStore.revision) {
-                BadgeStore.cornerBitmap(context, platform)
+            val bmp = remember(platform, pack.info.id, BadgeStore.revision) {
+                BadgeStore.cornerBitmap(context, platform, pack.info.id)
             }
             if (bmp != null) {
                 // 照官方角标按宽度定尺寸（约画面宽 9%），高封顶防方图过大

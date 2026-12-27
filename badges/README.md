@@ -36,4 +36,5 @@ https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/gdriplay-disc.jso
 
 ## 官方（壳子内置备份）
 
-- **官方**（壳子内置备份，84 个：规格 52 + 字幕 10 + 语言 7 + 平台 15，无 2.0）：`gdriplay-official.json`，图片在 `official/`；直链 https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/gdriplay-official.json
+- **官方·白色**（壳子内置备份，84 个：规格 52 + 字幕 10 + 语言 7 + 平台 15 白色带名角标，无 2.0）：`gdriplay-official.json`，规格图在 `official/`、平台图在 `official-white/`；直链 https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/gdriplay-official.json
+- **官方·彩色**（同上，平台 15 彩色带名角标）：`gdriplay-official-color.json`，平台图在 `official-color/`；直链 https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/gdriplay-official-color.json

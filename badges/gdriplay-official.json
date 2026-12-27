@@ -1,5 +1,5 @@
 {
- "name": "官方",
+ "name": "官方·白色",
  "version": "1.0.0",
  "groups": [
   {
@@ -762,7 +762,7 @@
    "id": "p-netflix",
    "name": "Netflix",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:NF|Netflix)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-netflix.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-netflix.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -772,7 +772,7 @@
    "id": "p-disneyplus",
    "name": "Disney+",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:DSNP|DisneyPlus|Disney\\+)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-disneyplus.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-disney.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -782,7 +782,7 @@
    "id": "p-prime-video",
    "name": "Prime Video",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:AMZN|Amazon|Prime[\\s._-]*Video)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-prime-video.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-prime.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -792,7 +792,7 @@
    "id": "p-apple-tvplus",
    "name": "Apple TV+",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:ATVP|AppleTV|Apple[\\s._-]*TV\\+?)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-apple-tvplus.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-appletv.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -802,7 +802,7 @@
    "id": "p-hbo-max",
    "name": "HBO Max",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:HMAX|HBO[\\s._-]*Max|HBO)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-hbo-max.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-max.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -812,7 +812,7 @@
    "id": "p-hulu",
    "name": "Hulu",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:HULU)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-hulu.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-hulu.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -822,7 +822,7 @@
    "id": "p-peacock",
    "name": "Peacock",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:PCOK|Peacock)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-peacock.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-peacock.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -832,7 +832,7 @@
    "id": "p-paramountplus",
    "name": "Paramount+",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:PMTP|Paramount\\+?)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-paramountplus.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-paramount.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -842,7 +842,7 @@
    "id": "p-crave",
    "name": "Crave",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:CRAVE)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-crave.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-crave.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -852,7 +852,7 @@
    "id": "p-crunchyroll",
    "name": "Crunchyroll",
    "pattern": "(?i)(?:^|[^a-z0-9])(?:CR|Crunchyroll)(?![a-z0-9])",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-crunchyroll.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-crunchyroll.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -862,7 +862,7 @@
    "id": "p-iqiyi",
    "name": "爱奇艺",
    "pattern": "(?i)(爱奇艺|(?:^|[^a-z0-9])iQIYI(?![a-z0-9]))",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-iqiyi.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-iqiyi.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -872,7 +872,7 @@
    "id": "p-youku",
    "name": "优酷",
    "pattern": "(?i)(优酷|(?:^|[^a-z0-9])YOUKU(?![a-z0-9]))",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-youku.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-youku.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -882,7 +882,7 @@
    "id": "p-mango",
    "name": "芒果TV",
    "pattern": "(?i)(芒果TV|芒果|(?:^|[^a-z0-9])(?:MGTV|MangoTV)(?![a-z0-9]))",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-mango.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-mango.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -892,7 +892,7 @@
    "id": "p-bilibili",
    "name": "哔哩哔哩",
    "pattern": "(?i)(哔哩哔哩|(?:^|[^a-z0-9])(?:BILIBILI|BILI)(?![a-z0-9]))",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-bilibili.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-bilibili.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
@@ -902,7 +902,7 @@
    "id": "p-tencent",
    "name": "腾讯视频",
    "pattern": "(?i)(腾讯视频|(?:^|[^a-z0-9])(?:WeTV|TENCENT)(?![a-z0-9]))",
-   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official/p-tencent.svg",
+   "imageURL": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/badges/official-white/p-tencent.webp",
    "isEnabled": true,
    "groupId": "gp",
    "srcGroup": "release-group"
