@@ -2110,7 +2110,7 @@ private fun IntroDetailSheet(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             dragHandle = null,
             shape = RoundedCornerShape(topStart = sheetRadius, topEnd = sheetRadius),
-            containerColor = sheetBg,
+            containerColor = scheme.surface,
         ) {
             Column(
                 Modifier
@@ -2444,7 +2444,7 @@ internal fun DownloadEpisodePicker(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = scheme.surface,
+        containerColor = sheetBg,
         dragHandle = null,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
