@@ -46,7 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.tvbox.osc.mobile.data.EpisodeDisplayMode
-import com.github.tvbox.osc.mobile.data.episodeLabel
+import com.github.tvbox.osc.mobile.data.episodeLabels
 import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.ui.detail.ModernEpisodeCard
 import com.github.tvbox.osc.mobile.data.EpisodeMeta
@@ -89,6 +89,7 @@ internal fun ModernEpisodePanel(
     val source = sources.getOrNull(sourceIndex)
     val episodes = source?.episodes.orEmpty()
     val paging = rememberEpisodePanelPaging(sourceIndex, source?.flag, episodes.size, episodeIndex, reversed, displayMode)
+    val episodeLabels = remember(episodes, episodeMeta, displayMode) { displayMode.episodeLabels(episodes, episodeMeta) }
     val page = paging.page
     val pageCount = paging.pageCount
     val pageItems = paging.items
@@ -194,7 +195,7 @@ internal fun ModernEpisodePanel(
                     val meta = episodeMeta.getOrNull(original)
                     if (displayMode == EpisodeDisplayMode.TMDB && meta != null) {
                         ModernEpisodeCard(
-                            title = displayMode.episodeLabel(episode, original, meta),
+                            title = episodeLabels[original],
                             description = meta.overview.orEmpty(), still = TmdbApi.getImageUrl(meta.stillPath, "w300"),
                             selected = current, playing = { true }, onClick = pick,
                         )
@@ -223,8 +224,7 @@ internal fun ModernEpisodePanel(
                                 Spacer(Modifier.width(5.dp))
                             }
                             Text(
-                                displayMode?.episodeLabel(episode, original, meta)
-                                    ?: com.github.tvbox.osc.mobile.data.EpisodeNumber.label(episode.name, original),
+                                episodeLabels[original],
                                 color = if (current) palette.onAccent else palette.label,
                                 fontSize = 13.5.sp,
                                 fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,

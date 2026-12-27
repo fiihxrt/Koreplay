@@ -150,3 +150,32 @@ internal fun EpisodeDisplayMode.episodeLabel(episode: Episode, index: Int, meta:
     val title = if (this == EpisodeDisplayMode.TMDB) meta?.subtitle() else null
     return if (title == null) label else "$label · $title"
 }
+
+/**
+ * 整线集名标签：同一集号在多集重复出现说明认到的是文件名里的公共数字
+ * （如裸 265 编码、年份），不是集号——真机《黑色五叶草》203 集全显「第265集」。
+ * 重复的那些改按下标显示；SOURCE 原名模式不动，TMDB 标题后缀保留。
+ */
+internal fun EpisodeDisplayMode?.episodeLabels(
+    episodes: List<Episode>,
+    metas: List<EpisodeMeta?>,
+): List<String> {
+    val labels = episodes.mapIndexed { index, episode ->
+        this?.episodeLabel(episode, index, metas.getOrNull(index))
+            ?: EpisodeNumber.label(episode.name, index)
+    }
+    if (this == EpisodeDisplayMode.SOURCE || episodes.size < 3) return labels
+    val numbers = episodes.mapIndexed { index, episode ->
+        val metaNumber = if (this == EpisodeDisplayMode.TMDB) metas.getOrNull(index)?.episodeNumber else null
+        metaNumber ?: EpisodeNumber.parse(episode.name)
+    }
+    val duplicated = numbers.filterNotNull().groupingBy { it }.eachCount()
+        .filterValues { it >= 3 }.keys
+    if (duplicated.isEmpty()) return labels
+    return labels.mapIndexed { index, label ->
+        if (numbers[index] in duplicated) {
+            val title = if (this == EpisodeDisplayMode.TMDB) metas.getOrNull(index)?.subtitle() else null
+            if (title == null) "第${index + 1}集" else "第${index + 1}集 · $title"
+        } else label
+    }
+}

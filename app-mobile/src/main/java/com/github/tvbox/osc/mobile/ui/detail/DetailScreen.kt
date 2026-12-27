@@ -168,7 +168,7 @@ import com.github.tvbox.osc.mobile.data.DetailUiState
 import com.github.tvbox.osc.mobile.data.PlayRequest
 import com.github.tvbox.osc.mobile.data.Episode
 import com.github.tvbox.osc.mobile.data.EpisodeDisplayMode
-import com.github.tvbox.osc.mobile.data.episodeLabel
+import com.github.tvbox.osc.mobile.data.episodeLabels
 import com.github.tvbox.osc.mobile.data.LoadPhase
 import com.github.tvbox.osc.mobile.data.PanSourceGroup
 import com.github.tvbox.osc.mobile.data.PlaySource
@@ -1057,6 +1057,7 @@ private fun IntroTab(
         visibleHeight = visibleGridHeight,
     )
     val pageItems = paging.items
+    val episodeLabels = remember(rawEpisodes, state.episodeMeta, mode) { mode.episodeLabels(rawEpisodes, state.episodeMeta) }
     val compact = mode == EpisodeDisplayMode.SHORT
     // 真三排分组：网盘特征足够才分组，否则 null 保持原两排
     val panGroups = remember(state.sources) { panSourceGroups(state.sources) }
@@ -1237,7 +1238,7 @@ private fun IntroTab(
                                     val meta = state.episodeMeta.getOrNull(index)
                                     val selected = index == state.episodeIndex
                                     val pick = { onPlay(index) }
-                                    val label = mode.episodeLabel(episode, index, meta)
+                                    val label = episodeLabels[index]
                                     if (mode == EpisodeDisplayMode.TMDB && meta != null) {
                                         val description = meta.overview.orEmpty()
                                         val still = com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(meta.stillPath, "w300")

@@ -163,6 +163,8 @@ class TmdbDetailViewModel : ViewModel() {
     private var aggregateSites: List<AggregateSite> = emptyList()
     private var aggregateJob: Job? = null
     private var aggregateKey: String = ""
+    /** 追剧推荐绑定了站源：只搜该源、不打站源标（普通网盘/线路/画质排），不走聚合四排 */
+    private var boundOnlySource: Boolean = false
     private val mergedSiteKeys = HashSet<String>()
     private var inlineGeneration = 0L
     private var inlineDetailJob: Job? = null
@@ -215,6 +217,7 @@ class TmdbDetailViewModel : ViewModel() {
             aggregateJob = null
             aggregateSites = emptyList()
             aggregateKey = ""
+            boundOnlySource = false
             mergedSiteKeys.clear()
             load()
         }
@@ -628,7 +631,14 @@ class TmdbDetailViewModel : ViewModel() {
     fun startAggregate(title: String, year: Int?, onFirst: (TmdbVodRef) -> Unit) {
         val word = title.trim()
         if (word.isEmpty() || word == "未知") return
-        val key = "$tmdbId|$isMovie|$word|${year ?: 0}"
+        val boundKey = runCatching {
+            MobileExtensions.registry.preferredPlaySource()?.sourceKey.orEmpty()
+        }.getOrDefault("")
+        val boundBean = boundKey.takeIf { it.isNotEmpty() }?.let {
+            runCatching { ApiConfig.get().getSource(it) }.getOrNull()
+        }
+        boundOnlySource = boundBean != null
+        val key = "$tmdbId|$isMovie|$word|${year ?: 0}|bound:${if (boundOnlySource) boundKey else ""}"
         if (key == aggregateKey && (aggregateJob?.isActive == true || aggregateSites.isNotEmpty())) {
             aggregateSites.firstOrNull()?.let { onFirst(it.ref) }
             return
@@ -648,12 +658,13 @@ class TmdbDetailViewModel : ViewModel() {
         }
         _inline.update { it.copy(aggSearching = true, aggSiteCount = 0) }
         aggregateJob = viewModelScope.launch {
-            val beans = runCatching {
+            val allBeans = runCatching {
                 ApiConfig.get().sourceBeanList.orEmpty().filter { it.isSearchable() }
             }.getOrDefault(emptyList())
-            val preferredKey = runCatching {
-                MobileExtensions.registry.preferredPlaySource()?.sourceKey.orEmpty()
-            }.getOrDefault("")
+            // 绑定站源后只在该源搜（Kimura 2026-12-27 真机：绑了 Cd 多多仍聚合多站，
+            // 根因是这里无条件聚合全部站源，绑定只在无源点播放时才被查）
+            val beans = if (boundOnlySource) allBeans.filter { it.key == boundKey } else allBeans
+            val preferredKey = boundKey
             val homeKey = runCatching { ApiConfig.get().homeSourceBean?.key.orEmpty() }.getOrDefault("")
             val ordered = beans.sortedByDescending { it.key == preferredKey || it.key == homeKey }
             val semaphore = Semaphore(8)
@@ -833,7 +844,8 @@ class TmdbDetailViewModel : ViewModel() {
                     }
                     .filter { it.episodes.isNotEmpty() }
                 // 聚合模式：主站源线路也打站源标，第一排才出站源名
-                val primarySite = aggregateSites.firstOrNull { it.sourceKey == ref.sourceKey }
+                val primarySite = if (boundOnlySource) null
+                    else aggregateSites.firstOrNull { it.sourceKey == ref.sourceKey }
                 val tagged = if (primarySite == null) playSources else playSources.map { line ->
                     line.copy(
                         flag = if (line.flag.isBlank()) primarySite.sourceName

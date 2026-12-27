@@ -70,7 +70,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.github.tvbox.osc.mobile.data.Episode
 import com.github.tvbox.osc.mobile.data.EpisodeDisplayMode
-import com.github.tvbox.osc.mobile.data.episodeLabel
+import com.github.tvbox.osc.mobile.data.episodeLabels
 import com.github.tvbox.osc.mobile.data.hasTmdbEpisodeText
 import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.ui.modern.ModernIconButton
@@ -174,6 +174,7 @@ internal fun EpisodePanel(
     // 真三排分组：网盘特征足够才分组，否则 null 保持原两排
     val panGroups = remember(sources) { panSourceGroups(sources) }
     val paging = rememberEpisodePanelPaging(sourceIndex, source?.flag, episodes.size, episodeIndex, reversed, displayMode)
+    val episodeLabels = remember(episodes, episodeMeta, displayMode) { displayMode.episodeLabels(episodes, episodeMeta) }
     val page = paging.page
     val pageCount = paging.pageCount
     val pageItems = paging.items
@@ -350,7 +351,7 @@ internal fun EpisodePanel(
                     if (automaticCards || (displayMode == EpisodeDisplayMode.TMDB && meta != null)) {
                         val tmdb = displayMode == EpisodeDisplayMode.TMDB
                         val sourceTitle = episode.name.ifBlank { meta?.name?.takeIf { it.isNotBlank() } ?: "第${originalIndex + 1}集" }
-                        val title = if (tmdb) EpisodeDisplayMode.TMDB.episodeLabel(episode, originalIndex, meta)
+                        val title = if (tmdb) episodeLabels[originalIndex]
                             else meta?.episodeNumber?.let { "第${it}集 $sourceTitle" } ?: sourceTitle
                         val still = TmdbApi.getImageUrl(meta?.stillPath, "w300")
                         RichEpisodeCell(
@@ -403,8 +404,7 @@ internal fun EpisodePanel(
                             Spacer(Modifier.width(4.dp))
                         }
                         Text(
-                            text = displayMode?.episodeLabel(episode, originalIndex, meta)
-                                ?: com.github.tvbox.osc.mobile.data.EpisodeNumber.label(episode.name, originalIndex),
+                            text = episodeLabels[originalIndex],
                             fontSize = 13.sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                             color = if (isCurrent) scheme.primary else scheme.onSurface,
