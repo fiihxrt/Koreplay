@@ -225,11 +225,11 @@ private class Tab private constructor(
         fun of(tab: com.github.tvbox.osc.mobile.extension.NavTab) =
             Tab("ext:" + tab.id, tab.label, tab.icon, tab.activeIcon, tab.order, tab)
 
-        /** 本体自带 + 已装扩展 + VPM 模块的全部 tab，按 order 排（VPM 动态装卸，每次现算） */
+        /** 本体自带 + 已装扩展的全部 tab，按 order 排。VPM 模块不进底栏/侧栏，
+         *  只从「扩展」页卡片打开（Kimura 2026-12-28 令）。 */
         val all: List<Tab>
             get() = (builtins +
-                com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.navTabs.map(::of) +
-                com.github.tvbox.osc.mobile.vpm.vpmNavTabs().map(::of)).sortedBy { it.order }
+                com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.navTabs.map(::of)).sortedBy { it.order }
     }
 }
 

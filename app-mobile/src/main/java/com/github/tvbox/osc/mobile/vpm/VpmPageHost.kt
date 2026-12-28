@@ -11,6 +11,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ContextThemeWrapper
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -58,10 +59,23 @@ class VpmPageHost(
     private val colors: Map<String, Int>,
 ) : PageHost {
 
-    override fun context(): Context = activity
+    // 模块页 context 包 Material3 主题：SDK ModuleUi 的 MaterialButton/TextInputLayout/
+    // MaterialRadioButton 等控件构造时 ThemeEnforcement 校验主题，壳子 MobileTheme 是
+    // AppCompat 主题会抛 IllegalArgumentException 整 App 闪退（Mihomo 点添加订阅实测）。
+    // 只包模块页，不动壳子 UI；Activity 仍在 baseContext 链上。
+    private val themedContext: Context by lazy {
+        ContextThemeWrapper(activity, com.github.tvbox.osc.mobile.R.style.VpmModuleTheme)
+    }
+    private val themedModuleContext: Context by lazy {
+        ContextThemeWrapper(
+            VpmRuntime.VpmModuleContext(activity, module),
+            com.github.tvbox.osc.mobile.R.style.VpmModuleTheme,
+        )
+    }
 
-    override fun moduleViewContext(): Context =
-        VpmRuntime.VpmModuleContext(activity, module)
+    override fun context(): Context = themedContext
+
+    override fun moduleViewContext(): Context = themedModuleContext
 
     override fun themeColors(): Map<String, Int> = colors
 
@@ -126,7 +140,7 @@ class VpmPageHost(
         apply(view)
     }
 
-    override fun widgets(): PageWidgets = VpmWidgets(activity, colors) { url, target -> image(url, target) }
+    override fun widgets(): PageWidgets = VpmWidgets(themedContext, colors) { url, target -> image(url, target) }
 
     override fun vpn(): VpnControl = VpmRuntime.vpnControl(module)
 

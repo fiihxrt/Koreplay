@@ -752,7 +752,8 @@ private fun VpmPageSessionHost(
     val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
     val navigationBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
 
-    var page by remember(session) { mutableStateOf<ModulePage?>(null) }
+    val pageState = remember(session) { mutableStateOf<ModulePage?>(null) }
+    var page by pageState
     var pageView by remember(session) { mutableStateOf<View?>(null) }
     var error by remember(session) { mutableStateOf<String?>(null) }
     var destroyed by remember(session) { mutableStateOf(false) }
@@ -764,6 +765,8 @@ private fun VpmPageSessionHost(
         mutableStateOf<Triple<String, Array<String>, IntConsumer>?>(null)
     }
     val insetsListeners = remember(session) { mutableListOf<Consumer<Rect>>() }
+    val insetsState = remember(session) { mutableStateOf(Rect()) }
+    insetsState.value = insetsRect
     val savedState = remember(session) { Bundle() }
 
     var launchCallback by remember(session) { mutableStateOf<Consumer<ExternalResult>?>(null) }
@@ -783,12 +786,14 @@ private fun VpmPageSessionHost(
         permissionCallback = null
     }
 
-    val container = remember(session, page) {
+    // container 只按 session 建一次（host 在 LaunchedEffect 里拿它）；page/insets 走 holder 现读，
+    // 否则捕获 page=null 旧值，setToolbarActions 恒 false、back/safeInsets 全是旧的。
+    val container = remember(session) {
         object : VpmPageContainer {
             override fun openPage(route: String, instanceId: String) = onOpenPage(route, instanceId)
             override fun openSheet(route: String, instanceId: String) = onOpenSheet(route, instanceId)
             override fun back() {
-                if (page?.onBack() != true) onBack()
+                if (pageState.value?.onBack() != true) onBack()
             }
             override fun showDialog(
                 title: String, content: View?, action: String, confirm: Runnable?,
@@ -811,14 +816,14 @@ private fun VpmPageSessionHost(
                 permissionLauncher.launch(names)
             }
             override fun setToolbarActions(actions: View): Boolean {
-                if (page?.showHostToolbar() != true) return false
+                if (pageState.value?.showHostToolbar() != true) return false
                 toolbarActions = actions
                 return true
             }
             override fun safeInsets(): Rect {
-                val current = page ?: return Rect()
+                val current = pageState.value ?: return Rect()
                 if (!current.edgeToEdge()) return Rect()
-                val rect = Rect(insetsRect)
+                val rect = Rect(insetsState.value)
                 if (current.showHostToolbar()) rect.top = 0
                 return rect
             }
@@ -919,7 +924,7 @@ private fun VpmPageSessionHost(
                     modifier = Modifier.weight(1f),
                 )
                 toolbarActions?.let { actions ->
-                    AndroidView(factory = { actions })
+                    AndroidView(factory = { (actions.parent as? ViewGroup)?.removeView(actions); actions })
                 }
             }
         }
@@ -931,7 +936,7 @@ private fun VpmPageSessionHost(
                     color = scheme.error,
                 )
                 pageView != null -> AndroidView(
-                    factory = { pageView!! },
+                    factory = { val v = pageView!!; (v.parent as? ViewGroup)?.removeView(v); v },
                     modifier = Modifier.fillMaxSize(),
                     update = { view ->
                         if (view !== pageView) {
@@ -950,14 +955,18 @@ private fun VpmPageSessionHost(
             title = { Text(title) },
             text = {
                 if (content != null) {
-                    AndroidView(factory = { content })
+                    AndroidView(factory = { (content.parent as? ViewGroup)?.removeView(content); content })
                 }
             },
             confirmButton = {
                 if (actionPair.second != null) {
                     TextButton(onClick = {
                         dialogState = null
-                        actionPair.second?.run()
+                        runCatching { actionPair.second?.run() }
+                            .onFailure {
+                                android.util.Log.e("VpmModule", "dialog confirm failed", it)
+                                toastVpm(context, "模块操作失败：${it.message ?: it.javaClass.simpleName}")
+                            }
                     }) { Text(actionPair.first.ifBlank { "确定" }) }
                 } else {
                     TextButton(onClick = { dialogState = null }) { Text("关闭") }
@@ -982,7 +991,11 @@ private fun VpmPageSessionHost(
                             modifier = Modifier.fillMaxWidth()
                                 .clickable {
                                     chooseState = null
-                                    selected.accept(index)
+                                    runCatching { selected.accept(index) }
+                                        .onFailure {
+                                            android.util.Log.e("VpmModule", "choose failed", it)
+                                            toastVpm(context, "模块操作失败：${it.message ?: it.javaClass.simpleName}")
+                                        }
                                 }
                                 .padding(vertical = 12.dp),
                         )
@@ -1001,34 +1014,3 @@ private fun VpmPageSessionHost(
 fun toastVpm(context: Context, message: String) {
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
-
-/** VPM 模块 Tab 转成壳子 NavTab（图标 Path 24×24，order 排在自写插件后）。 */
-fun vpmNavTabs(): List<com.github.tvbox.osc.mobile.extension.NavTab> =
-    VpmRuntime.tabs().mapIndexed { index, info ->
-        val icon = runCatching {
-            val nodes = androidx.compose.ui.graphics.vector.PathParser()
-                .parsePathString(info.tab.iconPath).toNodes()
-            androidx.compose.ui.graphics.vector.ImageVector.Builder(
-                name = "vpm-${info.module.manifest.id}-${info.tab.id}",
-                defaultWidth = 24.dp,
-                defaultHeight = 24.dp,
-                viewportWidth = 24f,
-                viewportHeight = 24f,
-            ).addPath(pathData = nodes, fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.White)).build()
-        }.getOrElse { Icons.Rounded.Extension }
-        com.github.tvbox.osc.mobile.extension.NavTab(
-            id = "vpm.${info.module.manifest.id}.${info.tab.id}",
-            label = info.tab.title,
-            icon = icon,
-            activeIcon = icon,
-            order = 70 + index,
-        ) { bottomPadding ->
-            VpmModulePageScreen(
-                moduleId = info.module.manifest.id,
-                route = info.tab.route,
-                instanceId = "",
-                bottomPadding = bottomPadding,
-                onBack = {},
-            )
-        }
-    }

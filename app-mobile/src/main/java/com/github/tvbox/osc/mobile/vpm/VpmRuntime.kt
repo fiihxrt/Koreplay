@@ -594,7 +594,10 @@ object VpmRuntime {
     class VpmEnvironment(private val module: VpmModule) : ModuleEnvironment {
         override fun moduleId(): String = module.manifest.id
         override fun abi(): String = VpmRuntime.deviceAbi
-        override fun context(): Context = VpmModuleContext(VpmRuntime.appContext!!, module)
+        override fun context(): Context = android.view.ContextThemeWrapper(
+            VpmModuleContext(VpmRuntime.appContext!!, module),
+            com.github.tvbox.osc.mobile.R.style.VpmModuleTheme,
+        )
         override fun assetsDirectory(): File = module.assetsDirectory()
         override fun nativeDirectory(): File = module.nativeDirectory()
         override fun dataDirectory(): File = module.dataDir().apply { mkdirs() }
