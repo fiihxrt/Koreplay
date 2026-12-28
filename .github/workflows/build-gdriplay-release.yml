@@ -79,6 +79,32 @@ jobs:
             } > keystore.properties
             echo "signing: EPHEMERAL one-off key (configure ANDROID_* secrets for stable upgrades)" >> "$GITHUB_STEP_SUMMARY"
           fi
+      # GD VPN 内核：sing-box 官方 libbox gomobile AAR（GPL-3.0），
+      # 从 SagerNet/sing-box 源码构建（官方发布不带 libbox.aar），
+      # 按版本缓存，命中直接用。只取主变体 libbox.aar（SDK24+）。
+      - name: Cache sing-box libbox AAR
+        id: libbox-cache
+        uses: actions/cache@v4
+        with:
+          path: app-mobile/libs/libbox.aar
+          key: libbox-sing-box-v1.14.11-android
+      - name: Build sing-box libbox AAR from official source
+        if: steps.libbox-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq openjdk-17-jdk-headless
+          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+          curl -fsSL https://go.dev/dl/go1.26.12.linux-amd64.tar.gz -o /tmp/go.tgz
+          sudo tar -C /usr/local -xzf /tmp/go.tgz
+          export PATH=/usr/local/go/bin:$HOME/go/bin:$PATH
+          git clone --depth 1 -b v1.14.11 https://github.com/SagerNet/sing-box /tmp/sing-box
+          cd /tmp/sing-box
+          go install -v github.com/sagernet/gomobile/cmd/gomobile@v0.1.13
+          go install -v github.com/sagernet/gomobile/cmd/gobind@v0.1.13
+          gomobile init
+          go run ./cmd/internal/build_libbox -target android
+          mkdir -p "$GITHUB_WORKSPACE/app-mobile/libs"
+          cp libbox.aar "$GITHUB_WORKSPACE/app-mobile/libs/libbox.aar"
+          ls -lh "$GITHUB_WORKSPACE/app-mobile/libs/libbox.aar"
       - name: Build GDriplay universal release APK and plugins
         run: |
           chmod +x gradlew
@@ -124,7 +150,7 @@ jobs:
           names = {'ui': '界面', 'media3': 'Media3 播放', 'ijk': 'IJK 播放',
                    'node': 'Node 运行时', 'python': 'Python 运行时', 'java': 'Java 运行时',
                    'quickjs': 'QuickJS 运行时', 'zhuiju': '追剧',
-                   'nodeprojects': 'Node 项目管理器', 'gdmusic': 'GD音乐', 'gdcomic': 'GD漫画', 'gdnovel': 'GD小说', 'gdting': 'GD听书', 'gdshua': 'GD刷刷'}
+                   'nodeprojects': 'Node 项目管理器', 'gdmusic': 'GD音乐', 'gdcomic': 'GD漫画', 'gdnovel': 'GD小说', 'gdting': 'GD听书', 'gdshua': 'GD刷刷', 'gdvpn': 'GD VPN'}
           descs = {'ui': '首页、设置与播放界面', 'media3': 'ExoPlayer / Media3 播放引擎',
                    'ijk': 'IJK 播放引擎', 'node': 'Node.js 扩展与服务，猫源 zip 靠它跑',
                    'python': 'Python 脚本运行时', 'java': 'Jar 爬虫与 Java 扩展运行时',
@@ -135,7 +161,8 @@ jobs:
                    'gdcomic': 'web 漫画 HTML 转插件：五页签/详情/阅读器缓存无限续章，7 真实源',
                    'gdnovel': '定版 HTML 转插件：抽屉切5源/推荐排行书架设置/详情/阅读器自动阅读真缓存无限续章，5 真实小说源',
                    'gdting': '定版 HTML 转插件：抽屉切彩猫酷我/懒人两源/推荐排行书架设置/详情/播放页倍速定时自动下一集，真实听书源',
-                   'gdshua': '定版 HTML 转插件：竖屏上下滑刷/红果短剧看全集刷集/抖音精选刷短视频/剧场分类排行榜，真实源（红果依赖猫源接口）'}
+                   'gdshua': '定版 HTML 转插件：竖屏上下滑刷/红果短剧看全集刷集/抖音精选刷短视频/剧场分类排行榜，真实源（红果依赖猫源接口）',
+                   'gdvpn': '定版 HTML 转插件：订阅导入/节点测速/内部规则全局三模式/排除名单/网络检测，sing-box 官方 libbox 内核在本体'}
           # Files referenced by the previous catalog stay in plugins-dist so a
           # CDN-cached old catalog still downloads files matching its hashes.
           keep = {'catalog.json', 'GDriplay-release-universal.apk'}
@@ -177,7 +204,7 @@ jobs:
                   'sha256': digest,
               }
               # 汇璟/GD音乐与本体同批升版，minHost 绑当前本体，先升本体再装插件
-              if pid in ('ui', 'gdmusic', 'gdcomic', 'gdnovel', 'gdting', 'gdshua'):
+              if pid in ('ui', 'gdmusic', 'gdcomic', 'gdnovel', 'gdting', 'gdshua', 'gdvpn'):
                   ver['minHostVersion'] = json.load(open('tools/plugin-api/versions.json'))['hostVersion']
               entry['versions'].append(ver)
           ordered = [entries[k] for k in names if k in entries] + \

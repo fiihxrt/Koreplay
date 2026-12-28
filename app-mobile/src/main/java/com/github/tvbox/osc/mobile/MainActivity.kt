@@ -623,6 +623,7 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (com.github.tvbox.osc.mobile.vpm.VpmVpnAuth.onActivityResult(requestCode, resultCode)) return
+        if (com.github.tvbox.osc.mobile.gdvpn.GdVpnApi.onActivityResult(requestCode, resultCode)) return
         super.onActivityResult(requestCode, resultCode, data)
     }
 

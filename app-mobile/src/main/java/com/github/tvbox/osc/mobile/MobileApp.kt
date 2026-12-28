@@ -66,6 +66,8 @@ class MobileApp : App() {
             .onFailure { Log.e("WebViewBoot", "provider init failed", it) }
         com.github.tvbox.osc.mobile.bootstrap.CapabilityBootstrap.mountAssets(this)
         super.onCreate()
+        // GD VPN 开机自动连接/订阅自动更新（设置里可关）
+        runCatching { com.github.tvbox.osc.mobile.gdvpn.GdVpnApi.onAppStart(this) }
     }
 
     private val appScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }

@@ -46,7 +46,7 @@ android {
         missingDimensionStrategy 'playbackEngine', 'media3'
         applicationId 'com.gdriplay.mobile'
         targetSdk 28
-        versionName '1.6.47'
+        versionName '1.6.48'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
@@ -310,6 +310,12 @@ dependencies {
     implementation 'io.coil-kt.coil3:coil-gif:3.6.3'
     implementation 'io.ktor:ktor-client-android:3.1.0'
     implementation 'com.google.zxing:core:3.3.0'
+    // GD VPN：WebView ProxyController（内部模式同步影视＋插件页面代理）
+    implementation 'androidx.webkit:webkit:1.14.0'
+    // GD VPN 内核：sing-box 官方 libbox gomobile AAR（GPL-3.0），
+    // CI 从 SagerNet/sing-box 源码构建放 app-mobile/libs/libbox.aar，
+    // 本地缺失时用同版本发布 AAR 占位编译（见 workflow）。
+    implementation files('libs/libbox.aar')
 
     debugImplementation 'androidx.compose.ui:ui-tooling'
     debugImplementation 'androidx.compose.ui:ui-test-manifest'

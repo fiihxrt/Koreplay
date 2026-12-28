@@ -315,6 +315,9 @@ abstract class SealMobileApk extends DefaultTask {
         if (name.startsWith('com.github.tvbox.osc.mobile.extension.')) return 'host'
         // VPM 适配层是本体能力（安装器/运行时/页面宿主），类留在本体，不进 ui 插件
         if (name.startsWith('com.github.tvbox.osc.mobile.vpm.')) return 'host'
+        // GD VPN 内核是本体能力（libbox+VpnService），类留在本体，插件只做 UI
+        if (name.startsWith('com.github.tvbox.osc.mobile.gdvpn.')) return 'host'
+        if (name.startsWith('io.nekohasekai.libbox.') || name.startsWith('go.')) return 'host'
         // 影视＋模块 SDK 接口由本体共享提供，模块 dex 按原名链接
         if (name.startsWith('com.fongmi.')) return 'host'
         if (name.startsWith('com.github.tvbox.osc.mobile.node.projects.api.')) return 'host'
