@@ -107,6 +107,12 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/app-mobile/libs"
           cp libbox.aar "$GITHUB_WORKSPACE/app-mobile/libs/libbox.aar"
           ls -lh "$GITHUB_WORKSPACE/app-mobile/libs/libbox.aar"
+      - name: Save sing-box libbox AAR cache
+        if: steps.libbox-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: app-mobile/libs/libbox.aar
+          key: libbox-sing-box-v1.14.11-android
       - name: Build GDriplay universal release APK and plugins
         run: |
           chmod +x gradlew
