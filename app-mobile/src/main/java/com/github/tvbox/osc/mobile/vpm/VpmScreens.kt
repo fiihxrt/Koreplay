@@ -790,18 +790,26 @@ private fun VpmPageSessionHost(
     // 否则捕获 page=null 旧值，setToolbarActions 恒 false、back/safeInsets 全是旧的。
     val container = remember(session) {
         object : VpmPageContainer {
-            override fun openPage(route: String, instanceId: String) = onOpenPage(route, instanceId)
-            override fun openSheet(route: String, instanceId: String) = onOpenSheet(route, instanceId)
+            override fun openPage(route: String, instanceId: String) {
+                runCatching { onOpenPage(route, instanceId) }
+                    .onFailure { moduleCallbackFailed(activity, "打开模块页面", it) }
+            }
+            override fun openSheet(route: String, instanceId: String) {
+                runCatching { onOpenSheet(route, instanceId) }
+                    .onFailure { moduleCallbackFailed(activity, "打开模块面板", it) }
+            }
             override fun back() {
                 if (pageState.value?.onBack() != true) onBack()
             }
             override fun showDialog(
                 title: String, content: View?, action: String, confirm: Runnable?,
             ) {
-                dialogState = Triple(title, content, action to confirm)
+                runCatching { dialogState = Triple(title, content, action to confirm) }
+                    .onFailure { moduleCallbackFailed(activity, "打开模块弹窗", it) }
             }
             override fun showChoose(title: String, items: Array<String>, selected: IntConsumer) {
-                chooseState = Triple(title, items, selected)
+                runCatching { chooseState = Triple(title, items, selected) }
+                    .onFailure { moduleCallbackFailed(activity, "打开模块菜单", it) }
             }
             override fun launch(intent: Intent, result: Consumer<ExternalResult>) {
                 launchCallback = result
@@ -898,11 +906,34 @@ private fun VpmPageSessionHost(
     val currentPage = page
     val edgeToEdge = currentPage?.edgeToEdge() == true
     val showToolbar = currentPage?.showHostToolbar() == true && !session.sheet
+    // 顶部灰带修复：容器背景取模块页面自身背景色（Mihomo 深色页），状态栏区同色沉浸、
+    // 图标明暗按背景亮度，底部同色无白条；取不到才用宿主背景。
+    val pageBackground = remember(pageView) { moduleBackgroundColor(pageView) }
+    val containerBackground = pageBackground?.let { androidx.compose.ui.graphics.Color(it) }
+        ?: scheme.background
+    DisposableEffect(pageBackground) {
+        val window = activity.window
+        val oldStatus = window.statusBarColor
+        val oldNav = window.navigationBarColor
+        if (pageBackground != null) {
+            window.statusBarColor = pageBackground
+            window.navigationBarColor = pageBackground
+            val controller = androidx.core.view.WindowCompat
+                .getInsetsController(window, window.decorView)
+            val light = isLightColor(pageBackground)
+            controller.isAppearanceLightStatusBars = light
+            controller.isAppearanceLightNavigationBars = light
+        }
+        onDispose {
+            window.statusBarColor = oldStatus
+            window.navigationBarColor = oldNav
+        }
+    }
     // 容器铺满全窗（含状态栏/导航栏区），背景与页面同色，底部无白条；
     // edgeToEdge 模块自己按 safeInsets 避让，老模块宿主加状态栏/导航栏 padding，
     // padding 区同背景色不留色带。宿主不叠加自己的顶栏（工具栏按 SDK12 声明走）。
     Column(
-        Modifier.fillMaxSize().background(scheme.background)
+        Modifier.fillMaxSize().background(containerBackground)
             .padding(
                 top = if (edgeToEdge || showToolbar) 0.dp else statusTop,
                 bottom = if (edgeToEdge) 0.dp else maxOf(navigationBottom, bottomPadding),
@@ -949,66 +980,81 @@ private fun VpmPageSessionHost(
         }
     }
 
+    // 模块 dialog/choose 用原生 AlertDialog（包 Material 主题）渲染：Compose AlertDialog
+    // 对模块 AndroidView 内容做 intrinsic 测量会抛异常整 App 闪退（订阅行链接图标实测）。
     dialogState?.let { (title, content, actionPair) ->
-        AlertDialog(
-            onDismissRequest = { dialogState = null },
-            title = { Text(title) },
-            text = {
+        DisposableEffect(dialogState) {
+            val dialog = runCatching {
+                val builder = android.app.AlertDialog.Builder(
+                    android.view.ContextThemeWrapper(
+                        activity, com.github.tvbox.osc.mobile.R.style.VpmModuleTheme,
+                    ),
+                ).setTitle(title)
                 if (content != null) {
-                    AndroidView(factory = { (content.parent as? ViewGroup)?.removeView(content); content })
+                    (content.parent as? ViewGroup)?.removeView(content)
+                    builder.setView(content)
                 }
-            },
-            confirmButton = {
                 if (actionPair.second != null) {
-                    TextButton(onClick = {
+                    builder.setPositiveButton(actionPair.first.ifBlank { "确定" }) { _, _ ->
                         dialogState = null
                         runCatching { actionPair.second?.run() }
-                            .onFailure {
-                                android.util.Log.e("VpmModule", "dialog confirm failed", it)
-                                toastVpm(context, "模块操作失败：${it.message ?: it.javaClass.simpleName}")
-                            }
-                    }) { Text(actionPair.first.ifBlank { "确定" }) }
+                            .onFailure { moduleCallbackFailed(activity, "模块操作", it) }
+                    }
+                    builder.setNegativeButton("取消") { _, _ -> dialogState = null }
                 } else {
-                    TextButton(onClick = { dialogState = null }) { Text("关闭") }
+                    builder.setPositiveButton("关闭") { _, _ -> dialogState = null }
                 }
-            },
-            dismissButton = if (actionPair.second != null) {
-                { TextButton(onClick = { dialogState = null }) { Text("取消") } }
-            } else {
-                null
-            },
-        )
+                builder.setOnDismissListener { if (dialogState != null) dialogState = null }
+                builder.show()
+            }.onFailure { moduleCallbackFailed(activity, "打开模块弹窗", it) }.getOrNull()
+            onDispose { runCatching { dialog?.dismiss() } }
+        }
     }
     chooseState?.let { (title, items, selected) ->
-        AlertDialog(
-            onDismissRequest = { chooseState = null },
-            title = { Text(title) },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(items.size) { index ->
-                        Text(
-                            items[index],
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable {
-                                    chooseState = null
-                                    runCatching { selected.accept(index) }
-                                        .onFailure {
-                                            android.util.Log.e("VpmModule", "choose failed", it)
-                                            toastVpm(context, "模块操作失败：${it.message ?: it.javaClass.simpleName}")
-                                        }
-                                }
-                                .padding(vertical = 12.dp),
-                        )
-                        if (index < items.lastIndex) HorizontalDivider()
+        DisposableEffect(chooseState) {
+            val dialog = runCatching {
+                android.app.AlertDialog.Builder(
+                    android.view.ContextThemeWrapper(
+                        activity, com.github.tvbox.osc.mobile.R.style.VpmModuleTheme,
+                    ),
+                ).setTitle(title)
+                    .setItems(items) { _, which ->
+                        chooseState = null
+                        runCatching { selected.accept(which) }
+                            .onFailure { moduleCallbackFailed(activity, "模块菜单", it) }
                     }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { chooseState = null }) { Text("取消") }
-            },
-        )
+                    .setOnDismissListener { if (chooseState != null) chooseState = null }
+                    .show()
+            }.onFailure { moduleCallbackFailed(activity, "打开模块菜单", it) }.getOrNull()
+            onDispose { runCatching { dialog?.dismiss() } }
+        }
     }
+
+}
+
+/** 模块回调异常只 toast+日志，不许整 App 闪退。 */
+private fun moduleCallbackFailed(activity: Activity, what: String, error: Throwable) {
+    android.util.Log.e("VpmModule", "$what failed", error)
+    toastVpm(activity, "$what 失败：${error.message ?: error.javaClass.simpleName}")
+}
+
+/** 取模块页面根背景色（递归找第一个 ColorDrawable），供顶部/底部同色沉浸。 */
+private fun moduleBackgroundColor(view: View?): Int? {
+    if (view == null) return null
+    (view.background as? android.graphics.drawable.ColorDrawable)?.let { return it.color }
+    if (view is ViewGroup) {
+        for (i in 0 until view.childCount) {
+            moduleBackgroundColor(view.getChildAt(i))?.let { return it }
+        }
+    }
+    return null
+}
+
+private fun isLightColor(color: Int): Boolean {
+    val r = android.graphics.Color.red(color) / 255.0
+    val g = android.graphics.Color.green(color) / 255.0
+    val b = android.graphics.Color.blue(color) / 255.0
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6
 }
 
 fun toastVpm(context: Context, message: String) {

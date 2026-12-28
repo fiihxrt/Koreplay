@@ -151,7 +151,32 @@ object VpmRuntime {
         fun dataDir(): File = File(dir, "data")
         fun archiveFile(): File = File(dir, "module.vpm")
         fun assetsDirectory(): File = File(pkgDir(), "assets")
-        fun nativeDirectory(): File = File(pkgDir(), "lib/" + deviceAbiStatic())
+
+        /**
+         * native 实际目录放 codeCacheDir（系统给可执行代码的目录），从包内 lib 同步过来
+         * 并给执行位。filesDir 在部分 OEM ROM 上 exec 被拦（Mihomo 内核 fork/execl
+         * 启动失败），codeCache 是宿主能给模块的最稳可执行位置；模块只认
+         * environment.nativeDirectory()，路径变化对模块透明。
+         */
+        fun nativeDirectory(): File {
+            val source = File(pkgDir(), "lib/" + deviceAbiStatic())
+            val context = appContext ?: return source
+            val target = File(context.codeCacheDir, "vpm-native/${manifest.id}/" + deviceAbiStatic())
+            runCatching {
+                if (source.exists()) {
+                    target.mkdirs()
+                    source.listFiles()?.filter { it.isFile }?.forEach { file ->
+                        val out = File(target, file.name)
+                        if (!out.exists() || out.length() != file.length()) {
+                            file.copyTo(out, overwrite = true)
+                        }
+                        out.setExecutable(true, false)
+                        out.setReadable(true, false)
+                    }
+                }
+            }.onFailure { Log.w(TAG, "sync native ${manifest.id} failed", it) }
+            return if (target.exists()) target else source
+        }
         fun iconFile(): File? {
             if (manifest.icon.isEmpty() || manifest.icon.startsWith("http")) return null
             val file = File(pkgDir(), manifest.icon)

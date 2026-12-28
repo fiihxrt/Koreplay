@@ -175,7 +175,7 @@
         <!-- 影视＋ VPM 模块的 VPN 宿主：模块不注册 Service，同一宿主同时一个会话 -->
         <service
             android:name=".bootstrap.VpmVpnService"
-            android:exported="false"
+            android:exported="true"
             android:foregroundServiceType="systemExempted|specialUse"
             android:permission="android.permission.BIND_VPN_SERVICE">
             <intent-filter>
