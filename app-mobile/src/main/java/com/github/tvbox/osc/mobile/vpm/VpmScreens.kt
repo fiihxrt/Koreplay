@@ -610,7 +610,13 @@ private fun VpmModuleRow(
                     )
                 }
             }
-            Switch(checked = module.enabled, onCheckedChange = onEnabledChange)
+            // module.enabled 是普通字段非 snapshot 状态，行会被 Compose 跳过重绘，
+            // 开关当下不显示变化。用行内状态即时刷新，落盘走 onEnabledChange。
+            var checked by remember(module.manifest.id) { mutableStateOf(module.enabled) }
+            Switch(checked = checked, onCheckedChange = { value ->
+                checked = value
+                onEnabledChange(value)
+            })
             IconButton(onClick = onUninstall) {
                 Icon(Icons.Rounded.Delete, contentDescription = "卸载")
             }

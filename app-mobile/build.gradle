@@ -46,7 +46,7 @@ android {
         missingDimensionStrategy 'playbackEngine', 'media3'
         applicationId 'com.gdriplay.mobile'
         targetSdk 28
-        versionName '1.6.42'
+        versionName '1.6.43'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
@@ -243,6 +243,9 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
+        // VPM 模块（Mihomo 等）用 core library desugaring 编译，运行时引用 j$ 类，
+        // 宿主必须提供 desugar_jdk_libs，否则模块回调 NoClassDefFoundError 闪退。
+        coreLibraryDesugaringEnabled true
     }
 
     lint {
@@ -276,6 +279,7 @@ androidComponents {
 }
 
 dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     testImplementation 'org.json:json:20160810'
     implementation project(":core")
 

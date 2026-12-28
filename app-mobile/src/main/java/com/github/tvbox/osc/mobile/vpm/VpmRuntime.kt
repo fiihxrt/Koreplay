@@ -535,7 +535,7 @@ object VpmRuntime {
         }
 
         private fun isHostClass(name: String): Boolean =
-            name.startsWith("java.") || name.startsWith("javax.") ||
+            name.startsWith("j$.") || name.startsWith("java.") || name.startsWith("javax.") ||
                 name.startsWith("android.") || name.startsWith("androidx.") ||
                 name.startsWith("kotlin.") || name.startsWith("kotlinx.") ||
                 name.startsWith("org.json") ||

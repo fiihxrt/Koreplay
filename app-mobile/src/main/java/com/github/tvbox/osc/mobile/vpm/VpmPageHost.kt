@@ -181,13 +181,23 @@ class VpmPageHost(
             try {
                 val result = action.call()
                 activity.runOnUiThread {
-                    if (!container.isDestroyed()) success.accept(result)
+                    // 模块回调异常（缺类等）只提示不闪退整 App。
+                    if (!container.isDestroyed()) runCatching { success.accept(result) }
+                        .onFailure { moduleRequestFailed(it) }
                 }
             } catch (error: Throwable) {
                 activity.runOnUiThread {
-                    if (!container.isDestroyed()) failure.accept(error)
+                    if (!container.isDestroyed()) runCatching { failure.accept(error) }
+                        .onFailure { moduleRequestFailed(it) }
                 }
             }
+        }
+    }
+
+    private fun moduleRequestFailed(error: Throwable) {
+        android.util.Log.e("VpmPageHost", "module request callback failed", error)
+        runCatching {
+            Toast.makeText(activity, "模块操作失败：${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_SHORT).show()
         }
     }
 
