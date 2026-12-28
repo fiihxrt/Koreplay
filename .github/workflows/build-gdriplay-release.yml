@@ -103,7 +103,7 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           gomobile init
-          go run ./cmd/internal/build_libbox -target android
+          go run ./cmd/internal/build_libbox -target android -platform android/arm64,android/arm
           mkdir -p "$GITHUB_WORKSPACE/app-mobile/libs"
           cp libbox.aar "$GITHUB_WORKSPACE/app-mobile/libs/libbox.aar"
           ls -lh "$GITHUB_WORKSPACE/app-mobile/libs/libbox.aar"
