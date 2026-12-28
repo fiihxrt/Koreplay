@@ -1,12 +1,12 @@
 {
   "hostApi": 1,
-  "hostVersion": "1.0.52",
+  "hostVersion": "1.0.53",
   "plugins": {
     "ui": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.72",
-        "armeabi-v7a": "1.0.72"
+        "arm64-v8a": "1.0.73",
+        "armeabi-v7a": "1.0.73"
       }
     },
     "java": {
@@ -74,8 +74,8 @@
     },
     "gdmusic": {
       "versions": {
-        "arm64-v8a": "1.0.21",
-        "armeabi-v7a": "1.0.21"
+        "arm64-v8a": "1.0.22",
+        "armeabi-v7a": "1.0.22"
       }
     },
     "huijing": {
@@ -86,26 +86,26 @@
     },
     "gdcomic": {
       "versions": {
-        "arm64-v8a": "1.0.7",
-        "armeabi-v7a": "1.0.7"
+        "arm64-v8a": "1.0.8",
+        "armeabi-v7a": "1.0.8"
       }
     },
     "gdnovel": {
       "versions": {
-        "arm64-v8a": "1.0.2",
-        "armeabi-v7a": "1.0.2"
+        "arm64-v8a": "1.0.3",
+        "armeabi-v7a": "1.0.3"
       }
     },
     "gdting": {
       "versions": {
-        "arm64-v8a": "1.0.4",
-        "armeabi-v7a": "1.0.4"
+        "arm64-v8a": "1.0.5",
+        "armeabi-v7a": "1.0.5"
       }
     },
     "gdshua": {
       "versions": {
-        "arm64-v8a": "1.0.19",
-        "armeabi-v7a": "1.0.19"
+        "arm64-v8a": "1.0.20",
+        "armeabi-v7a": "1.0.20"
       }
     },
     "gdvpn": {
