@@ -320,3 +320,12 @@
 # VPM 模块用 core library desugaring 编译，运行时从宿主加载 j$ 类；
 # 宿主自身不引用，R8 会整包裁掉，必须整包保留。
 -keep class j$.** { *; }
+
+# 特殊源归类：GD音乐/GD刷刷插件反射按类名/方法名读 ui scope 的
+# SourceAssignments.sources(AssignmentKind) 与 ShortDramaRepository.sources()，
+# 混淆改名会让反射失败、归类源不出现；三类整包保留原名。
+# GD听书编译期引用 OfflineDownloads（ui scope），一并保留防契约符号漂移。
+-keep class com.github.tvbox.osc.mobile.data.assignments.SourceAssignments { *; }
+-keep class com.github.tvbox.osc.mobile.data.assignments.AssignmentKind { *; }
+-keep class com.github.tvbox.osc.mobile.data.shortdrama.ShortDramaRepository { *; }
+-keep class com.github.tvbox.osc.mobile.ui.download.OfflineDownloads { *; }
