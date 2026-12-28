@@ -46,7 +46,7 @@ android {
         missingDimensionStrategy 'playbackEngine', 'media3'
         applicationId 'com.gdriplay.mobile'
         targetSdk 28
-        versionName '1.6.44'
+        versionName '1.6.45'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
@@ -280,6 +280,9 @@ androidComponents {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+    // minSdk 26 时 AGP 会裁掉 desugar 运行时（stream 等系统已有），但 VPM 模块
+    // 按低 minSdk 编译引用 j$ 类，必须把运行时整包带进 APK。
+    implementation 'com.android.tools:desugar_jdk_libs:2.1.5'
     testImplementation 'org.json:json:20160810'
     implementation project(":core")
 
