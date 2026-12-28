@@ -232,12 +232,6 @@ public final class VpmPackage {
             try (FileOutputStream stream = new FileOutputStream(out)) {
                 stream.write(item.getValue());
             }
-            // native 里可能是 PIE 可执行内核（如 Mihomo libmihomo.so），宿主解包即给执行位，
-            // 不靠模块自己 setExecutable（真机内核启动失败排查项）。
-            if (item.getKey().startsWith("lib/") && item.getKey().endsWith(".so")) {
-                out.setExecutable(true, false);
-                out.setReadable(true, false);
-            }
             count++;
         }
         return count;
