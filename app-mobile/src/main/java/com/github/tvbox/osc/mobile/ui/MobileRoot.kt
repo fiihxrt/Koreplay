@@ -2315,7 +2315,11 @@ fun MobileRoot() {
     }
 
     // AI陪睡：3D精灵悬浮层（可拖动/长按隐藏，设置在 AI大模型页「陪睡」分区）
-    com.github.tvbox.osc.mobile.ui.aisleep.AiSleepElfOverlay(onTap = { showAiSleep = true })
+    // 键盘弹起（弹窗输入）时隐藏精灵，避免压住输入框/保存钮（2026-12-29 猫源弹窗视频）
+    val elfDensity = LocalDensity.current
+    if (WindowInsets.ime.getBottom(elfDensity) == 0) {
+        com.github.tvbox.osc.mobile.ui.aisleep.AiSleepElfOverlay(onTap = { showAiSleep = true })
+    }
 
     if (showAiSleep) {
         com.github.tvbox.osc.mobile.ui.aisleep.AiSleepPanel(
