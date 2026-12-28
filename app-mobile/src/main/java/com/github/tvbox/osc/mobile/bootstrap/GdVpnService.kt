@@ -33,14 +33,24 @@ class GdVpnService : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // startForegroundService 后系统只给约 5 秒：进门第一件事先
+        // startForeground（极简通知，不读存储不碰核心），STOP 也一样，
+        // 否则异步停机/类型抛错都会 ForegroundServiceDidNotStartInTime 闪退。
+        val foreground = runCatching { startForegroundNotification() }
+            .onFailure { GdVpnCore.log("GD VPN 前台启动失败：${it.message}") }
+            .isSuccess
+        if (!foreground) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             GdVpnApi.disconnectFromNotification()
+            shutdown()
             return START_NOT_STICKY
         }
         instance = this
         GdVpnCore.tunOpener = { options -> openTun(options) }
         GdVpnCore.protectFd = { fd -> protect(fd) }
-        startForegroundNotification()
         return START_STICKY
     }
 
@@ -177,24 +187,35 @@ class GdVpnService : VpnService() {
         }
         val notification: Notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("GD VPN")
-            .setContentText(GdVpnApi.notificationText())
+            .setContentText("规则/全局模式运行中")
             .setSmallIcon(applicationInfo.icon)
             .apply { openPending?.let { setContentIntent(it) } }
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "断开", stopPending).build())
             .build()
+        // systemExempted 非豁免应用在 Android 14/15 会抛 SecurityException，
+        // 逐级回退 specialUse -> 无类型，保证 startForeground 一定被调用成功。
+        val types = mutableListOf<Int>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID, notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
-            )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID, notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-            )
-        } else {
+            types += ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            types += ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        }
+        var lastError: Throwable? = null
+        for (type in types) {
+            try {
+                startForeground(NOTIFICATION_ID, notification, type)
+                return
+            } catch (e: Throwable) {
+                lastError = e
+                GdVpnCore.log("GD VPN 前台类型 $type 失败，回退：${e.message}")
+            }
+        }
+        try {
             startForeground(NOTIFICATION_ID, notification)
+        } catch (e: Throwable) {
+            throw lastError ?: e
         }
     }
 
