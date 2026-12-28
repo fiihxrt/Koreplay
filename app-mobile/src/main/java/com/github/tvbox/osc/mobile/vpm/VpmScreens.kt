@@ -296,6 +296,7 @@ fun VpmManagerScreen(
                         "模块注册的站源",
                         modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp),
                         style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onBackground,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
@@ -725,7 +726,9 @@ private fun VpmPageSessionHost(
         }
         return
     }
-    val scheme = MaterialTheme.colorScheme
+    // 模块页固定深色：DayNight 在系统浅色下把模块深色配色冲成浅底灰卡、文字发灰
+    // （Mihomo 真机实测）。themeColors 一律给深色方案，VpmModuleTheme 同为 Dark。
+    val scheme = androidx.compose.material3.darkColorScheme()
     val colors = remember(scheme) {
         mapOf(
             "background" to scheme.background.toArgb(),
@@ -946,7 +949,11 @@ private fun VpmPageSessionHost(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { if (page?.onBack() != true) onBack() }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "返回",
+                        tint = scheme.onBackground,
+                    )
                 }
                 Text(
                     currentPage?.title()?.takeIf { it.isNotBlank() } ?: module.manifest.name,
