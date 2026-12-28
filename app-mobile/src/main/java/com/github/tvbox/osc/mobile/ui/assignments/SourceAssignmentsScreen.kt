@@ -1,6 +1,13 @@
 package com.github.tvbox.osc.mobile.ui.assignments
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -72,18 +79,49 @@ import com.github.tvbox.osc.mobile.ui.settings.SettingsTopBar
 import com.github.tvbox.osc.mobile.ui.settings.settingsAccent
 import com.github.tvbox.osc.mobile.ui.settings.settingsGroupItem
 
+/** 特殊源归类页签顺序：短剧/小说/漫画/听书/音乐 */
+private val AssignmentTabs = listOf(
+    AssignmentKind.SHORT,
+    AssignmentKind.NOVEL,
+    AssignmentKind.COMIC,
+    AssignmentKind.AUDIO,
+    AssignmentKind.MUSIC,
+)
+
 /**
- * 设置 → 漫画/音乐源归类（照短剧源归类抄，只换文案）：自动识别只读，其余勾选手动加入。
+ * 设置 → 特殊源归类：页签切换短剧/小说/漫画/听书/音乐，列表按分类分开；
+ * 每类照原单类页形态（已归类 N 个源 + 自动归类段 + 手动归类段）。
+ * 自动归类只认站源名前缀；手动列表只有无任何前缀的源。
+ * 短剧页签经 SourceAssignments 委托 ShortDramaRepository（同一 Hawk key、同一手动数据）。
  * 背景和壁纸配色由 MobileRoot 的 WallpaperBackground 提供。
  */
 @Composable
+fun SpecialSourceAssignmentsScreen(onBack: () -> Unit) {
+    SourceAssignmentsScreen(initialKind = AssignmentKind.SHORT, onBack = onBack)
+}
+
+/** 旧五条单类路由保留内部入口：打开统一页并预选对应页签。 */
+@Composable
 fun SourceAssignmentsScreen(kind: AssignmentKind, onBack: () -> Unit) {
+    SourceAssignmentsScreen(initialKind = kind, onBack = onBack)
+}
+
+@Composable
+private fun SourceAssignmentsScreen(initialKind: AssignmentKind, onBack: () -> Unit) {
     val revision by SourceAssignments.sourceRevision.collectAsStateWithLifecycle()
+    val dramaRevision by com.github.tvbox.osc.mobile.data.shortdrama.ShortDramaRepository
+        .sourceRevision.collectAsStateWithLifecycle()
+    var selectedKindName by rememberSaveable(initialKind) { mutableStateOf(initialKind.name) }
+    val kind = runCatching { AssignmentKind.valueOf(selectedKindName) }
+        .getOrDefault(AssignmentKind.SHORT)
     var query by rememberSaveable { mutableStateOf("") }
-    val all = remember(revision) { SourceAssignments.allSources() }
-    val selected = remember(revision) { SourceAssignments.sources(kind).map { it.key }.toSet() }
-    val automatic = remember(all) { all.filter { SourceAssignments.isAutomatic(kind, it) } }
-    val manual = remember(all) { all.filterNot { SourceAssignments.isAutomatic(kind, it) } }
+    val all = remember(revision, dramaRevision) { SourceAssignments.allSources() }
+    val selected = remember(revision, dramaRevision, kind) {
+        SourceAssignments.sources(kind).map { it.key }.toSet()
+    }
+    val automatic = remember(all, kind) { all.filter { SourceAssignments.isAutomatic(kind, it) } }
+    // 手动列表只有无任何前缀的源：有前缀源只归它前缀那一类，不混进其它类
+    val manual = remember(all) { all.filterNot { SourceAssignments.hasAnyPrefix(it) } }
     val manualCount = manual.count { it.key in selected }
     val keyword = query.trim()
     val visibleAutomatic = automatic.filter { keyword.isEmpty() || it.name.contains(keyword, ignoreCase = true) }
@@ -111,11 +149,15 @@ fun SourceAssignmentsScreen(kind: AssignmentKind, onBack: () -> Unit) {
     if (com.github.tvbox.osc.mobile.ui.settings.settingsWide()) {
         // 宽屏：左栏搜索、统计和自动归类，右栏手动归类排成卡片网格，一屏能看到几十个源
         Column(Modifier.fillMaxSize().horizontalSafePadding().imePadding()) {
-            SettingsTopBar(title = kind.label + "源归类", onBack = onBack) {
+            SettingsTopBar(title = "特殊源归类", onBack = onBack) {
                 SettingsTopAction("重置手动", onClick = { SourceAssignments.clearManual(kind) }, enabled = manualCount > 0)
             }
-            Row(
+            Column(
                 Modifier.weight(1f).readableWidth(com.github.tvbox.osc.mobile.ui.settings.SettingsWideWidth).padding(horizontal = 20.dp),
+            ) {
+            AssignmentKindTabs(kind) { selectedKindName = it.name }
+            Row(
+                Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 Column(
@@ -124,7 +166,7 @@ fun SourceAssignmentsScreen(kind: AssignmentKind, onBack: () -> Unit) {
                     searchField(Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(14.dp))
                     AssignmentStats(selected.size, automatic.size, manualCount)
-                    SettingsFootnote("源声明为" + kind.label + "（category 或 genre）或名称含 " + kind.nameMark + " 时自动归类，其它源可在右边手动加入；只对当前接口生效。")
+                    SettingsFootnote("站源名以 " + kind.prefixLabel + " 开头时自动归类" + kind.label + "；无任何前缀（[短]/[说]/[画]/[听]/[书]/[音]）的源可在右边手动加入；只对当前接口生效。")
                     if (visibleAutomatic.isNotEmpty()) {
                         SettingsGroupTitle("自动归类 · ${visibleAutomatic.size}")
                         visibleAutomatic.forEachIndexed { index, source ->
@@ -158,15 +200,17 @@ fun SourceAssignmentsScreen(kind: AssignmentKind, onBack: () -> Unit) {
                     }
                 }
             }
+            }
         }
         return
     }
 
     // 竖屏：整页单列
     Column(Modifier.fillMaxSize().adaptivePage().imePadding()) {
-        SettingsTopBar(title = kind.label + "源归类", onBack = onBack) {
+        SettingsTopBar(title = "特殊源归类", onBack = onBack) {
             SettingsTopAction("重置手动", onClick = { SourceAssignments.clearManual(kind) }, enabled = manualCount > 0)
         }
+        AssignmentKindTabs(kind, Modifier.padding(horizontal = 16.dp)) { selectedKindName = it.name }
         SettingsTextField(
             value = query,
             onValueChange = { query = it },
@@ -190,7 +234,8 @@ fun SourceAssignmentsScreen(kind: AssignmentKind, onBack: () -> Unit) {
             item(key = "summary") {
                 SettingsIntro(
                     "已归类 ${selected.size} 个源（自动 ${automatic.size} · 手动 $manualCount）。" +
-                        "源声明为" + kind.label + "（category 或 genre）或名称含 " + kind.nameMark + " 时自动归类，其它源可手动加入；只对当前接口生效。",
+                        "站源名以 " + kind.prefixLabel + " 开头时自动归类" + kind.label +
+                        "；无任何前缀（[短]/[说]/[画]/[听]/[书]/[音]）的源可手动加入；只对当前接口生效。",
                 )
             }
             if (visibleAutomatic.isNotEmpty()) {
@@ -228,6 +273,49 @@ fun SourceAssignmentsScreen(kind: AssignmentKind, onBack: () -> Unit) {
                         SettingsEmpty(Icons.Rounded.Search, "没有匹配的站源", action = "清空搜索", onAction = { query = "" })
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 分类页签：照详情页 DetailTabRow 写法（等宽挤排全露、文字+指示条区分选中），
+ * 选中色用设置页强调色。五类固定，不滑动。
+ */
+@Composable
+private fun AssignmentKindTabs(
+    selected: AssignmentKind,
+    modifier: Modifier = Modifier,
+    onSelect: (AssignmentKind) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val accent = settingsAccent()
+    Row(modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.Top) {
+        AssignmentTabs.forEach { tab ->
+            val isSelected = tab == selected
+            Column(
+                Modifier
+                    .weight(1f)
+                    .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(tab) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = tab.label,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isSelected) accent else scheme.onSurfaceVariant,
+                    )
+                }
+                Box(
+                    Modifier
+                        .padding(bottom = 4.dp)
+                        .width(18.dp)
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (isSelected) accent else Color.Transparent),
+                )
             }
         }
     }

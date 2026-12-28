@@ -12,9 +12,10 @@ import com.github.tvbox.osc.mobile.extension.SettingsEntry
 /**
  * GD听书：定版 HTML 转插件源，不重写 UI。
  * 底栏「听书」整页 WebView 打开打包的 HTML（浅色原生主页三横抽屉切
- * 彩猫酷我/懒人两源、推荐/排行/书架/设置五页签、详情紫头图顶满藏底栏、
- * 播放页倍速定时目录自动下一集迷你条），数据层彩猫听书源在 HTML 里，
- * 取页走插件本地服务 /api/fetch 转发。
+ * 酷我/懒人+归类听书源、推荐/排行/3D实木书架/设置五页签、详情紫头图
+ * 顶满藏底栏、竖屏播放页+横屏分栏播放页/选集抽屉/更多设置、倍速定时
+ * 目录自动下一集迷你条），酷我/懒人数据层在 HTML 里取页走 /api/fetch，
+ * 归类源走 /api/cat/ 转发猫包 spider（JsTingApi）。
  */
 class PluginEntry : MobileExtension {
     override fun register(registry: ExtensionRegistry) {
@@ -37,7 +38,7 @@ class PluginEntry : MobileExtension {
                 title = "GD听书",
                 icon = Icons.Outlined.Headphones,
                 iconColor = Color(0xFF3B6FE0),
-                value = { "酷我听书/懒人听书" },
+                value = { "酷我/懒人/归类听书源" },
                 onClick = { it.openPage(PAGE) },
             ),
         )

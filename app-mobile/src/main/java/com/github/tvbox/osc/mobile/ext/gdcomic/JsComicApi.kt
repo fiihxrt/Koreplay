@@ -1,13 +1,17 @@
 package com.github.tvbox.osc.mobile.ext.gdcomic
 
+import com.github.tvbox.osc.mobile.data.assignments.AssignmentKind
+import com.github.tvbox.osc.mobile.data.assignments.SourceAssignments
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 漫画源归类跳过来的 JS 猫源数据层：照汇璟调猫包 spider 的写法，
- * POST 127.0.0.1:36987/spider/{key}/3/detail|play。
+ * 漫画源归类（[画] 自动识别 + 手动归类）的 JS 猫源数据层：归类名单以壳子
+ * SourceAssignments 为准（与设置页「漫画源归类」同一份），抽屉里与内置源并列；
+ * 数据照汇璟调猫包 spider 的写法，
+ * POST 127.0.0.1:36987/spider/{key}/3/home|category|search|detail|play。
  * detail 章节取 vod_play_from/vod_play_url（集名$集id，# 分隔，多线 $$$ 分隔，
  * 取第一条有集的线，flag 编进章节 id）；play 页图按字段优先级解析：
  * pics/images/pages 数组 > url 数组 > url 字符串（分隔符拼接/单图）。
@@ -28,6 +32,84 @@ object JsComicApi {
             ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
         if (code !in 200..299) throw IllegalStateException("JS源请求失败 HTTP $code")
         return JSONObject(text)
+    }
+
+
+    data class JsSource(val key: String, val name: String)
+    data class JsBook(
+        val id: String, val title: String, val author: String,
+        val cover: String, val latest: String, val category: String,
+    )
+    data class JsHome(val categories: List<Pair<String, String>>, val books: List<JsBook>)
+
+    private val MARKS = listOf("[画]", "[漫]", "[说]", "[书]", "[听]", "[音]")
+
+    /** 抽屉里与内置源并列的归类漫画源。 */
+    fun sources(): List<JsSource> =
+        runCatching { SourceAssignments.sources(AssignmentKind.COMIC) }
+            .getOrDefault(emptyList())
+            .filter { it.key.isNotEmpty() }
+            .map { bean ->
+                var name = bean.name
+                for (mark in MARKS) name = name.replace(mark, "")
+                JsSource(bean.key, name.trim().ifEmpty { bean.key })
+            }
+
+    private fun spider(key: String, route: String, body: JSONObject): JSONObject = try {
+        postJson("http://127.0.0.1:36987/spider/$key/3/$route", body)
+    } catch (e: Exception) {
+        throw IllegalStateException("JS漫画源 $route 失败（猫源未运行？）：${e.message}")
+    }
+
+    private fun parseBooks(arr: JSONArray?): List<JsBook> {
+        if (arr == null) return emptyList()
+        return List(arr.length()) { i ->
+            val o = arr.optJSONObject(i) ?: JSONObject()
+            JsBook(
+                id = o.optString("vod_id"),
+                title = o.optString("vod_name"),
+                author = o.optString("vod_actor").ifEmpty { o.optString("vod_director") },
+                cover = absCat(o.optString("vod_pic")),
+                latest = o.optString("vod_remarks"),
+                category = o.optString("type_name").ifEmpty { o.optString("vod_class") },
+            )
+        }.filter { it.id.isNotEmpty() && it.title.isNotEmpty() }
+            .distinctBy { it.id }
+    }
+
+    fun home(key: String): JsHome {
+        val json = spider(key, "home", JSONObject())
+        val classes = json.optJSONArray("class")
+        val cats = if (classes == null) emptyList() else List(classes.length()) { i ->
+            val o = classes.optJSONObject(i) ?: JSONObject()
+            o.optString("type_id") to o.optString("type_name")
+        }.filter { it.first.isNotEmpty() && it.second.isNotEmpty() }
+        var books = parseBooks(json.optJSONArray("list"))
+        // TVBox home 常只回分类不回列表：取第一个分类的列表当主页，不假装有数据
+        if (books.isEmpty() && cats.isNotEmpty()) {
+            books = runCatching { category(key, cats.first().first, 1) }.getOrDefault(emptyList())
+        }
+        return JsHome(cats, books)
+    }
+
+    fun category(key: String, tid: String, page: Int): List<JsBook> {
+        val json = spider(
+            key, "category",
+            // id+tid、pg+page 都传：不同 spider 读的字段不一（汇璟实测只传 tid 会回退榜单）
+            JSONObject().put("id", tid).put("tid", tid)
+                .put("pg", page).put("page", page)
+                .put("extend", JSONObject()).put("filter", JSONObject()),
+        )
+        return parseBooks(json.optJSONArray("list"))
+    }
+
+    fun search(key: String, keyword: String): List<JsBook> {
+        val json = spider(
+            key, "search",
+            JSONObject().put("wd", keyword).put("keyword", keyword)
+                .put("key", keyword).put("quick", false).put("pg", 1),
+        )
+        return parseBooks(json.optJSONArray("list"))
     }
 
     data class JsDetail(

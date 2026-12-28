@@ -22,8 +22,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.github.tvbox.osc.mobile.ui.download.OfflineDownloads
 import com.github.tvbox.osc.mobile.ui.player.BackgroundPlaybackService
 import com.orhanobut.hawk.Hawk
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -42,11 +44,13 @@ import java.util.concurrent.Executors
 /**
  * GD听书：定版 HTML 转插件源，UI 不重写（照 GD漫画/GD小说写法）。
  *
- * HTML 原件（浅色主页三横抽屉切彩猫酷我/懒人两源、推荐排行书架设置、
- * 详情紫头图顶满藏底栏、播放页大封面进度倍速定时目录自动下一集、
- * 迷你条、横屏适配）打包进 WebView（TingAssets），取页走插件本地服务
- * /api/fetch 原生转发（UA/Referer/重试，解决 WebView 跨域），
- * 封面走 /api/img 代理，音频直链 WebView 播放。
+ * HTML 原件（浅色主页三横抽屉切酷我/懒人+归类听书源、推荐排行
+ * 3D实木书架设置、详情紫头图顶满藏底栏、竖屏播放页大封面进度倍速
+ * 定时目录自动下一集、横屏左右分栏播放页/选集抽屉/更多设置、迷你条）
+ * 打包进 WebView（TingAssets），取页走插件本地服务 /api/fetch 原生转发
+ * （UA/Referer/重试，解决 WebView 跨域），封面走 /api/img 代理，
+ * 归类听书源走 /api/cat/ 转发猫包 spider（JsTingApi），带头音频走
+ * /api/audio 代理，下载接壳子 OfflineDownloads。
  *
  * 铺满（Kimura 规矩）：根容器背景铺满含导航栏区，WebView MATCH_PARENT
  * 且背景同色，顶部状态栏区由页面 safe-area 处理，详情头图顶满无遮挡。
@@ -63,16 +67,15 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     SideEffect {
         GdTingKeepAlive.onHistoryChanged = { canGoBack = it }
     }
-    // 听书源归类跳转：壳子写 Hawk gdting_pending，进插件后按书名自动搜索（照 GD漫画 pending）
+    // 听书源归类跳转：壳子写 Hawk gdting_pending，进插件后页面读走并直达
+    // GD听书播放界面（详情取集后直接播第一集/pending 指定集，不经影视
+    // 详情、不只填搜索框）。页面启动时自己也查一次，这里负责保留
+    // WebView 切回时再触发（pending 读后清，不重复消费）。
     LaunchedEffect(webView) {
         val view = webView ?: return@LaunchedEffect
         kotlinx.coroutines.delay(700)
         view.evaluateJavascript(
-            "(function(){fetch('/api/pending').then(function(r){return r.json()}).then(function(d){" +
-                "if(!d||!d.name)return;" +
-                "var i=document.getElementById('search-input');if(!i)return;" +
-                "i.value=d.name;i.dispatchEvent(new Event('input',{bubbles:true}));" +
-                "}).catch(function(){})})()",
+            "window.__gdtCheckPending&&__gdtCheckPending()",
             null,
         )
     }
@@ -177,10 +180,11 @@ private fun createTingWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.4"
+private const val PLUGIN_CACHE_VERSION = "1.0.5"
 
 private object TingWebServer {
     @Volatile private var port = 0
+    @Volatile private var appContext: Context? = null
     private val pool = Executors.newCachedThreadPool { r ->
         Thread(r, "gdting-web-worker").apply { isDaemon = true }
     }
@@ -194,6 +198,7 @@ private object TingWebServer {
 
     @Synchronized
     fun ensure(context: Context): Int {
+        appContext = context.applicationContext
         if (port != 0) return port
         var lastError: Exception? = null
         // 8920 起避开 GD漫画 8890/GD小说 8910 段与猫包端口
@@ -223,7 +228,27 @@ private object TingWebServer {
             val lines = head.split("\r\n")
             val parts = lines.firstOrNull()?.split(" ") ?: return
             if (parts.size < 2) return
-            route(BufferedOutputStream(s.getOutputStream()), parts[1])
+            val headers = lines.drop(1).mapNotNull { line ->
+                val i = line.indexOf(':')
+                if (i < 0) null
+                else line.substring(0, i).trim().lowercase() to
+                    line.substring(i + 1).trim()
+            }.toMap()
+            val length = headers["content-length"]?.toIntOrNull() ?: 0
+            val body = if (length in 1..2_000_000) {
+                val buf = ByteArray(length)
+                var read = 0
+                while (read < length) {
+                    val n = input.read(buf, read, length - read)
+                    if (n < 0) break
+                    read += n
+                }
+                String(buf, 0, read, Charsets.UTF_8)
+            } else ""
+            route(
+                BufferedOutputStream(s.getOutputStream()), parts[0], parts[1],
+                headers, body,
+            )
         }
     }
 
@@ -241,7 +266,10 @@ private object TingWebServer {
         return null
     }
 
-    private fun route(out: OutputStream, rawPath: String) {
+    private fun route(
+        out: OutputStream, method: String, rawPath: String,
+        headers: Map<String, String>, body: String,
+    ) {
         val path = rawPath.substringBefore('?')
         val query = parseQuery(rawPath.substringAfter('?', ""))
         when (path) {
@@ -251,7 +279,141 @@ private object TingWebServer {
             "/api/pending" -> apiPending(out)
             "/api/fetch" -> apiFetch(out, query)
             "/api/img" -> apiImage(out, query["u"] ?: "")
+            "/api/store" -> apiStore(out, method, body)
+            "/api/audio" -> apiAudio(out, query, headers)
+            "/api/cat/sources" -> apiCatSources(out)
+            "/api/cat/home" -> apiCat(out, query) { JsTingApi.home(it) }
+            "/api/cat/category" -> apiCat(out, query) {
+                JsTingApi.category(
+                    it, query["tid"] ?: throw IllegalStateException("缺少 tid"),
+                    query["page"]?.toIntOrNull() ?: 1,
+                )
+            }
+            "/api/cat/search" -> apiCat(out, query) {
+                JsTingApi.search(
+                    it, query["wd"] ?: throw IllegalStateException("缺少 wd"),
+                    query["page"]?.toIntOrNull() ?: 1,
+                )
+            }
+            "/api/cat/detail" -> apiCat(out, query) {
+                JsTingApi.detail(
+                    it, query["id"] ?: throw IllegalStateException("缺少 id"),
+                )
+            }
+            "/api/cat/play" -> apiCat(out, query) {
+                JsTingApi.play(
+                    it, query["flag"] ?: "",
+                    query["id"] ?: throw IllegalStateException("缺少 id"),
+                )
+            }
+            "/api/cat/download" -> apiDownload(out, query)
             else -> respond(out, 404, "text/plain", "not found".toByteArray())
+        }
+    }
+
+    /** 归类听书源列表：SourceAssignments.sources(AUDIO)，几个多几个。 */
+    private fun apiCatSources(out: OutputStream) {
+        runCatching {
+            val arr = JSONArray()
+            JsTingApi.sources().forEach { s ->
+                arr.put(
+                    JSONObject().put("key", s.key).put("name", s.name)
+                        .put("type", s.type),
+                )
+            }
+            ok(out, JSONObject().put("sources", arr))
+        }.onFailure { fail(out, it) }
+    }
+
+    private fun apiCat(
+        out: OutputStream, query: Map<String, String>,
+        block: (String) -> JSONObject,
+    ) {
+        runCatching {
+            val key = query["key"] ?: throw IllegalStateException("缺少 key")
+            ok(out, block(key))
+        }.onFailure { fail(out, it) }
+    }
+
+    /**
+     * 书架/历史/进度/设置 Hawk 镜像：localStorage 随本地服务端口变 origin
+     * 会丢（GD刷刷教训），页面把快照同步到 Hawk，启动时取新者恢复。
+     */
+    private fun apiStore(out: OutputStream, method: String, body: String) {
+        runCatching {
+            if (method.equals("POST", ignoreCase = true)) {
+                JSONObject(body) // 校验是 JSON 才存
+                Hawk.put("gdting_store", body)
+                ok(out, JSONObject())
+            } else {
+                val raw = Hawk.get("gdting_store", "")
+                ok(out, if (raw.isEmpty()) JSONObject() else JSONObject(raw))
+            }
+        }.onFailure { fail(out, it) }
+    }
+
+    /** 离线下载接壳子 OfflineDownloads（选集面板下载钮真入队）。 */
+    private fun apiDownload(out: OutputStream, query: Map<String, String>) {
+        runCatching {
+            val ctx = appContext ?: throw IllegalStateException("本地服务未初始化")
+            val url = query["url"] ?: throw IllegalStateException("缺少 url")
+            val headers = runCatching {
+                val o = JSONObject(query["headers"] ?: "{}")
+                o.keys().asSequence().associateWith { o.optString(it) }
+            }.getOrDefault(emptyMap())
+            OfflineDownloads.init(ctx)
+            val task = OfflineDownloads.enqueue(
+                title = query["title"] ?: "GD听书",
+                episodeName = query["ep"] ?: "",
+                pic = query["pic"] ?: "",
+                url = url,
+                headers = headers,
+            ) ?: throw IllegalStateException("下载入队失败（存储位置不可用）")
+            ok(out, JSONObject().put("fileName", task.fileName))
+        }.onFailure { fail(out, it) }
+    }
+
+    /**
+     * 带头音频代理：猫源 play 返回 header（Referer 等）时 WebView audio
+     * 带不了头，走这里原生转发并透传 Range（拖进度能 seek）。
+     */
+    private fun apiAudio(
+        out: OutputStream, query: Map<String, String>,
+        reqHeaders: Map<String, String>,
+    ) {
+        val target = query["u"] ?: ""
+        if (target.isEmpty()) {
+            respond(out, 400, "text/plain", "missing u".toByteArray())
+            return
+        }
+        runCatching {
+            val conn = URL(target).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 60_000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
+            )
+            runCatching {
+                val o = JSONObject(query["h"] ?: "{}")
+                o.keys().forEach { k -> conn.setRequestProperty(k, o.optString(k)) }
+            }
+            reqHeaders["range"]?.let { conn.setRequestProperty("Range", it) }
+            val code = conn.responseCode
+            val extra = mutableMapOf<String, String>()
+            conn.getHeaderField("Content-Range")?.let { extra["Content-Range"] = it }
+            extra["Accept-Ranges"] = conn.getHeaderField("Accept-Ranges") ?: "bytes"
+            val stream = if (code in 200..399) conn.inputStream else conn.errorStream
+            writeHead(
+                out, code, conn.contentType ?: "audio/mpeg",
+                conn.contentLengthLong, extra,
+            )
+            stream?.use { it.copyTo(out, 32 * 1024) }
+            out.flush()
+        }.onFailure {
+            runCatching { respond(out, 502, "text/plain", "audio fetch failed".toByteArray()) }
         }
     }
 
@@ -391,7 +553,7 @@ private object TingWebServer {
         extra: Map<String, String> = emptyMap(),
     ) {
         val reason = when (code) {
-            200 -> "OK"; 302 -> "Found"; 400 -> "Bad Request"
+            200 -> "OK"; 206 -> "Partial Content"; 302 -> "Found"; 400 -> "Bad Request"
             404 -> "Not Found"; 502 -> "Bad Gateway"; else -> "Status"
         }
         val head = StringBuilder()
@@ -459,6 +621,9 @@ object GdTingKeepAlive {
                     val has = json.optBoolean("has")
                     title = if (has) json.optString("title") else ""
                     playing = has && json.optBoolean("playing")
+                    // 后台播放开关（更多设置/三点菜单）：关了不起前台服务，
+                    // 退后台/锁屏不保活；开着照旧播放中启动服务+媒体会话。
+                    val bgPlay = json.optBoolean("bg", true)
                     val state = JSONObject()
                         .put("title", title)
                         .put("ep", if (has) json.optInt("ep") else 0)
@@ -467,7 +632,7 @@ object GdTingKeepAlive {
                         .put("playing", playing)
                     Hawk.put("gdting_state", state.toString())
                     val ctx = appContext ?: return@runCatching
-                    if (playing && !serviceOn) {
+                    if (playing && bgPlay && !serviceOn) {
                         serviceOn = true
                         BackgroundPlaybackService.enableMusic(
                             ctx,
@@ -477,7 +642,7 @@ object GdTingKeepAlive {
                             pause = { Hawk.put("gdting_cmd", "toggle") },
                             next = { Hawk.put("gdting_cmd", "next") },
                         )
-                    } else if (!playing && serviceOn) {
+                    } else if ((!playing || !bgPlay) && serviceOn) {
                         serviceOn = false
                         BackgroundPlaybackService.disableMusic(ctx)
                     }

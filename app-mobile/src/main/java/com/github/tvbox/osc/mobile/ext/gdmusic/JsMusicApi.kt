@@ -71,6 +71,86 @@ object JsMusicApi {
         )
     }
 
+    /**
+     * [音]/手动归类音乐源列表：读 host SourceAssignments.sources(MUSIC)。
+     * ext 插件与 host 分开打包、imports.host 须是 host exports 子集，
+     * SourceAssignments 是新 host 类、旧 host 未必导出，故反射调用不
+     * 编译期引用；host 没有该类/方法时回空列表（下拉不加假行）。
+     */
+    fun assignedSources(): List<Pair<String, String>> = runCatching {
+        val kindClass = Class.forName(
+            "com.github.tvbox.osc.mobile.data.assignments.AssignmentKind",
+        )
+        val music = kindClass.enumConstants.first { (it as Enum<*>).name == "MUSIC" }
+        val holder = Class.forName(
+            "com.github.tvbox.osc.mobile.data.assignments.SourceAssignments",
+        )
+        val instance = holder.getField("INSTANCE").get(null)
+        val list = holder.getMethod("sources", kindClass).invoke(instance, music) as List<*>
+        list.mapNotNull { bean ->
+            if (bean == null) return@mapNotNull null
+            val key = bean.javaClass.getMethod("getKey").invoke(bean)?.toString().orEmpty()
+            val name = bean.javaClass.getMethod("getName").invoke(bean)?.toString().orEmpty()
+            if (key.isEmpty()) null else key to name.ifEmpty { key }
+        }
+    }.getOrDefault(emptyList())
+
+    data class JsClass(val id: String, val name: String)
+    data class JsVod(
+        val id: String, val name: String, val pic: String,
+        val remarks: String, val sub: String,
+    )
+    data class JsHome(val classes: List<JsClass>, val list: List<JsVod>)
+
+    private fun vodList(json: JSONObject): List<JsVod> {
+        val arr = json.optJSONArray("list") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("vod_id").ifEmpty { o.optString("id") }
+            val name = o.optString("vod_name").ifEmpty { o.optString("name") }
+            if (id.isEmpty() || name.isEmpty()) return@mapNotNull null
+            val sub = listOf(
+                o.optString("vod_actor"), o.optString("vod_year"),
+                o.optString("type_name"), o.optString("vod_director"),
+            ).firstOrNull { it.isNotEmpty() }.orEmpty()
+            JsVod(id, name, o.optString("vod_pic"), o.optString("vod_remarks"), sub)
+        }
+    }
+
+    private fun spider(key: String, action: String, body: JSONObject): JSONObject = try {
+        postJson("http://127.0.0.1:36987/spider/$key/3/$action", body)
+    } catch (e: Exception) {
+        throw IllegalStateException("JS音乐源$action 失败（猫源未运行？）：${e.message}")
+    }
+
+    fun home(sourceKey: String): JsHome {
+        val json = spider(sourceKey, "home", JSONObject())
+        val arr = json.optJSONArray("class") ?: JSONArray()
+        val classes = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("type_id").ifEmpty { o.optString("id") }
+            val name = o.optString("type_name").ifEmpty { o.optString("name") }
+            if (id.isEmpty() || name.isEmpty()) null else JsClass(id, name)
+        }
+        return JsHome(classes, vodList(json))
+    }
+
+    fun category(sourceKey: String, tid: String, page: Int): List<JsVod> = vodList(
+        spider(
+            sourceKey, "category",
+            JSONObject().put("id", tid).put("tid", tid)
+                .put("pg", page).put("page", page).put("extend", JSONObject()),
+        ),
+    )
+
+    fun search(sourceKey: String, keyword: String, page: Int): List<JsVod> = vodList(
+        spider(
+            sourceKey, "search",
+            JSONObject().put("wd", keyword).put("keyword", keyword)
+                .put("pg", page).put("page", page),
+        ),
+    )
+
     data class JsPlay(val url: String, val lyric: String, val headers: Map<String, String>)
 
     fun play(sourceKey: String, songId: String): JsPlay {

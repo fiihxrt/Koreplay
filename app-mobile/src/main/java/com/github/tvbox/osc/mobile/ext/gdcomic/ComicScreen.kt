@@ -50,6 +50,11 @@ import java.util.concurrent.Executors
  * 封面/页图统一走 /api/img 代理带 Referer，WebView 同源 fetch 才能进
  * 阅读器 IndexedDB 真缓存。
  *
+ * 漫画源归类（[画]/手动归类）走 JsComicApi 调猫包 spider，抽屉里与内置源
+ * 并列，切过去分类=源分类，点开进同一详情页；pending 点书直达详情。
+ * 追更/历史/进度经 /api/store 存 Hawk 原生存储，退出重进/更新不丢
+ * （localStorage 随本地端口变 origin 会丢，只作镜像）。
+ *
  * 返回照 GD音乐写法：抽屉/详情/阅读器都在 WebView 历史里逐级退，
  * 子页退回插件主页，只有插件主页（无历史）才交回壳子。
  */
@@ -147,7 +152,7 @@ private fun createComicWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.5"
+private const val PLUGIN_CACHE_VERSION = "1.0.8"
 
 private object ComicWebServer {
     @Volatile private var port = 0
@@ -193,7 +198,20 @@ private object ComicWebServer {
             val lines = head.split("\r\n")
             val parts = lines.firstOrNull()?.split(" ") ?: return
             if (parts.size < 2) return
-            route(BufferedOutputStream(s.getOutputStream()), parts[1])
+            val length = lines.firstOrNull {
+                it.lowercase().startsWith("content-length:")
+            }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
+            val body = if (length > 0) {
+                val buf = ByteArray(length.coerceAtMost(4 * 1024 * 1024))
+                var read = 0
+                while (read < buf.size) {
+                    val n = input.read(buf, read, buf.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+                String(buf, 0, read, Charsets.UTF_8)
+            } else ""
+            route(BufferedOutputStream(s.getOutputStream()), parts[0], parts[1], body)
         }
     }
 
@@ -211,7 +229,7 @@ private object ComicWebServer {
         return null
     }
 
-    private fun route(out: OutputStream, rawPath: String) {
+    private fun route(out: OutputStream, method: String, rawPath: String, body: String) {
         val path = rawPath.substringBefore('?')
         val query = parseQuery(rawPath.substringAfter('?', ""))
         when (path) {
@@ -224,10 +242,89 @@ private object ComicWebServer {
             "/api/pages" -> apiPages(out, query)
             "/api/img" -> apiImage(out, query["u"] ?: "")
             "/api/pending" -> apiPending(out)
+            "/api/store" -> apiStore(out, method, query["k"] ?: "", body)
+            "/api/jssources" -> apiJsSources(out)
+            "/api/jshome" -> apiJsHome(out, query)
+            "/api/jscategory" -> apiJsList(out, query, category = true)
+            "/api/jssearch" -> apiJsList(out, query, category = false)
             "/api/jsdetail" -> apiJsDetail(out, query)
             "/api/jspages" -> apiJsPages(out, query)
             else -> respond(out, 404, "text/plain", "not found".toByteArray())
         }
+    }
+
+    /**
+     * 追更/历史/进度的原生持久化（Hawk）：localStorage 随本地服务端口变
+     * origin 会丢，这里是权威副本，HTML 启动时读回、变更时写回。
+     * 只允许 gdcomic- 前缀的已知键，避免变成通用存储口。
+     */
+    private val storeKeys = setOf(
+        "gdcomic-followed", "gdcomic-history", "gdcomic-progress",
+    )
+
+    private fun apiStore(out: OutputStream, method: String, key: String, body: String) {
+        runCatching {
+            if (key !in storeKeys) throw IllegalStateException("未知存储键：$key")
+            if (method == "POST" || method == "PUT") {
+                Hawk.put("gdcomic_store_$key", body)
+                ok(out, JSONObject().put("saved", true))
+            } else {
+                ok(out, Hawk.get("gdcomic_store_$key", ""))
+            }
+        }.onFailure { fail(out, it) }
+    }
+
+    private fun cleanSourceName(name: String): String =
+        listOf("[画]", "[漫]", "[说]", "[书]", "[听]", "[音]")
+            .fold(name) { acc, mark -> acc.replace(mark, "") }.trim()
+
+    private fun jsBookJson(b: JsComicApi.JsBook, sourceName: String, jsKey: String): JSONObject =
+        JSONObject()
+            .put("id", b.id).put("title", b.title).put("author", b.author)
+            .put("cover", proxied(b.cover)).put("latest", b.latest)
+            .put("source", sourceName).put("jsKey", jsKey).put("cat", b.category)
+
+    private fun apiJsSources(out: OutputStream) {
+        runCatching {
+            val arr = JSONArray()
+            JsComicApi.sources().forEach { src ->
+                arr.put(JSONObject().put("key", src.key).put("name", src.name))
+            }
+            ok(out, arr)
+        }.onFailure { fail(out, it) }
+    }
+
+    private fun apiJsHome(out: OutputStream, query: Map<String, String>) {
+        runCatching {
+            val key = query["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val name = cleanSourceName(query["sourceName"] ?: key)
+            val home = JsComicApi.home(key)
+            val cats = JSONArray()
+            home.categories.forEach { (id, catName) ->
+                cats.put(JSONObject().put("id", id).put("name", catName))
+            }
+            val books = JSONArray()
+            home.books.forEach { books.put(jsBookJson(it, name, key)) }
+            ok(out, JSONObject().put("categories", cats).put("books", books))
+        }.onFailure { fail(out, it) }
+    }
+
+    private fun apiJsList(out: OutputStream, query: Map<String, String>, category: Boolean) {
+        runCatching {
+            val key = query["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val name = cleanSourceName(query["sourceName"] ?: key)
+            val books = if (category) {
+                JsComicApi.category(
+                    key, query["tid"] ?: "",
+                    query["pg"]?.toIntOrNull() ?: 1,
+                )
+            } else {
+                JsComicApi.search(key, query["q"] ?: "")
+            }
+            val arr = JSONArray()
+            books.forEach { arr.put(jsBookJson(it, name, key)) }
+            ok(out, arr)
+        }.onFailure { fail(out, it) }
     }
 
     private fun sourceOf(query: Map<String, String>): GdComicSource {
@@ -321,7 +418,7 @@ private object ComicWebServer {
             ok(
                 out, JSONObject()
                     .put("id", id).put("title", d.title)
-                    .put("source", query["sourceName"] ?: key)
+                    .put("source", cleanSourceName(query["sourceName"] ?: key))
                     .put("author", d.author).put("intro", d.intro)
                     .put("cover", proxied(d.cover)).put("chapters", chapters),
             )

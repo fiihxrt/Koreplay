@@ -195,7 +195,7 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.19"
+private const val PLUGIN_CACHE_VERSION = "1.0.20"
 
 
 private object ShuaWebServer {
@@ -292,6 +292,8 @@ private object ShuaWebServer {
                 }
                 ok(out, JSONObject().put("saved", true))
             }
+            "/api/jssources" -> jsSources(out)
+            "/api/pending" -> jsPending(out)
             "/api/img" -> apiImage(out, query["u"] ?: "")
             else -> respond(out, 404, "text/plain", "not found".toByteArray())
         }
@@ -403,6 +405,46 @@ private object ShuaWebServer {
         }.onFailure {
             runCatching { respond(out, 502, "text/plain", "image fetch failed".toByteArray()) }
         }
+    }
+
+    /**
+     * [短]/手动归类短剧源列表：读 host ShortDramaRepository.sources()。
+     * ext 与 host 分开打包、imports.host 须是 host exports 子集，该类
+     * 未必导出，故反射调用不编译期引用；host 没有时回空（抽屉不加假行）。
+     */
+    private fun jsSources(out: OutputStream) {
+        val arr = org.json.JSONArray()
+        runCatching {
+            val holder = Class.forName(
+                "com.github.tvbox.osc.mobile.data.shortdrama.ShortDramaRepository",
+            )
+            val instance = holder.getField("INSTANCE").get(null)
+            val list = holder.getMethod("sources").invoke(instance) as List<*>
+            list.forEach { bean ->
+                if (bean == null) return@forEach
+                val key = bean.javaClass.getMethod("getKey").invoke(bean)
+                    ?.toString().orEmpty()
+                val name = bean.javaClass.getMethod("getName").invoke(bean)
+                    ?.toString().orEmpty()
+                if (key.isNotEmpty()) {
+                    arr.put(JSONObject().put("key", key).put("name", name.ifEmpty { key }))
+                }
+            }
+        }
+        ok(out, JSONObject().put("sources", arr))
+    }
+
+    /** 短剧源归类跳转待打开条目：壳子写 Hawk gdshua_pending，这里读走并清除。 */
+    private fun jsPending(out: OutputStream) {
+        runCatching {
+            val raw = com.orhanobut.hawk.Hawk.get<String>("gdshua_pending", "")
+            if (raw.isEmpty()) {
+                ok(out, JSONObject().put("pending", JSONObject()))
+                return
+            }
+            com.orhanobut.hawk.Hawk.delete("gdshua_pending")
+            ok(out, JSONObject().put("pending", JSONObject(raw)))
+        }.onFailure { fail(out, it) }
     }
 
     private fun ok(out: OutputStream, data: JSONObject) {

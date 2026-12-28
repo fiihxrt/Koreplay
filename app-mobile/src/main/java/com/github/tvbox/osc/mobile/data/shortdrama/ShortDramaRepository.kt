@@ -54,12 +54,21 @@ object ShortDramaRepository {
     private fun scoped(key: String) = "short_drama_${key}_${NodeJsApiStore.md5(scope())}"
 
     fun allSources(): List<SourceBean> = ApiConfig.get().sourceBeanList.filter { it.hide != 1 }
-    private val dramaTags = setOf("短剧", "shortdrama", "short_drama")
+
+    /**
+     * 自动归类只认站源名前缀 [短]（与其它特殊源共用 SourceAssignments 前缀表）；
+     * 旧 category/genre 声明与「名称任意位置含 [短]」规则作废。
+     */
     fun isAutomatic(source: SourceBean): Boolean =
-        source.category.trim().lowercase() in dramaTags || source.genre.trim().lowercase() in dramaTags ||
-            source.name.contains("[短]")
+        com.github.tvbox.osc.mobile.data.assignments.SourceAssignments.isAutomatic(
+            com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.SHORT, source,
+        )
     fun isManual(source: SourceBean): Boolean = Hawk.get(scoped("assignments"), arrayListOf<String>()).contains(source.key)
-    fun isShortDramaSource(source: SourceBean): Boolean = isAutomatic(source) || isManual(source)
+
+    /** 有其它前缀（[说]/[画]/[听]/[书]/[音]）的源即使旧版本存了手动记录也不算短剧源。 */
+    fun isShortDramaSource(source: SourceBean): Boolean =
+        isAutomatic(source) ||
+            (!com.github.tvbox.osc.mobile.data.assignments.SourceAssignments.hasAnyPrefix(source) && isManual(source))
     fun sources(): List<SourceBean> = allSources().filter(::isShortDramaSource)
     fun selectedSource(): SourceBean? {
         val selected = Hawk.get(scoped("selected"), "")
@@ -71,7 +80,11 @@ object ShortDramaRepository {
         _sourceRevision.update { it + 1 }
     }
     fun setManual(source: SourceBean, enabled: Boolean) {
-        if (isAutomatic(source)) return
+        // 只有无任何前缀的源可手动加入；有前缀（含 [短] 本身与其它四类）拒绝加入，
+        // 移出不拒绝，方便清掉旧版本误存记录。
+        if (enabled &&
+            com.github.tvbox.osc.mobile.data.assignments.SourceAssignments.hasAnyPrefix(source)
+        ) return
         val keys = Hawk.get(scoped("assignments"), arrayListOf<String>()).toMutableSet()
         if (enabled) keys.add(source.key) else keys.remove(source.key)
         Hawk.put(scoped("assignments"), ArrayList(keys.sorted()))

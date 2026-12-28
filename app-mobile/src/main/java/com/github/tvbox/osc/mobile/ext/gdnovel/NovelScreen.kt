@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.orhanobut.hawk.Hawk
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -47,6 +47,11 @@ import java.util.concurrent.Executors
  * /api/fetch 原生转发（UA/Referer/GBK 解码，解决 WebView 跨域），
  * 封面走 /api/img 代理带 Referer。
  *
+ * 小说源归类（[说]/手动归类，听书[书]剔除）走 JsNovelApi 调猫包 spider，
+ * 抽屉里与内置 5 源并列；pending 点书直达详情（HTML 消费 /api/pending）。
+ * 书架/历史/进度/设置经 /api/store 存 Hawk 原生存储，退出重进/更新不丢
+ * （localStorage 随本地端口变 origin 会丢，只作镜像）。
+ *
  * 铺满（Kimura 规矩）：根容器背景铺满含导航栏区，WebView MATCH_PARENT
  * 且背景同色，顶部状态栏区由页面 safe-area 处理，详情头图顶满无遮挡。
  * 返回照 GD音乐写法：抽屉/详情/阅读器都在 WebView 历史里逐级退，
@@ -58,21 +63,6 @@ fun NovelScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val port = remember { NovelWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
-    // 小说源归类跳转：壳子写 Hawk gdnovel_pending，进插件后按书名自动搜索（照 GD漫画 pending）
-    LaunchedEffect(webView) {
-        val view = webView ?: return@LaunchedEffect
-        kotlinx.coroutines.delay(700)
-        view.evaluateJavascript(
-            "(function(){fetch('/api/pending').then(function(r){return r.json()}).then(function(d){" +
-                "if(!d||!d.name)return;" +
-                "if(window.showPanel)showPanel('search',true);" +
-                "var i=document.getElementById('searchInput');if(i)i.value=d.name;" +
-                "var h=document.getElementById('homeSearch');if(h)h.value=d.name;" +
-                "if(window.doSearch)doSearch(d.name);" +
-                "}).catch(function(){})})()",
-            null,
-        )
-    }
     BackHandler(enabled = canGoBack || onBack != null) {
         val view = webView
         if (view != null && view.canGoBack()) {
@@ -160,7 +150,7 @@ private fun createNovelWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.2"
+private const val PLUGIN_CACHE_VERSION = "1.0.3"
 
 private object NovelWebServer {
     @Volatile private var port = 0
@@ -206,7 +196,20 @@ private object NovelWebServer {
             val lines = head.split("\r\n")
             val parts = lines.firstOrNull()?.split(" ") ?: return
             if (parts.size < 2) return
-            route(BufferedOutputStream(s.getOutputStream()), parts[1])
+            val length = lines.firstOrNull {
+                it.lowercase().startsWith("content-length:")
+            }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
+            val body = if (length > 0) {
+                val buf = ByteArray(length.coerceAtMost(4 * 1024 * 1024))
+                var read = 0
+                while (read < buf.size) {
+                    val n = input.read(buf, read, buf.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+                String(buf, 0, read, Charsets.UTF_8)
+            } else ""
+            route(BufferedOutputStream(s.getOutputStream()), parts[0], parts[1], body)
         }
     }
 
@@ -224,7 +227,7 @@ private object NovelWebServer {
         return null
     }
 
-    private fun route(out: OutputStream, rawPath: String) {
+    private fun route(out: OutputStream, method: String, rawPath: String, body: String) {
         val path = rawPath.substringBefore('?')
         val query = parseQuery(rawPath.substringAfter('?', ""))
         when (path) {
@@ -234,8 +237,112 @@ private object NovelWebServer {
             "/api/pending" -> apiPending(out)
             "/api/fetch" -> apiFetch(out, query)
             "/api/img" -> apiImage(out, query["u"] ?: "")
+            "/api/store" -> apiStore(out, method, query["k"] ?: "", body)
+            "/api/jssources" -> apiJsSources(out)
+            "/api/jshome" -> apiJsHome(out, query)
+            "/api/jscategory" -> apiJsList(out, query, category = true)
+            "/api/jssearch" -> apiJsList(out, query, category = false)
+            "/api/jsdetail" -> apiJsDetail(out, query)
+            "/api/jschapter" -> apiJsChapter(out, query)
             else -> respond(out, 404, "text/plain", "not found".toByteArray())
         }
+    }
+
+    /**
+     * 书架/历史/进度/设置/当前源的原生持久化（Hawk）：localStorage 随本地
+     * 服务端口变 origin 会丢，这里是权威副本，HTML 启动时读回、变更时写回。
+     * 只允许 gdnovel- 前缀的已知键，避免变成通用存储口。
+     */
+    private val storeKeys = setOf(
+        "gdnovel-shelf", "gdnovel-history", "gdnovel-progress",
+        "gdnovel-settings", "gdnovel-source",
+    )
+
+    private fun apiStore(out: OutputStream, method: String, key: String, body: String) {
+        runCatching {
+            if (key !in storeKeys) throw IllegalStateException("未知存储键：$key")
+            if (method == "POST" || method == "PUT") {
+                Hawk.put("gdnovel_store_$key", body)
+                okData(out, JSONObject().put("saved", true))
+            } else {
+                okData(out, Hawk.get("gdnovel_store_$key", ""))
+            }
+        }.onFailure { fail(out, it) }
+    }
+
+    private fun bookJson(b: JsNovelApi.JsBook): JSONObject = JSONObject()
+        .put("id", b.id).put("title", b.title).put("author", b.author)
+        .put("cover", b.cover).put("latest", b.latest).put("category", b.category)
+
+    private fun apiJsSources(out: OutputStream) {
+        runCatching {
+            val arr = JSONArray()
+            JsNovelApi.sources().forEach { src ->
+                arr.put(JSONObject().put("key", src.key).put("name", src.name))
+            }
+            okData(out, arr)
+        }.onFailure { fail(out, it) }
+    }
+
+    private fun apiJsHome(out: OutputStream, query: Map<String, String>) {
+        runCatching {
+            val key = query["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val home = JsNovelApi.home(key)
+            val cats = JSONArray()
+            home.categories.forEach { (id, name) ->
+                cats.put(JSONObject().put("id", id).put("name", name))
+            }
+            val books = JSONArray()
+            home.books.forEach { books.put(bookJson(it)) }
+            okData(out, JSONObject().put("categories", cats).put("books", books))
+        }.onFailure { fail(out, it) }
+    }
+
+    private fun apiJsList(out: OutputStream, query: Map<String, String>, category: Boolean) {
+        runCatching {
+            val key = query["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val books = if (category) {
+                JsNovelApi.category(
+                    key, query["tid"] ?: "",
+                    query["pg"]?.toIntOrNull() ?: 1,
+                )
+            } else {
+                JsNovelApi.search(key, query["q"] ?: "")
+            }
+            val arr = JSONArray()
+            books.forEach { arr.put(bookJson(it)) }
+            okData(out, arr)
+        }.onFailure { fail(out, it) }
+    }
+
+    private fun apiJsDetail(out: OutputStream, query: Map<String, String>) {
+        runCatching {
+            val key = query["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val id = query["id"] ?: throw IllegalStateException("缺少小说 id")
+            val d = JsNovelApi.detail(key, id)
+            val chapters = JSONArray()
+            d.chapters.forEach { (cid, name) ->
+                chapters.put(JSONObject().put("id", cid).put("title", name))
+            }
+            okData(
+                out, JSONObject()
+                    .put("id", id).put("title", d.title)
+                    .put("author", d.author).put("cover", d.cover)
+                    .put("description", d.intro).put("category", d.category)
+                    .put("status", d.status).put("chapters", chapters),
+            )
+        }.onFailure { fail(out, it) }
+    }
+
+    private fun apiJsChapter(out: OutputStream, query: Map<String, String>) {
+        runCatching {
+            val key = query["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val chapter = query["chapter"] ?: throw IllegalStateException("缺少章节 id")
+            val ch = JsNovelApi.chapter(key, chapter)
+            val content = JSONArray()
+            ch.paragraphs.forEach { content.put(it) }
+            okData(out, JSONObject().put("title", ch.title).put("content", content))
+        }.onFailure { fail(out, it) }
     }
 
     /** 小说源归类跳转待打开条目：壳子写 Hawk，这里读走并清除（照 GD漫画）。 */
@@ -330,6 +437,11 @@ private object NovelWebServer {
         }.onFailure {
             runCatching { respond(out, 502, "text/plain", "image fetch failed".toByteArray()) }
         }
+    }
+
+    private fun okData(out: OutputStream, data: Any) {
+        val json = JSONObject().put("ok", true).put("data", data)
+        respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
     }
 
     private fun ok(out: OutputStream, data: JSONObject) {

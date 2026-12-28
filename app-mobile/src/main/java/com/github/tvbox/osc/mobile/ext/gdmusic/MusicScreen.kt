@@ -261,7 +261,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.21"
+private const val PLUGIN_CACHE_VERSION = "1.0.22"
 
 /**
  * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
@@ -271,6 +271,7 @@ private const val BACK_STATE_JS = """
 (function () {
   function open(id) { var e = document.getElementById(id); return !!(e && e.classList.contains('open')); }
   if (open('np') || open('detailPage') || open('sheetMask') || open('qPopMask') || open('platWrap')) return '1';
+  if (window.__gdJsLayer && window.__gdJsLayer() === '1') return '1';
   var tab = document.querySelector('.tab.on');
   if (tab && tab.dataset && tab.dataset.p && tab.dataset.p !== 'home') return '1';
   var h = location.hash || '';
@@ -291,6 +292,7 @@ private const val BACK_JS = """
   function open(id) { var e = el(id); return !!(e && e.classList.contains('open')); }
   if (open('platWrap')) { el('platWrap').classList.remove('open'); return 'handled'; }
   if (open('qPopMask')) { el('qPopMask').click(); return 'handled'; }
+  if (!open('np') && window.__gdJsBack && window.__gdJsBack() === 'handled') return 'handled';
   var layer = open('np') || open('detailPage') || open('sheetMask');
   var tab = document.querySelector('.tab.on');
   var sub = !!(tab && tab.dataset && tab.dataset.p && tab.dataset.p !== 'home');
@@ -536,6 +538,10 @@ private object AmWebServer {
                 respond(out, 200, "text/css; charset=utf-8", styleCssBytes)
             path == "/Music/settings" -> settings(out, method, body)
             path == "/Music/pending" -> jsPending(out)
+            path == "/Music/jssources" -> jsSources(out)
+            path == "/Music/jshome" -> jsHome(out, rawPath)
+            path == "/Music/jscategory" -> jsCategory(out, rawPath)
+            path == "/Music/jssearch" -> jsSearch(out, rawPath)
             path == "/Music/jsdetail" -> jsDetail(out, rawPath)
             path == "/Music/jsplay" -> jsPlay(out, rawPath)
             path.startsWith("/website/guangyapan/") -> forwardOrDirect(out, rawPath)
@@ -592,9 +598,10 @@ private object AmWebServer {
     }
 
     /**
-     * 音乐源归类入参：app.js 原件不动，尾部追加一小段——读 pending，
-     * 拉 JS 源歌单，逐首经 /Music/jsplay 拿真实播放地址后用 AQ.play
-     * 进原播放页（UI 定版形态不变）。失败在页面标题提示，不假播放。
+     * 音乐源归类：app.js 原件不动，尾部追加——[音]/手动归类源进右上角
+     * 平台下拉与六平台并列，切过去主页分类=源分类、列表/搜索/详情/
+     * 播放走猫源接口，点歌用 AQ.play 进原播放页，歌词源有才显；
+     * pending 直达播放。失败 toast 提示，不假播放。
      */
     private fun appJsWithPending(): ByteArray {
         val extra = """
@@ -623,30 +630,497 @@ private object AmWebServer {
             })();
 
             ;(function () {
-              function get(u) { return fetch(u).then(function (r) { return r.json(); })
-                .then(function (j) { if (!j.ok) throw new Error(j.error || "请求失败"); return j.data; }); }
-              setTimeout(function () {
-                get("/Music/pending").then(function (p) {
-                  if (!p || !p.sourceKey || !p.vodId) return;
-                  return get("/Music/jsdetail?key=" + encodeURIComponent(p.sourceKey) +
-                    "&id=" + encodeURIComponent(p.vodId) +
-                    "&sourceName=" + encodeURIComponent(p.sourceName || p.sourceKey))
-                  .then(function (d) {
-                    var songs = (d.songs || []).map(function (x) {
-                      return { id: "js:" + p.sourceKey + ":" + x.id, songmid: "js:" + x.id,
-                        name: x.name, artist: d.artist || d.title || "",
-                        album: d.title || "", cover: d.cover || p.pic || "",
-                        pic: d.cover || p.pic || "", source: "pan", _jsKey: p.sourceKey, _jsSong: x.id,
-                        _pan: { fileId: "js:" + p.sourceKey + ":" + x.id, gcid: "", ext: ".mp3", fileName: x.name } };
-                    });
-                    if (!songs.length) throw new Error("JS音乐源无歌曲");
-                    return get("/Music/jsplay?key=" + encodeURIComponent(p.sourceKey) +
-                      "&song=" + encodeURIComponent(songs[0]._jsSong)).then(function (play) {
-                      if (window.AQ && window.AQ.play) window.AQ.play(songs[0], songs, play.url);
-                    });
+              /* [音]/手动归类音乐源：app.js 原件不动，尾部追加。
+                 右上角平台下拉与 QQ/网易/酷我/酷狗/咪咕/汽水并列（几个多几个，
+                 无归类源不加行）；切过去主页分类=猫源 spider home class，列表/
+                 搜索/详情/播放走猫源接口，点歌进现有播放页（歌词三行/波浪进度/
+                 返回喜欢音质定时切源底栏全是原页）；歌词源有才显、没有清掉跨站
+                 匹配不假显；pending 直达播放。 */
+              var sources = [], active = null; /* {key,name} */
+              var cats = [], curCat = null, homeList = [], items = [], page = 1, loading = false;
+              var homeBox = null, detailBox = null, detailOpen = false;
+              var lyricSongId = "", lyricLines = null, lyricObserver = null;
+
+              function get(u) {
+                return fetch(u).then(function (r) { return r.json(); })
+                  .then(function (j) { if (!j.ok) throw new Error(j.error || "请求失败"); return j.data; });
+              }
+              function esc(s) {
+                return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+                  return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+                });
+              }
+              function shortName(n) {
+                var s = String(n || "").replace(/\[音\]/g, "").trim();
+                return s || String(n || "");
+              }
+              function toast(msg) {
+                var t = document.getElementById("toast");
+                if (!t) { document.title = "GD音乐 · " + msg; return; }
+                t.textContent = msg;
+                t.classList.add("show");
+                setTimeout(function () { t.classList.remove("show"); }, 2200);
+              }
+              function songOf(key, x, album) {
+                return {
+                  id: "js:" + key + ":" + x.id, songmid: "js:" + x.id, name: x.name,
+                  artist: album.artist || album.title || "", album: album.title || "",
+                  cover: album.cover || "", pic: album.cover || "", source: "pan",
+                  _jsKey: key, _jsSong: x.id,
+                  _pan: { fileId: "js:" + key + ":" + x.id, gcid: "", ext: ".mp3", fileName: x.name }
+                };
+              }
+
+              /* ---------- 主页容器：JS 源时藏原主页块、显源分类+列表 ---------- */
+              function ensureHomeBox() {
+                if (homeBox) return homeBox;
+                var home = document.getElementById("p-home");
+                if (!home) return null;
+                homeBox = document.createElement("div");
+                homeBox.id = "gdJsHome";
+                homeBox.style.display = "none";
+                home.insertBefore(homeBox, home.firstChild);
+                return homeBox;
+              }
+              function showHomeBox(on) {
+                var box = ensureHomeBox();
+                if (!box) return;
+                var home = document.getElementById("p-home");
+                Array.prototype.forEach.call(home.children, function (c) {
+                  if (c === box) return;
+                  if (on) {
+                    if (c.dataset.gdDisp == null) c.dataset.gdDisp = c.style.display || "";
+                    c.style.display = "none";
+                  } else {
+                    c.style.display = c.dataset.gdDisp || "";
+                    delete c.dataset.gdDisp;
+                  }
+                });
+                box.style.display = on ? "" : "none";
+              }
+              function itemRow(it) {
+                var el = document.createElement("div");
+                el.className = "song";
+                el.innerHTML =
+                  '<img class="song-art" alt="" referrerpolicy="no-referrer" />' +
+                  '<div class="song-meta"><div class="song-name"></div>' +
+                  '<div class="song-sub"><span class="song-src"></span>' +
+                  '<span class="song-sub-text"></span></div></div>' +
+                  '<div class="song-side"><span class="song-dur"></span></div>';
+                var img = el.querySelector(".song-art");
+                img.onerror = function () { img.style.visibility = "hidden"; };
+                if (it.pic) img.src = it.pic; else img.style.visibility = "hidden";
+                el.querySelector(".song-name").textContent = it.name;
+                el.querySelector(".song-src").textContent = shortName(active.name);
+                el.querySelector(".song-sub-text").textContent =
+                  [it.sub, it.remarks].filter(Boolean).join(" · ");
+                el.addEventListener("click", function () { openDetail(it); });
+                return el;
+              }
+              function renderHome(msg) {
+                var box = ensureHomeBox();
+                if (!box || !active) return;
+                var tabs = "";
+                if (homeList.length) {
+                  tabs += '<button type="button" class="ch-tab' + (curCat === null ? " on" : "") +
+                    '" data-gdcat="">推荐</button>';
+                }
+                cats.forEach(function (c) {
+                  tabs += '<button type="button" class="ch-tab' +
+                    (curCat && curCat.id === c.id ? " on" : "") +
+                    '" data-gdcat="' + esc(c.id) + '">' + esc(c.name) + "</button>";
+                });
+                box.innerHTML =
+                  '<div class="sec"><div class="sec-head">' +
+                  '<div class="sec-title">' + esc(shortName(active.name)) + "</div>" +
+                  (curCat ? '<button class="sec-link" id="gdJsMore">加载更多</button>' : "") +
+                  "</div>" +
+                  (tabs ? '<div class="ch-tabs" style="overflow-x:auto;max-width:100%">' + tabs + "</div>" : "") +
+                  '<div id="gdJsList"></div></div>';
+                box.querySelectorAll("[data-gdcat]").forEach(function (b) {
+                  b.addEventListener("click", function () {
+                    var id = b.dataset.gdcat;
+                    if (!id) { curCat = null; items = homeList; page = 1; renderHome(); return; }
+                    curCat = cats.filter(function (c) { return c.id === id; })[0] || null;
+                    loadCategory(1);
                   });
+                });
+                var more = document.getElementById("gdJsMore");
+                if (more) more.addEventListener("click", function () { loadCategory(page + 1); });
+                var listEl = document.getElementById("gdJsList");
+                if (msg) { listEl.innerHTML = '<div class="empty">' + esc(msg) + "</div>"; return; }
+                if (!items.length) {
+                  listEl.innerHTML = '<div class="empty">这个分类暂时没内容</div>';
+                  return;
+                }
+                items.forEach(function (it) { listEl.appendChild(itemRow(it)); });
+              }
+              function loadCategory(pg) {
+                if (!active || !curCat || loading) return;
+                loading = true;
+                if (pg === 1) renderHome("加载中…");
+                get("/Music/jscategory?key=" + encodeURIComponent(active.key) +
+                  "&tid=" + encodeURIComponent(curCat.id) + "&pg=" + pg)
+                  .then(function (list) {
+                    loading = false;
+                    page = pg;
+                    items = pg === 1 ? (list || []) : items.concat(list || []);
+                    renderHome();
+                    if (pg > 1 && !(list || []).length) toast("没有更多了");
+                  })
+                  .catch(function (e) { loading = false; renderHome("加载失败：" + e.message); });
+              }
+              function enterSource(src, stayPage) {
+                active = src;
+                try { localStorage.setItem("gd_js_plat", src.key); } catch (e) {}
+                var nameEl = document.getElementById("platName");
+                if (nameEl) nameEl.textContent = shortName(src.name);
+                var btn = document.getElementById("btnPlat");
+                if (btn) btn.setAttribute("data-plat", "js:" + src.key);
+                var wrap = document.getElementById("platWrap");
+                if (wrap) wrap.classList.remove("open");
+                var q = document.getElementById("qInput");
+                if (q) q.placeholder = "搜索" + shortName(src.name);
+                showHomeBox(true);
+                if (!stayPage && window.AQ && window.AQ.go) window.AQ.go("home");
+                cats = []; curCat = null; homeList = []; items = []; page = 1;
+                renderHome("加载中…");
+                get("/Music/jshome?key=" + encodeURIComponent(src.key))
+                  .then(function (home) {
+                    if (!active || active.key !== src.key) return;
+                    cats = home.classes || [];
+                    homeList = home.list || [];
+                    if (homeList.length) { items = homeList; renderHome(); }
+                    else if (cats.length) { curCat = cats[0]; loadCategory(1); }
+                    else renderHome("该源主页无分类无列表");
+                  })
+                  .catch(function (e) { renderHome("加载失败：" + e.message + "（猫源开着么）"); });
+                toast("已切换至 " + shortName(src.name));
+              }
+              function exitSource() {
+                active = null;
+                try { localStorage.removeItem("gd_js_plat"); } catch (e) {}
+                closeDetail();
+                showHomeBox(false);
+                var q = document.getElementById("qInput");
+                if (q) q.placeholder = "歌曲、歌手、歌单";
+              }
+
+              /* ---------- 平台下拉并列 ---------- */
+              function decorateMenu() {
+                var menu = document.getElementById("platMenu");
+                if (!menu || !sources.length) return;
+                if (menu.querySelector("[data-gdjs]")) return;
+                sources.forEach(function (src) {
+                  var btn = document.createElement("button");
+                  btn.type = "button";
+                  btn.setAttribute("data-gdjs", src.key);
+                  btn.setAttribute("data-plat", "js:" + src.key);
+                  if (active && active.key === src.key) btn.className = "on";
+                  btn.innerHTML = "<span>" + esc(shortName(src.name)) + "</span>" +
+                    '<span class="plat-src-hint">归类</span>';
+                  btn.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    var tab = document.querySelector(".tab.on");
+                    var stay = tab && tab.dataset && tab.dataset.p === "search";
+                    enterSource(src, stay);
+                    if (stay) runSearch();
+                  });
+                  menu.appendChild(btn);
+                });
+              }
+              function watchMenu() {
+                var menu = document.getElementById("platMenu");
+                if (!menu) return;
+                decorateMenu();
+                new MutationObserver(function () { decorateMenu(); })
+                  .observe(menu, { childList: true });
+                /* 点原平台先退出 JS 源，原 onclick 照常切平台刷主页/搜索 */
+                menu.addEventListener("click", function (e) {
+                  var b = e.target.closest ? e.target.closest("button") : null;
+                  if (b && !b.hasAttribute("data-gdjs") && active) exitSource();
+                }, true);
+              }
+
+              /* ---------- 详情：歌单内歌曲，点歌进现有播放页 ---------- */
+              function ensureDetailBox() {
+                if (detailBox) return detailBox;
+                detailBox = document.createElement("div");
+                detailBox.id = "gdJsDetail";
+                detailBox.style.cssText =
+                  "position:fixed;inset:0;z-index:56;display:none;flex-direction:column;" +
+                  "background:var(--bg);color:var(--label)";
+                document.body.appendChild(detailBox);
+                return detailBox;
+              }
+              function closeDetail() {
+                detailOpen = false;
+                if (detailBox) detailBox.style.display = "none";
+              }
+              function openDetail(it) {
+                if (!active) return;
+                var box = ensureDetailBox();
+                detailOpen = true;
+                box.style.display = "flex";
+                box.innerHTML =
+                  '<div class="detail-topbar" style="display:flex;align-items:center;gap:8px;' +
+                  'padding:calc(8px + var(--safe-t)) 16px 8px">' +
+                  '<button type="button" class="detail-back" id="gdJsDetailBack" aria-label="返回">' +
+                  '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>' +
+                  '<div class="detail-top-title" style="opacity:1">' + esc(it.name) + "</div></div>" +
+                  '<div class="detail-scroll" style="flex:1;overflow-y:auto;' +
+                  'padding:0 16px calc(var(--nav) + var(--mini) + var(--safe-b) + 28px)">' +
+                  '<div class="empty">加载中…</div></div>';
+                document.getElementById("gdJsDetailBack")
+                  .addEventListener("click", closeDetail);
+                var key = active.key;
+                get("/Music/jsdetail?key=" + encodeURIComponent(key) +
+                  "&id=" + encodeURIComponent(it.id) +
+                  "&sourceName=" + encodeURIComponent(active.name))
+                  .then(function (d) {
+                    if (!detailOpen) return;
+                    var songs = (d.songs || []).map(function (x) { return songOf(key, x, d); });
+                    var scroll = box.querySelector(".detail-scroll");
+                    scroll.innerHTML =
+                      '<div class="sec"><div class="sec-head"><div class="sec-title">' +
+                      esc(d.title || it.name) + "</div>" +
+                      (songs.length
+                        ? '<button class="sec-link" id="gdJsPlayAll">播放全部</button>' : "") +
+                      "</div>" +
+                      (d.artist ? '<div class="empty" style="padding:4px 0;text-align:left">' +
+                        esc(d.artist) + "</div>" : "") +
+                      '<div id="gdJsSongs"></div></div>';
+                    var listEl = document.getElementById("gdJsSongs");
+                    if (!songs.length) {
+                      listEl.innerHTML = '<div class="empty">该条目无歌曲</div>';
+                      return;
+                    }
+                    songs.forEach(function (song, i) {
+                      var el = document.createElement("div");
+                      el.className = "song";
+                      el.innerHTML =
+                        '<img class="song-art" alt="" referrerpolicy="no-referrer" />' +
+                        '<div class="song-meta"><div class="song-name"></div>' +
+                        '<div class="song-sub"><span class="song-src"></span>' +
+                        '<span class="song-sub-text"></span></div></div>' +
+                        '<div class="song-side"><span class="song-dur">' + (i + 1) + "</span></div>";
+                      var img = el.querySelector(".song-art");
+                      img.onerror = function () { img.style.visibility = "hidden"; };
+                      if (song.cover) img.src = song.cover; else img.style.visibility = "hidden";
+                      el.querySelector(".song-name").textContent = song.name;
+                      el.querySelector(".song-src").textContent = shortName(active.name);
+                      el.querySelector(".song-sub-text").textContent =
+                        [song.artist, song.album].filter(Boolean).join(" · ");
+                      el.addEventListener("click", function () { playSongs(song, songs); });
+                      listEl.appendChild(el);
+                    });
+                    var all = document.getElementById("gdJsPlayAll");
+                    if (all) all.addEventListener("click", function () {
+                      playSongs(songs[0], songs);
+                    });
+                  })
+                  .catch(function (e) {
+                    if (!detailOpen) return;
+                    box.querySelector(".detail-scroll").innerHTML =
+                      '<div class="empty">详情加载失败：' + esc(e.message) + "</div>";
+                  });
+              }
+              function playSongs(song, songs) {
+                if (window.AQ && window.AQ.play) window.AQ.play(song, songs);
+                var mini = document.getElementById("mini");
+                if (mini) setTimeout(function () { mini.click(); }, 120);
+              }
+
+              /* ---------- 搜索：JS 源时走猫源 search ---------- */
+              var searchTimer = 0;
+              function runSearch() {
+                if (!active) return;
+                var q = document.getElementById("qInput");
+                var out = document.getElementById("searchOut");
+                if (!q || !out) return;
+                var kw = (q.value || "").trim();
+                if (!kw) {
+                  out.innerHTML = '<div class="empty">搜索' + esc(shortName(active.name)) + "</div>";
+                  return;
+                }
+                out.innerHTML = '<div class="empty">搜索中…</div>';
+                var key = active.key;
+                get("/Music/jssearch?key=" + encodeURIComponent(key) +
+                  "&wd=" + encodeURIComponent(kw) + "&pg=1")
+                  .then(function (list) {
+                    if (!active || active.key !== key) return;
+                    out.innerHTML = "";
+                    if (!(list || []).length) {
+                      out.innerHTML = '<div class="empty">没搜到「' + esc(kw) + "」</div>";
+                      return;
+                    }
+                    list.forEach(function (it) { out.appendChild(itemRow(it)); });
+                  })
+                  .catch(function (e) {
+                    out.innerHTML = '<div class="empty">搜索失败：' + esc(e.message) + "</div>";
+                  });
+              }
+              document.addEventListener("input", function (e) {
+                if (!active || !e.target || e.target.id !== "qInput") return;
+                e.stopPropagation();
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(runSearch, 350);
+              }, true);
+              document.addEventListener("click", function (e) {
+                if (!active || !e.target.closest) return;
+                if (e.target.closest("#searchTabs")) { e.stopPropagation(); e.preventDefault(); }
+              }, true);
+
+              /* ---------- 歌词：源有才显，没有清掉跨站匹配 ---------- */
+              function parseLrc(text) {
+                var lines = [];
+                String(text || "").split(/\n/).forEach(function (row) {
+                  var m = row.match(/\[(\d+):(\d+(?:\.\d+)?)\](.*)/);
+                  if (m && m[3].trim()) {
+                    lines.push({ t: Number(m[1]) * 60 + Number(m[2]), text: m[3].trim() });
+                  }
+                });
+                return lines.sort(function (a, b) { return a.t - b.t; });
+              }
+              function renderLyric() {
+                var box = document.getElementById("npLyrics");
+                if (!box) return;
+                if (lyricObserver) lyricObserver.disconnect();
+                if (!lyricLines || !lyricLines.length) {
+                  box.innerHTML = '<div class="ly-empty">暂无歌词</div>';
+                } else {
+                  var pad = Math.max(80, Math.floor((box.clientHeight || 160) * 0.42));
+                  var html = '<div class="ly-spacer" style="height:' + pad + 'px"></div>';
+                  lyricLines.forEach(function (line, i) {
+                    html += '<div class="ly" data-gdt="' + line.t + '" data-i="' + i + '">' +
+                      esc(line.text) + "</div>";
+                  });
+                  html += '<div class="ly-spacer" style="height:' + pad + 'px"></div>';
+                  box.innerHTML = '<div class="np-ly-track">' + html + "</div>";
+                }
+                var miniCur = document.getElementById("miniLyCur");
+                var miniNext = document.getElementById("miniLyNext");
+                if (miniCur) miniCur.textContent = "";
+                if (miniNext) miniNext.textContent = "";
+                if (lyricObserver) {
+                  lyricObserver.observe(box, { childList: true, subtree: true });
+                }
+              }
+              function watchLyric() {
+                var box = document.getElementById("npLyrics");
+                if (box && !lyricObserver) {
+                  lyricObserver = new MutationObserver(function () {
+                    if (!lyricSongId) return;
+                    var cur = window.AQ && window.AQ.S && window.AQ.S.queue
+                      ? window.AQ.S.queue[window.AQ.S.idx] : null;
+                    if (!cur || cur.id !== lyricSongId) return;
+                    var has = lyricLines && lyricLines.length
+                      ? box.querySelector("[data-gdt]")
+                      : box.querySelector(".ly-empty");
+                    if (!has) renderLyric();
+                  });
+                  lyricObserver.observe(box, { childList: true, subtree: true });
+                }
+                setInterval(function () {
+                  var cur = window.AQ && window.AQ.S && window.AQ.S.queue
+                    ? window.AQ.S.queue[window.AQ.S.idx] : null;
+                  if (!cur || !cur._jsKey) {
+                    if (lyricSongId) { lyricSongId = ""; lyricLines = null; }
+                    return;
+                  }
+                  if (cur.id === lyricSongId) return;
+                  lyricSongId = cur.id;
+                  lyricLines = null;
+                  renderLyric();
+                  get("/Music/jsplay?key=" + encodeURIComponent(cur._jsKey) +
+                    "&song=" + encodeURIComponent(cur._jsSong))
+                    .then(function (play) {
+                      if (lyricSongId !== cur.id) return;
+                      lyricLines = parseLrc(play.lyric || "");
+                      renderLyric();
+                    })
+                    .catch(function () {
+                      if (lyricSongId === cur.id) { lyricLines = []; renderLyric(); }
+                    });
+                }, 800);
+                var audio = document.getElementById("audio");
+                if (audio) {
+                  audio.addEventListener("timeupdate", function () {
+                    if (!lyricSongId || !lyricLines || !lyricLines.length) return;
+                    var box = document.getElementById("npLyrics");
+                    if (!box) return;
+                    var t = audio.currentTime || 0, curI = -1;
+                    lyricLines.forEach(function (line, i) { if (line.t <= t) curI = i; });
+                    box.querySelectorAll("[data-gdt]").forEach(function (el, i) {
+                      el.classList.toggle("ly-cur", i === curI);
+                      el.classList.toggle("ly-on", i === curI);
+                    });
+                    var curEl = box.querySelectorAll("[data-gdt]")[curI];
+                    if (curEl && document.getElementById("np").classList.contains("open")) {
+                      curEl.scrollIntoView({ block: "center", behavior: "smooth" });
+                    }
+                    var miniCur = document.getElementById("miniLyCur");
+                    var miniNext = document.getElementById("miniLyNext");
+                    if (miniCur) miniCur.textContent =
+                      curI >= 0 ? lyricLines[curI].text : "";
+                    if (miniNext) miniNext.textContent =
+                      lyricLines[curI + 1] ? lyricLines[curI + 1].text : "";
+                  });
+                }
+              }
+
+              /* ---------- 返回逐级：JS 详情先关 ---------- */
+              window.__gdJsLayer = function () { return detailOpen ? "1" : "0"; };
+              window.__gdJsBack = function () {
+                if (detailOpen) { closeDetail(); return "handled"; }
+                return "none";
+              };
+
+              /* ---------- 启动：归类源列表 + pending 直达 / 上次 JS 源恢复 ---------- */
+              setTimeout(function () {
+                watchMenu();
+                watchLyric();
+                get("/Music/jssources").then(function (list) {
+                  sources = list || [];
+                  decorateMenu();
+                  return get("/Music/pending");
+                }).then(function (p) {
+                  if (p && p.sourceKey && p.vodId) {
+                    var src = sources.filter(function (s) {
+                      return s.key === p.sourceKey;
+                    })[0] || { key: p.sourceKey, name: p.sourceName || p.sourceKey };
+                    if (!sources.some(function (s) { return s.key === src.key; })) {
+                      sources.push(src);
+                      decorateMenu();
+                    }
+                    enterSource(src);
+                    return get("/Music/jsdetail?key=" + encodeURIComponent(p.sourceKey) +
+                      "&id=" + encodeURIComponent(p.vodId) +
+                      "&sourceName=" + encodeURIComponent(p.sourceName || p.sourceKey))
+                      .then(function (d) {
+                        var songs = (d.songs || []).map(function (x) {
+                          var s = songOf(p.sourceKey, x, d);
+                          if (!s.cover && p.pic) { s.cover = p.pic; s.pic = p.pic; }
+                          return s;
+                        });
+                        if (!songs.length) throw new Error("JS音乐源无歌曲");
+                        return get("/Music/jsplay?key=" + encodeURIComponent(p.sourceKey) +
+                          "&song=" + encodeURIComponent(songs[0]._jsSong))
+                          .then(function (play) {
+                            if (window.AQ && window.AQ.play) {
+                              window.AQ.play(songs[0], songs, play.url);
+                            }
+                            var mini = document.getElementById("mini");
+                            if (mini) setTimeout(function () { mini.click(); }, 150);
+                          });
+                      });
+                  }
+                  var lastKey = "";
+                  try { lastKey = localStorage.getItem("gd_js_plat") || ""; } catch (e) {}
+                  var last = sources.filter(function (s) { return s.key === lastKey; })[0];
+                  if (last) enterSource(last);
                 }).catch(function (e) {
-                  document.title = "GD音乐 · " + (e.message || "JS音乐源打开失败");
+                  toast(e.message || "JS音乐源打开失败");
                 });
               }, 800);
             })();
@@ -680,6 +1154,61 @@ private object AmWebServer {
             if (raw.isEmpty()) { jsJson(out, JSONObject()); return }
             Hawk.delete("gdmusic_pending")
             jsJson(out, JSONObject(raw))
+        }.onFailure { jsFail(out, it) }
+    }
+
+    /** [音]/手动归类音乐源：host SourceAssignments.sources(MUSIC)，无则空。 */
+    private fun jsSources(out: OutputStream) {
+        runCatching {
+            val arr = JSONArray()
+            JsMusicApi.assignedSources().forEach { (key, name) ->
+                arr.put(JSONObject().put("key", key).put("name", name))
+            }
+            jsJson(out, arr)
+        }.onFailure { jsFail(out, it) }
+    }
+
+    private fun vodJson(list: List<JsMusicApi.JsVod>): JSONArray {
+        val arr = JSONArray()
+        list.forEach { v ->
+            arr.put(
+                JSONObject().put("id", v.id).put("name", v.name).put("pic", v.pic)
+                    .put("remarks", v.remarks).put("sub", v.sub),
+            )
+        }
+        return arr
+    }
+
+    private fun jsHome(out: OutputStream, rawPath: String) {
+        runCatching {
+            val key = queryOf(rawPath)["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val home = JsMusicApi.home(key)
+            val classes = JSONArray()
+            home.classes.forEach { c ->
+                classes.put(JSONObject().put("id", c.id).put("name", c.name))
+            }
+            jsJson(out, JSONObject().put("classes", classes).put("list", vodJson(home.list)))
+        }.onFailure { jsFail(out, it) }
+    }
+
+    private fun jsCategory(out: OutputStream, rawPath: String) {
+        runCatching {
+            val q = queryOf(rawPath)
+            val key = q["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val tid = q["tid"] ?: throw IllegalStateException("缺少分类 id")
+            val page = q["pg"]?.toIntOrNull() ?: 1
+            jsJson(out, vodJson(JsMusicApi.category(key, tid, page)))
+        }.onFailure { jsFail(out, it) }
+    }
+
+    private fun jsSearch(out: OutputStream, rawPath: String) {
+        runCatching {
+            val q = queryOf(rawPath)
+            val key = q["key"] ?: throw IllegalStateException("缺少 JS 源 key")
+            val wd = q["wd"].orEmpty()
+            if (wd.isEmpty()) { jsJson(out, JSONArray()); return }
+            val page = q["pg"]?.toIntOrNull() ?: 1
+            jsJson(out, vodJson(JsMusicApi.search(key, wd, page)))
         }.onFailure { jsFail(out, it) }
     }
 

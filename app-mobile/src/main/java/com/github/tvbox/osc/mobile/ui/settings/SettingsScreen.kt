@@ -17,8 +17,6 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.outlined.Book
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +38,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.LiveTv
-import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SmartDisplay
@@ -86,11 +83,7 @@ fun SettingsScreen(
     onTmdbConfig: () -> Unit = {},
     onExtensionEntry: (com.github.tvbox.osc.mobile.extension.SettingsEntry) -> Unit = {},
     onWallpaperSetting: () -> Unit = {},
-    onShortDramaSources: () -> Unit = {},
-    onComicSources: () -> Unit = {},
-    onMusicSources: () -> Unit = {},
-    onNovelSources: () -> Unit = {},
-    onAudioSources: () -> Unit = {},
+    onSpecialSources: () -> Unit = {},
     onThemeSetting: () -> Unit = {},
     onRfwTheme: () -> Unit = {},
     onNavigationSetting: () -> Unit = {},
@@ -215,11 +208,8 @@ fun SettingsScreen(
                 ExtensionRows("内容源", before = true)
                 SettingsRow(icon = Icons.Rounded.Link, iconColor = SettingsTint.Blue, title = "接口配置", onClick = onEditApi)
                 SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", onClick = onLiveConfig)
-                SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "短剧源归类", onClick = onShortDramaSources)
-                SettingsRow(icon = Icons.Outlined.Book, iconColor = SettingsTint.Purple, title = "漫画源归类", onClick = onComicSources)
-                SettingsRow(icon = Icons.Rounded.LibraryMusic, iconColor = SettingsTint.Pink, title = "音乐源归类", onClick = onMusicSources)
-                SettingsRow(icon = Icons.Outlined.Book, iconColor = SettingsTint.Teal, title = "小说源归类", onClick = onNovelSources)
-                SettingsRow(icon = Icons.Rounded.Headphones, iconColor = SettingsTint.Orange, title = "听书源归类", onClick = onAudioSources)
+                SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "特殊源归类",
+                    subtitle = "短剧、小说、漫画、听书、音乐", onClick = onSpecialSources)
                 SettingsRow(icon = Icons.Rounded.Movie, iconColor = SettingsTint.Teal, title = "TMDB 配置",
                     value = if (tmdbConfigured) "已配置" else "未配置",
                     onClick = onTmdbConfig,
