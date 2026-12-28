@@ -228,6 +228,16 @@ class GdVpnService : VpnService() {
         @Volatile var instance: GdVpnService? = null
             private set
 
+        /** 连接失败/断开时停服务：instance 可能还没送达，用 ACTION_STOP
+         *  意图停（服务会先 startForeground 再 shutdown，不挂超时）。 */
+        fun stop(context: Context) {
+            runCatching {
+                context.startService(
+                    Intent(context, GdVpnService::class.java).setAction(ACTION_STOP),
+                )
+            }
+        }
+
         fun start(context: Context) {
             val intent = Intent(context, GdVpnService::class.java).setAction(ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -386,7 +386,7 @@ object GdVpnApi {
                         applyInternalProxy(mode)
                         trafficUp = 0; trafficDown = 0
                     } else if (mode != GdVpnConfig.MODE_INTERNAL) {
-                        GdVpnService.instance?.shutdown()
+                        GdVpnService.stop(context)
                     }
                     finishConnect(error)
                 }
