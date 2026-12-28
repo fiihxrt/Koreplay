@@ -13,6 +13,7 @@ import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +26,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -52,6 +55,7 @@ fun VpnScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var layerOpen by remember { mutableStateOf(false) }
     var pendingCameraGrant by remember { mutableStateOf<PermissionRequest?>(null) }
+    var webViewKey by remember { mutableIntStateOf(0) }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -97,10 +101,15 @@ fun VpnScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0D1117))) {
+      key(webViewKey) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                createVpnWebView(ctx, bridge) { request ->
+                createVpnWebView(ctx, bridge, onRenderGone = {
+                    // renderer 崩了默认白屏：销毁重建，保底深色不白
+                    webView = null
+                    webViewKey++
+                }) { request ->
                     if (ContextCompat.checkSelfPermission(
                             ctx, Manifest.permission.CAMERA,
                         ) == PackageManager.PERMISSION_GRANTED
@@ -122,6 +131,7 @@ fun VpnScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 }
             },
         )
+      }
     }
 }
 
@@ -134,6 +144,7 @@ private fun decodeHtml(): String {
 private fun createVpnWebView(
     context: Context,
     bridge: VpnBridge,
+    onRenderGone: () -> Unit,
     onCameraRequest: (PermissionRequest) -> Unit,
 ): WebView = WebView(context).apply {
     setBackgroundColor(android.graphics.Color.rgb(13, 17, 23))
@@ -157,7 +168,16 @@ private fun createVpnWebView(
         cacheMode = WebSettings.LOAD_NO_CACHE
         mediaPlaybackRequiresUserGesture = false
     }
-    webViewClient = WebViewClient()
+    webViewClient = object : WebViewClient() {
+        override fun onRenderProcessGone(
+            view: WebView,
+            detail: RenderProcessGoneDetail,
+        ): Boolean {
+            runCatching { view.destroy() }
+            onRenderGone()
+            return true
+        }
+    }
     webChromeClient = object : WebChromeClient() {
         override fun onPermissionRequest(request: PermissionRequest) {
             if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
@@ -189,6 +209,17 @@ class VpnBridge(
 
     @JavascriptInterface
     fun formatTime(millis: Long): String = GdVpnApi.formatTime(millis)
+
+    @JavascriptInterface
+    fun ensureCore() {
+        GdVpnApi.ensureCore { error ->
+            if (error != null) {
+                callJs("window.__gdvpnRefresh && __gdvpnRefresh()")
+            } else {
+                callJs("window.__gdvpnRefresh && __gdvpnRefresh()")
+            }
+        }
+    }
 
     @JavascriptInterface
     fun connect() {

@@ -75,7 +75,13 @@ object GdVpnApi {
                 .put("ms", if (speeds.has(tag)) speeds.optInt(tag) else JSONObject.NULL))
         }
         refreshTraffic()
+        appContext?.let { GdVpnCore.refreshCoreReady(it) }
         return JSONObject()
+            .put("core", JSONObject()
+                .put("ready", GdVpnCore.coreReady)
+                .put("downloading", GdVpnCore.coreDownloading)
+                .put("progress", GdVpnCore.coreProgress)
+                .put("error", GdVpnCore.coreError))
             .put("connected", GdVpnCore.connected)
             .put("mode", settings.optString("mode", GdVpnConfig.MODE_INTERNAL))
             .put("selectedNode", settings.optString("selectedNode"))
@@ -91,7 +97,7 @@ object GdVpnApi {
             .put("subs", subList)
             .put("nodes", nodes)
             .put("settings", JSONObject()
-                .put("autoConnect", settings.optBoolean("autoConnect", true))
+                .put("autoConnect", settings.optBoolean("autoConnect", false))
                 .put("autoUpdateSub", settings.optBoolean("autoUpdateSub", true))
                 .put("autoFastest", settings.optBoolean("autoFastest", false))
                 .put("proxyCatSource", settings.optBoolean("proxyCatSource", false)))
@@ -133,7 +139,7 @@ object GdVpnApi {
                 }
                 GdVpnCore.log("导入订阅 $name，解析到 ${nodes.size} 个节点")
                 callback(null)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 GdVpnCore.log("导入订阅失败：${e.message}")
                 callback(e.message ?: "导入失败")
             }
@@ -164,7 +170,7 @@ object GdVpnApi {
                     reloadIfConnected(null)
                 }
                 callback(null)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 GdVpnCore.log("更新订阅失败：${e.message}")
                 callback(e.message ?: "更新失败")
             }
@@ -311,6 +317,16 @@ object GdVpnApi {
         }
     }
 
+    /** 页面打开时预下载核心（首次），进度经 state.core 回页面。 */
+    fun ensureCore(callback: (String?) -> Unit) {
+        val context = appContext
+        if (context == null) {
+            callback("壳子还没就绪")
+            return
+        }
+        GdVpnCore.ensureCore(context, callback)
+    }
+
     fun connect(activity: Activity?, callback: (String?) -> Unit) {
         val settings = GdVpnStore.settings()
         val mode = settings.optString("mode", GdVpnConfig.MODE_INTERNAL)
@@ -319,6 +335,14 @@ object GdVpnApi {
         if (current == null || nodes == null || nodes.length() == 0) {
             callback("先导入订阅")
             return
+        }
+        // 连接中标记：进程若死在连接期（native 崩溃抓不到），
+        // 下次启动 onAppStart 见标记自动禁用自动连接自救。
+        GdVpnStore.putSetting("connectInProgress", true)
+        val finishConnect: (String?) -> Unit = { error ->
+            GdVpnStore.putSetting("connectInProgress", false)
+            if (error == null) GdVpnStore.putSetting("connectEverSucceeded", true)
+            callback(error)
         }
         val startCore = {
             val exclude = mutableListOf<String>()
@@ -336,7 +360,7 @@ object GdVpnApi {
             )
             val context = activity?.applicationContext ?: appContext
             if (context == null) {
-                callback("壳子还没就绪")
+                finishConnect("壳子还没就绪")
             } else {
                 if (mode != GdVpnConfig.MODE_INTERNAL) {
                     GdVpnService.start(context)
@@ -348,15 +372,37 @@ object GdVpnApi {
                     } else if (mode != GdVpnConfig.MODE_INTERNAL) {
                         GdVpnService.instance?.shutdown()
                     }
-                    callback(error)
+                    finishConnect(error)
                 }
             }
         }
-        if (mode == GdVpnConfig.MODE_INTERNAL) {
-            startCore()
-        } else {
-            requestVpnAuth(activity) { granted ->
-                if (granted) startCore() else callback("没有 VPN 授权")
+        val context0 = activity?.applicationContext ?: appContext
+        if (context0 == null) {
+            finishConnect("壳子还没就绪")
+            return
+        }
+        // 首次连接先下载核心（进度回页面），失败 toast 可重试
+        GdVpnCore.ensureCore(context0) { coreError ->
+            if (coreError != null) {
+                finishConnect(coreError)
+                return@ensureCore
+            }
+            try {
+            if (mode == GdVpnConfig.MODE_INTERNAL) {
+                startCore()
+            } else {
+                requestVpnAuth(activity) { granted ->
+                    if (granted) {
+                        runCatching { startCore() }
+                            .onFailure { finishConnect(it.message ?: it.toString()) }
+                    } else {
+                        finishConnect("没有 VPN 授权")
+                    }
+                }
+            }
+            } catch (e: Throwable) {
+                GdVpnCore.log("连接失败：${e.message ?: e.toString()}")
+                finishConnect(e.message ?: e.toString())
             }
         }
     }
@@ -610,31 +656,70 @@ object GdVpnApi {
     fun onAppStart(context: Context) {
         appContext = context.applicationContext
         executor.execute {
-            val settings = GdVpnStore.settings()
-            if (settings.optBoolean("autoUpdateSub", true)) {
-                val current = GdVpnStore.currentSub()
-                val updatedAt = current?.optLong("updatedAt") ?: 0L
-                if (current != null &&
-                    System.currentTimeMillis() - updatedAt > 24 * 3600 * 1000L
+            try {
+                val settings = GdVpnStore.settings()
+                // 自救：上次进程死在连接期，或存量 autoConnect=true
+                // 但从未手动连接成功过（旧版默认开+内核闪退的用户），
+                // 自动禁用自动连接，保证能进壳子手动排查。
+                val diedConnecting = settings.optBoolean("connectInProgress", false)
+                val neverSucceeded = !settings.optBoolean("connectEverSucceeded", false)
+                if (diedConnecting ||
+                    (settings.optBoolean("autoConnect", false) && neverSucceeded)
                 ) {
-                    updateSub(current.optString("id")) { error ->
-                        if (error == null) GdVpnCore.log("订阅自动更新完成")
+                    GdVpnStore.putSetting("connectInProgress", false)
+                    if (settings.optBoolean("autoConnect", false)) {
+                        GdVpnStore.putSetting("autoConnect", false)
+                        GdVpnCore.log("检测到上次连接异常退出，已自动关闭开机自动连接，请手动点连接")
+                        mainHandler.post {
+                            runCatching {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "GD VPN 已自动关闭开机自动连接，请手动点连接",
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
                     }
                 }
-            }
-            if (settings.optBoolean("autoConnect", true) &&
-                GdVpnStore.currentSub() != null && !GdVpnCore.connected
-            ) {
-                // 规则/全局模式无授权时不弹系统框，等用户进插件点连接
-                val mode = settings.optString("mode", GdVpnConfig.MODE_INTERNAL)
-                if (mode == GdVpnConfig.MODE_INTERNAL ||
-                    VpnService.prepare(context) == null
-                ) {
-                    GdVpnCore.log("开机自动连接（${GdVpnCore.modeName(mode)}模式）")
-                    connect(null) { error ->
-                        if (error != null) GdVpnCore.log("自动连接失败：$error")
+                if (settings.optBoolean("autoUpdateSub", true)) {
+                    val current = GdVpnStore.currentSub()
+                    val updatedAt = current?.optLong("updatedAt") ?: 0L
+                    if (current != null &&
+                        System.currentTimeMillis() - updatedAt > 24 * 3600 * 1000L
+                    ) {
+                        updateSub(current.optString("id")) { error ->
+                            if (error == null) GdVpnCore.log("订阅自动更新完成")
+                        }
                     }
                 }
+                val fresh = GdVpnStore.settings()
+                if (fresh.optBoolean("autoConnect", false) &&
+                    GdVpnStore.currentSub() != null && !GdVpnCore.connected
+                ) {
+                    // 规则/全局模式无授权时不弹系统框，等用户进插件点连接
+                    val mode = fresh.optString("mode", GdVpnConfig.MODE_INTERNAL)
+                    if (mode == GdVpnConfig.MODE_INTERNAL ||
+                        VpnService.prepare(context) == null
+                    ) {
+                        GdVpnCore.log("开机自动连接（${GdVpnCore.modeName(mode)}模式）")
+                        connect(null) { error ->
+                            if (error != null) {
+                                GdVpnCore.log("自动连接失败：$error")
+                                mainHandler.post {
+                                    runCatching {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "GD VPN 自动连接失败：$error",
+                                            android.widget.Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                runCatching { GdVpnCore.log("开机自动连接异常：${e.message ?: e.toString()}") }
             }
         }
     }

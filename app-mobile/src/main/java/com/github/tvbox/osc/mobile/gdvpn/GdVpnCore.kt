@@ -39,10 +39,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 /**
- * GD VPN 内核宿主（本体层）：sing-box 官方 libbox（gomobile AAR，
- * GPL-3.0，CI 从 SagerNet/sing-box 源码构建）嵌入，不 exec 外部二进制。
+ * GD VPN 内核宿主（本体层）：sing-box 官方 libbox（GPL-3.0）。
+ * Kimura 22:25 定：核心 .so 不进本体（本体不带 71MB），第一次
+ * 打开/连接 GD VPN 时按 ABI 从咱们市场仓下载 zip、sha256 校验后
+ * 缓存 filesDir/gdvpn-core/<版本>/，更新本体不重复下载。
+ * classes.jar（234KB）留本体，System.load 下载的 libbox.so 后
+ * go.Seq 的 loadLibrary("box") 命中已加载库。
  * PlatformInterface 写法适配 sing-box-for-android（GPL-3.0）：
  * openTun 交给 GdVpnService（bootstrap 包），其余平台能力在此实现。
  * 内部模式不开 TUN：mixed 入站 + 壳子代理指向它（GdVpnApi 同步）。
@@ -64,6 +72,158 @@ object GdVpnCore {
     @Volatile var tunOpener: ((TunOptions) -> Int)? = null
     @Volatile var protectFd: ((Int) -> Boolean)? = null
     @Volatile var onStopped: (() -> Unit)? = null
+
+    // ---------- 核心按需下载 ----------
+    const val CORE_VERSION = "v1.14.11"
+    private val CORE_SHA = mapOf(
+        "arm64-v8a" to ("bc0bd452b5d7778d3fe8494908e2ea47099693d61b9961b7ecb2dd9adda400c6" to
+            "10a98212dbec0f1701c9f29c9d77cd94453fb9459eebeade9226b602a8c4e0b1"),
+        "armeabi-v7a" to ("5e90fc78519be5533ff38140d02390d1fcd704ea4e9e8a9d1a1fcda4c8a01755" to
+            "67342eedc6d72c1f573ff8da4a2e5bf52df225449051917fabd3e7ca6897f68a"),
+    )
+    @Volatile var coreReady: Boolean = false
+        private set
+    @Volatile var coreDownloading: Boolean = false
+        private set
+    @Volatile var coreProgress: Int = 0
+        private set
+    @Volatile var coreError: String = ""
+        private set
+    @Volatile private var coreLoaded: Boolean = false
+
+    private fun coreAbi(): String =
+        Build.SUPPORTED_ABIS.firstOrNull { it in CORE_SHA } ?: "arm64-v8a"
+
+    private fun coreFile(context: Context): File =
+        File(context.filesDir, "gdvpn-core/$CORE_VERSION/libbox.so")
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 20)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** 已缓存且校验对 = ready（不重复下载）。 */
+    fun refreshCoreReady(context: Context): Boolean {
+        if (coreReady) return true
+        val file = coreFile(context)
+        val expected = CORE_SHA[coreAbi()]?.second
+        coreReady = file.isFile && expected != null &&
+            runCatching { sha256(file) == expected }.getOrDefault(false)
+        return coreReady
+    }
+
+    /**
+     * 确保核心已下载校验并加载。callback(error)，error=null 就绪。
+     * 下载源咱们市场仓公开直链；校验失败不加载、删坏文件可重试。
+     */
+    fun ensureCore(context: Context, callback: (String?) -> Unit) {
+        val appContext = context.applicationContext
+        executor.execute {
+            try {
+                if (!refreshCoreReady(appContext)) {
+                    downloadCore(appContext)
+                }
+                loadCore(appContext)
+                coreError = ""
+                callback(null)
+            } catch (e: Throwable) {
+                coreDownloading = false
+                coreError = e.message ?: e.toString()
+                runCatching { log("核心下载/加载失败：$coreError") }
+                runCatching { callback(coreError) }
+            }
+        }
+    }
+
+    private fun downloadCore(context: Context) {
+        val abi = coreAbi()
+        val (zipSha, soSha) = CORE_SHA[abi]
+            ?: throw IllegalStateException("不支持的架构 $abi")
+        val url = "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/" +
+            "plugins-dist/libbox-$CORE_VERSION-$abi.zip"
+        val dir = coreFile(context).parentFile.apply { mkdirs() }
+        val zipFile = File(dir, "libbox.zip.tmp")
+        val soTmp = File(dir, "libbox.so.tmp")
+        coreDownloading = true
+        coreProgress = 0
+        log("首次使用，下载 sing-box 核心（$abi，约 27MB）…")
+        try {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 60000
+            conn.instanceFollowRedirects = true
+            if (conn.responseCode != 200) {
+                throw IllegalStateException("核心下载失败 HTTP ${conn.responseCode}，检查网络后重试")
+            }
+            val total = conn.contentLengthLong
+            var done = 0L
+            conn.inputStream.use { input ->
+                zipFile.outputStream().use { output ->
+                    val buffer = ByteArray(1 shl 16)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        if (total > 0) coreProgress = (done * 100 / total).toInt()
+                    }
+                }
+            }
+            if (sha256(zipFile) != zipSha) {
+                zipFile.delete()
+                throw IllegalStateException("核心下载校验失败，已删除坏文件，请重试")
+            }
+            var extracted = false
+            ZipInputStream(zipFile.inputStream()).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (entry.name == "libbox.so") {
+                        soTmp.outputStream().use { zip.copyTo(it) }
+                        extracted = true
+                    }
+                    entry = zip.nextEntry
+                }
+            }
+            zipFile.delete()
+            if (!extracted || sha256(soTmp) != soSha) {
+                soTmp.delete()
+                throw IllegalStateException("核心解压校验失败，请重试")
+            }
+            val target = coreFile(context)
+            if (target.exists()) target.delete()
+            if (!soTmp.renameTo(target)) {
+                soTmp.copyTo(target, overwrite = true)
+                soTmp.delete()
+            }
+            coreReady = true
+            coreProgress = 100
+            log("sing-box 核心下载完成并校验通过")
+        } catch (e: Throwable) {
+            zipFile.delete()
+            soTmp.delete()
+            throw if (e is IllegalStateException) e
+            else IllegalStateException("核心下载失败（${e.message ?: e}），检查网络后重试")
+        } finally {
+            coreDownloading = false
+        }
+    }
+
+    private fun loadCore(context: Context) {
+        if (coreLoaded) return
+        if (!refreshCoreReady(context)) {
+            throw IllegalStateException("sing-box 核心未下载")
+        }
+        System.load(coreFile(context).absolutePath)
+        coreLoaded = true
+    }
 
     private val logLock = Any()
     private val memoryLogs = mutableListOf<String>()
@@ -87,6 +247,7 @@ object GdVpnCore {
 
     private fun ensureSetup(context: Context) {
         if (setupDone) return
+        loadCore(context)
         val base = File(context.filesDir, "gdvpn").apply { mkdirs() }
         val working = File(base, "working").apply { mkdirs() }
         val options = SetupOptions().apply {
@@ -126,10 +287,13 @@ object GdVpnCore {
                 startedAt = System.currentTimeMillis()
                 log("连接成功（${modeName(mode)}模式）")
                 callback(null)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // libbox 是 gomobile native 库：UnsatisfiedLinkError /
+                // AbstractMethodError 等 Error 不在 Exception 范围，
+                // 不抓会直接杀进程（真机配订阅后闪退实锤链）。
                 connected = false
-                log("连接失败：${e.message}")
-                callback(e.message ?: e.toString())
+                runCatching { log("连接失败：${e.message ?: e.toString()}") }
+                runCatching { callback(e.message ?: e.toString()) }
             }
         }
     }
@@ -139,8 +303,8 @@ object GdVpnCore {
             runCatching { server?.closeService() }
             connected = false
             connectedMode = ""
-            log("已断开连接")
-            callback?.invoke()
+            runCatching { log("已断开连接") }
+            runCatching { callback?.invoke() }
         }
     }
 

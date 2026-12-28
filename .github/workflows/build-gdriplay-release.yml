@@ -79,40 +79,8 @@ jobs:
             } > keystore.properties
             echo "signing: EPHEMERAL one-off key (configure ANDROID_* secrets for stable upgrades)" >> "$GITHUB_STEP_SUMMARY"
           fi
-      # GD VPN 内核：sing-box 官方 libbox gomobile AAR（GPL-3.0），
-      # 从 SagerNet/sing-box 源码构建（官方发布不带 libbox.aar），
-      # 按版本缓存，命中直接用。只取主变体 libbox.aar（SDK24+）。
-      - name: Cache sing-box libbox AAR
-        id: libbox-cache
-        uses: actions/cache@v4
-        with:
-          path: app-mobile/libs/libbox.aar
-          key: libbox-sing-box-v1.14.11-android
-      - name: Build sing-box libbox AAR from official source
-        if: steps.libbox-cache.outputs.cache-hit != 'true'
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq openjdk-17-jdk-headless
-          export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-          curl -fsSL https://go.dev/dl/go1.26.12.linux-amd64.tar.gz -o /tmp/go.tgz
-          sudo tar -C /usr/local -xzf /tmp/go.tgz
-          export PATH=/usr/local/go/bin:$HOME/go/bin:$PATH
-          git clone --depth 1 -b v1.14.11 https://github.com/SagerNet/sing-box /tmp/sing-box
-          cd /tmp/sing-box
-          go install -v github.com/sagernet/gomobile/cmd/gomobile@v0.1.13
-          go install -v github.com/sagernet/gomobile/cmd/gobind@v0.1.13
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
-          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
-          gomobile init
-          go run ./cmd/internal/build_libbox -target android -platform android/arm64,android/arm
-          mkdir -p "$GITHUB_WORKSPACE/app-mobile/libs"
-          cp libbox.aar "$GITHUB_WORKSPACE/app-mobile/libs/libbox.aar"
-          ls -lh "$GITHUB_WORKSPACE/app-mobile/libs/libbox.aar"
-      - name: Save sing-box libbox AAR cache
-        if: steps.libbox-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: app-mobile/libs/libbox.aar
-          key: libbox-sing-box-v1.14.11-android
+      # GD VPN 核心 .so 用时下载（Kimura 22:25），本体只带
+      # libbox-classes.jar，CI 不再构建 libbox AAR。
       - name: Build GDriplay universal release APK and plugins
         run: |
           chmod +x gradlew
