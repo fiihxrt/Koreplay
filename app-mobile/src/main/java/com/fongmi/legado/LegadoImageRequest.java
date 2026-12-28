@@ -44,7 +44,7 @@ public final class LegadoImageRequest {
 
     @Override
     public boolean equals(Object value) {
-        return value instanceof LegadoImageRequest other && id.equals(other.id);
+        return value instanceof LegadoImageRequest && id.equals(((LegadoImageRequest) value).id);
     }
 
     @Override

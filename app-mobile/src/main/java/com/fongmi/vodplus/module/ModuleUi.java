@@ -100,12 +100,22 @@ public final class ModuleUi {
 
     public static android.widget.TextView label(Context context, CharSequence text, PageWidgets.Text role) {
         var label = new com.google.android.material.textview.MaterialTextView(context);
-        int style = switch (role) {
-            case TITLE -> com.google.android.material.R.style.TextAppearance_Material3_TitleLarge;
-            case HEADING -> com.google.android.material.R.style.TextAppearance_Material3_TitleMedium;
-            case SECONDARY, CAPTION -> com.google.android.material.R.style.TextAppearance_Material3_BodySmall;
-            default -> com.google.android.material.R.style.TextAppearance_Material3_BodyMedium;
-        };
+        int style;
+        switch (role) {
+            case TITLE:
+                style = com.google.android.material.R.style.TextAppearance_Material3_TitleLarge;
+                break;
+            case HEADING:
+                style = com.google.android.material.R.style.TextAppearance_Material3_TitleMedium;
+                break;
+            case SECONDARY:
+            case CAPTION:
+                style = com.google.android.material.R.style.TextAppearance_Material3_BodySmall;
+                break;
+            default:
+                style = com.google.android.material.R.style.TextAppearance_Material3_BodyMedium;
+                break;
+        }
         label.setTextAppearance(style);
         int color = role == PageWidgets.Text.SECONDARY || role == PageWidgets.Text.CAPTION
                 ? com.google.android.material.R.attr.colorOnSurfaceVariant : com.google.android.material.R.attr.colorOnSurface;
