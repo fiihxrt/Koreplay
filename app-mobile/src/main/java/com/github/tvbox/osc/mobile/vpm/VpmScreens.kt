@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -38,6 +39,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Extension
@@ -74,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -356,6 +359,197 @@ fun VpmManagerScreen(
         )
     }
     VpmInstallDialogs(installer)
+}
+
+/**
+ * 「扩展」Tab 页（照影视＋截图形态）：大标题「扩展」+ 副标题真实可用计数 +
+ * 右上「管理模块」；已启用模块白底圆角卡（图标/名称+版本胶囊/kind/描述两行/箭头），
+ * 点卡打开模块主页面；无可用模块时空状态 + 导入按钮，不放假卡。
+ * 顶部无遮挡：状态栏 inset padding、背景与页面同色；底部留导航栏与底栏空间。
+ */
+@Composable
+fun VpmExtensionScreen(
+    onManage: () -> Unit,
+    onOpenModulePage: (moduleId: String, route: String, instanceId: String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val installer = rememberVpmInstaller()
+    val version by VpmRuntime.version.collectAsState()
+    val modules = remember(version) {
+        VpmRuntime.installedModules().filter { it.enabled }
+    }
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) installer.start(context, uri, scope) }
+
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(top = WindowInsets.statusBars.asPaddingValuesTop())
+                .padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "扩展",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "VPM 模块 · ${modules.size} 个可用",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onManage) { Text("管理模块") }
+        }
+        if (modules.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize().padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.height(64.dp))
+                Icon(
+                    Icons.Rounded.Extension, contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "还没有可用的 VPM 模块",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "导入影视＋ .vpm 模块后会出现在这里，点卡片打开模块页面。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(onClick = { picker.launch(arrayOf("*/*")) }) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("导入 .vpm")
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp, top = 8.dp,
+                    bottom = 96.dp + WindowInsets.navigationBars.asPaddingValuesBottom(),
+                ),
+            ) {
+                items(modules, key = { it.manifest.id }) { module ->
+                    VpmExtensionCard(module) {
+                        val route = module.manifest.desktopRoute.takeIf { it.isNotBlank() }
+                            ?: runCatching { module.entry?.pages()?.homeRoute("") }
+                                .getOrNull()?.takeIf { it.isNotBlank() }
+                            ?: "home"
+                        onOpenModulePage(module.manifest.id, route, "")
+                    }
+                }
+            }
+        }
+    }
+    VpmInstallDialogs(installer)
+}
+
+@Composable
+private fun VpmExtensionCard(
+    module: VpmRuntime.VpmModule,
+    onOpen: () -> Unit,
+) {
+    val manifest = module.manifest
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .clickable { onOpen() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val iconBitmap = remember(manifest.id, manifest.versionCode) {
+                module.iconFile()?.let { BitmapFactory.decodeFile(it.absolutePath) }
+            }
+            if (iconBitmap != null) {
+                Image(
+                    bitmap = iconBitmap.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)),
+                )
+            } else {
+                Icon(
+                    Icons.Rounded.Extension, contentDescription = null,
+                    modifier = Modifier.size(52.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        manifest.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            "v${manifest.version}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (manifest.kind.isNotBlank()) {
+                    Text(
+                        manifest.kind,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (manifest.description.isNotBlank()) {
+                    Text(
+                        manifest.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (module.loadError.isNotBlank()) {
+                    Text(
+                        "加载失败：${module.loadError}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = "打开",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

@@ -75,10 +75,12 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.LiveTv
@@ -216,8 +218,9 @@ private class Tab private constructor(
         val Home = Tab("home", "首页", Icons.Outlined.Home, Icons.Rounded.Home, 0)
         val Channel = Tab("channel", "频道", Icons.Outlined.LiveTv, Icons.Rounded.LiveTv, 30)
         val ShortDrama = Tab("shortDrama", "短剧", Icons.Outlined.Movie, Icons.Rounded.Movie, 40)
+        val Vpm = Tab("vpm", "扩展", Icons.Outlined.Extension, Icons.Rounded.Extension, 90)
         val Settings = Tab("settings", "设置", Icons.Outlined.Settings, Icons.Rounded.Settings, 100)
-        private val builtins = listOf(Home, Channel, ShortDrama, Settings)
+        private val builtins = listOf(Home, Channel, ShortDrama, Vpm, Settings)
 
         fun of(tab: com.github.tvbox.osc.mobile.extension.NavTab) =
             Tab("ext:" + tab.id, tab.label, tab.icon, tab.activeIcon, tab.order, tab)
@@ -1321,6 +1324,18 @@ fun MobileRoot() {
                                 active = tab == Tab.ShortDrama && page == Page.Tabs && !showApiPicker && tmdbStack.isEmpty(),
                                 onExit = { tab = Tab.Home },
                                 onOpenApi = { showApiPicker = true },
+                            )
+
+                            Tab.Vpm -> com.github.tvbox.osc.mobile.vpm.VpmExtensionScreen(
+                                onManage = {
+                                    navForward = true
+                                    page = Page.VpmManager
+                                },
+                                onOpenModulePage = { moduleId, route, instanceId ->
+                                    vpmModulePage = Triple(moduleId, route, instanceId)
+                                    navForward = true
+                                    page = Page.VpmModule
+                                },
                             )
 
                             Tab.Settings -> SettingsScreen(
