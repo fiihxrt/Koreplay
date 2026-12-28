@@ -105,8 +105,8 @@ class VpmVpnService : VpnService() {
         val notification: Notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(VpmVpnCoordinator.currentModuleName() ?: "VPM VPN")
             .setContentText(statusText)
-            .setSmallIcon(android.R.drawable.stat_sys_vpn_ic)
-            .setContentIntent(openPending)
+            .setSmallIcon(applicationInfo.icon)
+            .apply { openPending?.let { setContentIntent(it) } }
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "断开", stopPending).build())
             .build()

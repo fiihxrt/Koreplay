@@ -591,10 +591,10 @@ object VpmRuntime {
 
     // ---------- 环境 / 宿主服务 ----------
 
-    inner class VpmEnvironment(private val module: VpmModule) : ModuleEnvironment {
+    class VpmEnvironment(private val module: VpmModule) : ModuleEnvironment {
         override fun moduleId(): String = module.manifest.id
-        override fun abi(): String = deviceAbi
-        override fun context(): Context = VpmModuleContext(appContext!!, module)
+        override fun abi(): String = VpmRuntime.deviceAbi
+        override fun context(): Context = VpmModuleContext(VpmRuntime.appContext!!, module)
         override fun assetsDirectory(): File = module.assetsDirectory()
         override fun nativeDirectory(): File = module.nativeDirectory()
         override fun dataDirectory(): File = module.dataDir().apply { mkdirs() }
@@ -641,7 +641,7 @@ object VpmRuntime {
         }
     }
 
-    inner class VpmHostServices(private val module: VpmModule) : HostServices {
+    class VpmHostServices(private val module: VpmModule) : HostServices {
         override fun log(moduleId: String, message: String) {
             Log.i("VpmModule", "[$moduleId] $message")
         }
@@ -667,18 +667,18 @@ object VpmRuntime {
         }
 
         override fun registerSource(source: ModuleSource) {
-            sources["${source.moduleId}/${source.instanceId}"] = source
-            bump()
+            VpmRuntime.sources["${source.moduleId}/${source.instanceId}"] = source
+            VpmRuntime.bump()
         }
 
         override fun removeSource(moduleId: String, instanceId: String) {
-            sources.remove("$moduleId/$instanceId")
-            bump()
+            VpmRuntime.sources.remove("$moduleId/$instanceId")
+            VpmRuntime.bump()
         }
 
         override fun showModulePage(moduleId: String, route: String, instanceId: String) {
-            mainHandler.post {
-                navigator?.openModulePage(moduleId, route, instanceId)
+            VpmRuntime.mainHandler.post {
+                VpmRuntime.navigator?.openModulePage(moduleId, route, instanceId)
             }
         }
     }
@@ -696,7 +696,7 @@ object VpmRuntime {
             checkActive()
             val future = scheduler.schedule({
                 if (active) runCatching { action.run() }
-                    .onFailure { Log.e(TAG, "task ${module.manifest.id}", it) }
+                    .onFailure { Log.e(VpmRuntime.TAG, "task ${module.manifest.id}", it) }
             }, delay, unit)
             futures.add(future)
             return handle(future)
@@ -710,7 +710,7 @@ object VpmRuntime {
             // fixedDelay 保证同一任务不重叠、错过周期合并
             val future = scheduler.scheduleWithFixedDelay({
                 if (active) runCatching { action.run() }
-                    .onFailure { Log.e(TAG, "periodic task ${module.manifest.id}", it) }
+                    .onFailure { Log.e(VpmRuntime.TAG, "periodic task ${module.manifest.id}", it) }
             }, delay, period, unit)
             futures.add(future)
             return handle(future)
@@ -774,7 +774,7 @@ object VpmRuntime {
             if (listeners.isEmpty()) {
                 callback?.let { cb ->
                     runCatching {
-                        val manager = appContext?.getSystemService(ConnectivityManager::class.java)
+                        val manager = VpmRuntime.appContext?.getSystemService(ConnectivityManager::class.java)
                         manager?.unregisterNetworkCallback(cb)
                     }
                 }
@@ -784,7 +784,7 @@ object VpmRuntime {
 
         private fun ensureCallback() {
             if (callback != null) return
-            val manager = appContext?.getSystemService(ConnectivityManager::class.java) ?: return
+            val manager = VpmRuntime.appContext?.getSystemService(ConnectivityManager::class.java) ?: return
             available = manager.activeNetwork?.let { network ->
                 manager.getNetworkCapabilities(network)
                     ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
@@ -815,9 +815,9 @@ object VpmRuntime {
 
     // ---------- VPN 控制 / 恢复 ----------
 
-    inner class VpmVpnControl(private val module: VpmModule) : VpnControl {
+    class VpmVpnControl(private val module: VpmModule) : VpnControl {
         override fun start(options: Bundle?, accepted: Consumer<Boolean>?) {
-            val activity = navigator?.currentActivity()
+            val activity = VpmRuntime.navigator?.currentActivity()
             if (activity == null) {
                 accepted?.accept(false)
                 return
@@ -837,39 +837,39 @@ object VpmRuntime {
 
         override fun allowRestore(allow: Boolean): Boolean {
             // 仅可见页面响应用户操作时调用；宿主记录许可，返回 true 后模块再存偏好
-            prefs().edit().putBoolean("vpn_restore_allow_${module.manifest.id}", allow).apply()
+            VpmRuntime.prefs().edit().putBoolean("vpn_restore_allow_${module.manifest.id}", allow).apply()
             return true
         }
 
         override fun stop() {
             // 主动断开取消本轮恢复意愿
-            prefs().edit().remove("vpn_last_module").apply()
+            VpmRuntime.prefs().edit().remove("vpn_last_module").apply()
             VpmVpnCoordinator.stopModule(module.manifest.id)
         }
 
         override fun isRunning(): Boolean = VpmVpnCoordinator.isRunning(module.manifest.id)
     }
 
-    inner class VpmVpnRestore(private val module: VpmModule) : VpnRestore {
+    class VpmVpnRestore(private val module: VpmModule) : VpnRestore {
         override fun isAuthorized(): Boolean =
-            appContext?.let { VpmVpnService.isPrepared(it) } ?: false
+            VpmRuntime.appContext?.let { VpmVpnService.isPrepared(it) } ?: false
 
         override fun isRunning(): Boolean = VpmVpnCoordinator.isRunning(module.manifest.id)
 
         override fun isAllowed(): Boolean {
             if (!module.enabled || !module.manifest.hasKind("vpn")) return false
             if (module.manifest.sdk < 12 || !module.manifest.lifecycle) return false
-            if (!prefs().getBoolean("vpn_restore_allow_${module.manifest.id}", false)) return false
-            if (prefs().getString("vpn_last_module", "") != module.manifest.id) return false
-            return prefs().getString("vpn_last_fingerprint", "") == module.manifest.fingerprint
+            if (!VpmRuntime.prefs().getBoolean("vpn_restore_allow_${module.manifest.id}", false)) return false
+            if (VpmRuntime.prefs().getString("vpn_last_module", "") != module.manifest.id) return false
+            return VpmRuntime.prefs().getString("vpn_last_fingerprint", "") == module.manifest.fingerprint
         }
 
         override fun restore(options: Bundle?): VpnRestore.Result {
             if (!isAllowed()) return VpnRestore.Result.DISABLED
             if (!isAuthorized()) return VpnRestore.Result.NOT_AUTHORIZED
-            if (!foreground) return VpnRestore.Result.NOT_FOREGROUND
+            if (!VpmRuntime.foreground) return VpnRestore.Result.NOT_FOREGROUND
             if (VpmVpnCoordinator.isBusy()) return VpnRestore.Result.BUSY
-            val context = appContext ?: return VpnRestore.Result.UNAVAILABLE
+            val context = VpmRuntime.appContext ?: return VpnRestore.Result.UNAVAILABLE
             VpmVpnCoordinator.start(
                 context, module.manifest.id, module.manifest.name,
                 { module.entry?.createVpn() }, options ?: Bundle(),

@@ -812,15 +812,15 @@ fun toastVpm(context: Context, message: String) {
 fun vpmNavTabs(): List<com.github.tvbox.osc.mobile.extension.NavTab> =
     VpmRuntime.tabs().mapIndexed { index, info ->
         val icon = runCatching {
-            val path = androidx.compose.ui.graphics.vector.PathParser()
-                .parsePathString(info.tab.iconPath).toPath()
+            val nodes = androidx.compose.ui.graphics.vector.PathParser()
+                .parsePathString(info.tab.iconPath).toNodes()
             androidx.compose.ui.graphics.vector.ImageVector.Builder(
                 name = "vpm-${info.module.manifest.id}-${info.tab.id}",
                 defaultWidth = 24.dp,
                 defaultHeight = 24.dp,
                 viewportWidth = 24f,
                 viewportHeight = 24f,
-            ).addPath(path).build()
+            ).addPath(pathData = nodes, fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.White)).build()
         }.getOrElse { Icons.Rounded.Extension }
         com.github.tvbox.osc.mobile.extension.NavTab(
             id = "vpm.${info.module.manifest.id}.${info.tab.id}",

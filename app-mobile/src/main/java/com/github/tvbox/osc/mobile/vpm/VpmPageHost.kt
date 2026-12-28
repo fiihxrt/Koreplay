@@ -22,6 +22,7 @@ import android.widget.Toast
 import androidx.core.graphics.PathParser
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
+import coil3.target.ImageViewTarget
 import com.fongmi.vodplus.module.ExternalResult
 import com.fongmi.vodplus.module.MediaCard
 import com.fongmi.vodplus.module.ModuleEnvironment
@@ -105,7 +106,7 @@ class VpmPageHost(
         if (url.isBlank()) return
         val request = ImageRequest.Builder(activity)
             .data(url)
-            .target(target)
+            .target(ImageViewTarget(target))
             .build()
         SingletonImageLoader.get(activity).enqueue(request)
     }
