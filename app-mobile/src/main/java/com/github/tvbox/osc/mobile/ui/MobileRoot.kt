@@ -222,14 +222,15 @@ private class Tab private constructor(
         fun of(tab: com.github.tvbox.osc.mobile.extension.NavTab) =
             Tab("ext:" + tab.id, tab.label, tab.icon, tab.activeIcon, tab.order, tab)
 
-        /** 本体自带 + 已装扩展的全部 tab，按 order 排 */
-        val all: List<Tab> by lazy {
-            (builtins + com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.navTabs.map(::of)).sortedBy { it.order }
-        }
+        /** 本体自带 + 已装扩展 + VPM 模块的全部 tab，按 order 排（VPM 动态装卸，每次现算） */
+        val all: List<Tab>
+            get() = (builtins +
+                com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.navTabs.map(::of) +
+                com.github.tvbox.osc.mobile.vpm.vpmNavTabs().map(::of)).sortedBy { it.order }
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, NovelSources, AudioSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, BadgePack, OfflineDownloads, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ComicSources, MusicSources, NovelSources, AudioSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, BadgePack, OfflineDownloads, VpmManager, VpmModule, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 /** TMDB 页面栈：Detail 可叠加 Person/Season/新 Detail */
 internal sealed interface TmdbRoute {
@@ -294,6 +295,10 @@ fun MobileRoot() {
     LaunchedEffect(tab.key) { Hawk.put("navigationLastTab", tab.key) }
     // 扩展登记的整页（设置项打开的配置页等）
     var extensionPage by remember { mutableStateOf<String?>(null) }
+    // VPM 模块页（管理页点模块 / showModulePage / 注册站源打开）
+    var vpmModulePage by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    val vpmInstaller = com.github.tvbox.osc.mobile.vpm.rememberVpmInstaller()
+    val vpmVersion by com.github.tvbox.osc.mobile.vpm.VpmRuntime.version.collectAsStateWithLifecycle()
     var liveFullscreen by remember { mutableStateOf(false) }
     /** 首页主题打开了二级分类页：这时不显示底部导航 */
     var homeSubPage by remember { mutableStateOf(false) }
@@ -428,6 +433,35 @@ fun MobileRoot() {
     // 扩展插件的开机回调（比如 Node.js 项目的「开软件自启」）
     LaunchedEffect(Unit) {
         runCatching { com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.runAppStart(context) }
+    }
+
+    // VPM 适配层：初始化已装模块、注册导航、主功能就绪后派发 onHostReady
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            runCatching { com.github.tvbox.osc.mobile.vpm.VpmRuntime.init(context) }
+        }
+        com.github.tvbox.osc.mobile.vpm.VpmRuntime.onHostReady()
+        com.github.tvbox.osc.mobile.vpm.VpmRuntime.onHostForeground()
+    }
+    val vpmLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(vpmLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME ->
+                    com.github.tvbox.osc.mobile.vpm.VpmRuntime.onHostForeground()
+                Lifecycle.Event.ON_PAUSE ->
+                    com.github.tvbox.osc.mobile.vpm.VpmRuntime.onHostBackground()
+                else -> Unit
+            }
+        }
+        vpmLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { vpmLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // 文件管理器点 .vpm 打开：走同一安装确认流程
+    LaunchedEffect(Unit) {
+        com.github.tvbox.osc.mobile.MainActivity.externalVpmUris.collect { uris ->
+            uris.firstOrNull()?.let { vpmInstaller.start(context, it, scope) }
+        }
     }
 
     // 其它应用通过“打开方式”把 .py/.js 交给 Koreplay 时，直接进入
@@ -780,6 +814,25 @@ fun MobileRoot() {
                 )
             }
         }
+    }
+
+    // VPM 导航回调（openDetail 进宿主详情、play 按片名搜索、showModulePage 开模块页）
+    LaunchedEffect(Unit) {
+        com.github.tvbox.osc.mobile.vpm.VpmRuntime.navigator =
+            object : com.github.tvbox.osc.mobile.vpm.VpmRuntime.VpmNavigator {
+                override fun openModulePage(moduleId: String, route: String, instanceId: String) {
+                    vpmModulePage = Triple(moduleId, route, instanceId)
+                    navForward = true
+                    page = Page.VpmModule
+                }
+                override fun openDetail(sourceKey: String, mediaId: String, title: String, poster: String) {
+                    extensionNavigator.openVod(sourceKey, mediaId, title, poster)
+                }
+                override fun play(url: String, title: String) {
+                    extensionNavigator.openSearch(title)
+                }
+                override fun currentActivity(): android.app.Activity? = activity
+            }
     }
 
     /** 文件夹浏览页：按条目自己的站源拉分类，返回回到来的那页 */
@@ -1273,6 +1326,10 @@ fun MobileRoot() {
                             Tab.Settings -> SettingsScreen(
                                 onBackupSync = { navForward = true; page = Page.BackupSync },
                                 onPluginManager = { (activity as? com.github.tvbox.osc.mobile.MainActivity)?.openPluginManager() },
+                                onVpmManager = {
+                                    navForward = true
+                                    page = Page.VpmManager
+                                },
                                 onCacheCleared = {
                                     // 爬虫包清掉后按新接口重新拉一遍，不然首页还是旧数据
                                     activity?.let { homeVm.load(it, force = true) }
@@ -1688,6 +1745,35 @@ fun MobileRoot() {
                     navForward = false
                     page = Page.TmdbConfig
                 })
+            }
+
+            Page.VpmManager -> com.github.tvbox.osc.mobile.vpm.VpmManagerScreen(
+                onBack = {
+                    navForward = false
+                    page = Page.Tabs
+                },
+                onOpenModulePage = { moduleId, route, instanceId ->
+                    vpmModulePage = Triple(moduleId, route, instanceId)
+                    navForward = true
+                    page = Page.VpmModule
+                },
+            )
+
+            Page.VpmModule -> {
+                val target = vpmModulePage
+                if (target == null) {
+                    LaunchedEffect(Unit) { page = Page.Tabs }
+                } else {
+                    com.github.tvbox.osc.mobile.vpm.VpmModulePageScreen(
+                        moduleId = target.first,
+                        route = target.second,
+                        instanceId = target.third,
+                        onBack = {
+                            navForward = false
+                            page = Page.Tabs
+                        },
+                    )
+                }
             }
 
             Page.Extension -> {
@@ -2401,6 +2487,8 @@ fun MobileRoot() {
     }
 
     com.github.tvbox.osc.mobile.ui.action.ActionDialogHost()
+    // .vpm 文件打开关联的安装确认弹窗（与管理页/市场共用同一安装器）
+    com.github.tvbox.osc.mobile.vpm.VpmInstallDialogs(vpmInstaller)
     } // LocalExtensionNavigator
 }
 

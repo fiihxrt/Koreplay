@@ -102,6 +102,7 @@ fun SettingsScreen(
     onOfflineDownloads: () -> Unit = {},
     onLogSettings: () -> Unit = {},
     onPluginManager: () -> Unit = {},
+    onVpmManager: () -> Unit = {},
     onBackupSync: () -> Unit = {},
     onAiSetting: () -> Unit = {},
     onBadgePack: () -> Unit = {},
@@ -317,6 +318,10 @@ fun SettingsScreen(
                         onClick = { onOpenPluginTab("ext:" + tab.id) },
                     )
                 }
+                SettingsRow(icon = Icons.Rounded.Extension, iconColor = SettingsTint.Purple, title = "VPM 模块",
+                    value = "影视＋ .vpm 插件导入与管理",
+                    onClick = onVpmManager,
+                )
                 SettingsRow(icon = Icons.Rounded.Extension, iconColor = SettingsTint.Green, title = "插件管理",
                     value = installedPluginCount?.let { "$it 个已安装 · 独立更新" } ?: "读取中…",
                     onClick = onPluginManager,

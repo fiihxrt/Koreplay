@@ -1,0 +1,840 @@
+package com.github.tvbox.osc.mobile.vpm
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Rect
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.fongmi.vodplus.module.ExternalResult
+import com.fongmi.vodplus.module.ModulePage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.function.Consumer
+import java.util.function.IntConsumer
+
+// ---------- 共用安装流程（三处入口共用同一安装器与指纹确认弹窗） ----------
+
+class VpmInstallerState {
+    var busy by mutableStateOf(false)
+    var pending by mutableStateOf<VpmRuntime.InstallResult.NeedsConfirm?>(null)
+    var message by mutableStateOf<String?>(null)
+
+    fun start(context: Context, uri: Uri, scope: kotlinx.coroutines.CoroutineScope) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    VpmRuntime.init(context)
+                    val cache = File(context.cacheDir, "vpm-import-${System.currentTimeMillis()}.vpm")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        cache.outputStream().use { input.copyTo(it) }
+                    } ?: throw IllegalStateException("无法读取所选文件")
+                    VpmRuntime.inspect(cache)
+                }.getOrElse { VpmRuntime.InstallResult.Failed(it.message ?: "读取失败") }
+            }
+            busy = false
+            when (result) {
+                is VpmRuntime.InstallResult.NeedsConfirm -> pending = result
+                is VpmRuntime.InstallResult.Failed -> message = result.message
+                is VpmRuntime.InstallResult.Done -> Unit
+            }
+        }
+    }
+
+    fun confirm(scope: kotlinx.coroutines.CoroutineScope) {
+        val current = pending ?: return
+        pending = null
+        busy = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                VpmRuntime.install(current.verified, current.archive)
+            }
+            busy = false
+            message = when (result) {
+                is VpmRuntime.InstallResult.Done ->
+                    if (result.needsRestart) {
+                        "${result.module.manifest.name} 已更新，含原生库，需完整退出并重新打开 App 后生效"
+                    } else {
+                        "${result.module.manifest.name} v${result.module.manifest.version} 安装完成"
+                    }
+                is VpmRuntime.InstallResult.Failed -> result.message
+                is VpmRuntime.InstallResult.NeedsConfirm -> null
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberVpmInstaller(): VpmInstallerState = remember { VpmInstallerState() }
+
+@Composable
+fun VpmInstallDialogs(state: VpmInstallerState) {
+    val scope = rememberCoroutineScope()
+    if (state.busy) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            title = { Text("VPM 模块") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("正在校验签名与文件哈希…")
+                }
+            },
+        )
+    }
+    state.pending?.let { pending ->
+        val manifest = pending.verified.manifest
+        AlertDialog(
+            onDismissRequest = { state.pending = null },
+            title = { Text(if (pending.isUpdate) "更新模块" else "安装模块") },
+            text = {
+                Column {
+                    Text("${manifest.name} v${manifest.version}", fontWeight = FontWeight.Bold)
+                    if (manifest.developer.isNotBlank()) Text("发布者：${manifest.developer}")
+                    if (manifest.description.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(manifest.description)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("发布者公钥指纹（SHA-256）：", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        manifest.fingerprint,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "模块运行在 GDriplay 进程内，是受信任代码扩展，不是安全沙箱。" +
+                            if (pending.isUpdate) "同 ID 更新沿用发布者密钥，版本不倒退。" else "首次安装请确认指纹来源可信。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { state.confirm(scope) }) { Text("确认安装") }
+            },
+            dismissButton = {
+                TextButton(onClick = { state.pending = null }) { Text("取消") }
+            },
+        )
+    }
+    state.message?.let { message ->
+        AlertDialog(
+            onDismissRequest = { state.message = null },
+            title = { Text("VPM 模块") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { state.message = null }) { Text("好") }
+            },
+        )
+    }
+}
+
+// ---------- 模块管理页 ----------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VpmManagerScreen(
+    onBack: () -> Unit,
+    onOpenModulePage: (moduleId: String, route: String, instanceId: String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val installer = rememberVpmInstaller()
+    val version by VpmRuntime.version.collectAsState()
+    val modules = remember(version) { VpmRuntime.installedModules() }
+    val sources = remember(version) { VpmRuntime.registeredSources() }
+    var uninstallTarget by remember { mutableStateOf<VpmRuntime.VpmModule?>(null) }
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) installer.start(context, uri, scope) }
+
+    BackHandler { onBack() }
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(top = WindowInsets.statusBars.asPaddingValuesTop())
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+            }
+            Column(Modifier.weight(1f)) {
+                Text("VPM 模块", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "影视＋ .vpm 插件原样装入 · 已装 ${modules.size} 个",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(onClick = { picker.launch(arrayOf("*/*")) }) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("导入 .vpm")
+            }
+        }
+        LazyColumn(
+            Modifier.fillMaxSize()
+                .padding(bottom = WindowInsets.navigationBars.asPaddingValuesBottom()),
+        ) {
+            if (modules.isEmpty()) {
+                item {
+                    Text(
+                        "还没有装 VPM 模块。点右上角「导入 .vpm」选本地文件安装，" +
+                            "也可以在插件市场顶部导入，或在文件管理器里点 .vpm 用 GDriplay 打开。",
+                        modifier = Modifier.padding(20.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(modules, key = { it.manifest.id }) { module ->
+                VpmModuleRow(
+                    module = module,
+                    onOpen = {
+                        val entry = module.entry
+                        val route = runCatching { entry?.pages()?.settingsRoute() }
+                            .getOrNull()?.takeIf { it.isNotBlank() }
+                            ?: module.manifest.desktopRoute.takeIf { it.isNotBlank() }
+                            ?: "home"
+                        onOpenModulePage(module.manifest.id, route, "")
+                    },
+                    onEnabledChange = { enabled ->
+                        scope.launch(Dispatchers.IO) {
+                            VpmRuntime.setEnabled(module.manifest.id, enabled)
+                        }
+                    },
+                    onUninstall = { uninstallTarget = module },
+                )
+            }
+            if (sources.isNotEmpty()) {
+                item {
+                    Text(
+                        "模块注册的站源",
+                        modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "一期注册表在此展示并可打开模块首页；引擎站源（CrawlerEngine）二期接入，未注入点播站源列表。",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(sources, key = { "${it.moduleId}/${it.instanceId}" }) { source ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            val module = VpmRuntime.module(source.moduleId)
+                            val route = runCatching {
+                                module?.entry?.pages()?.homeRoute(source.instanceId)
+                            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "home"
+                            onOpenModulePage(source.moduleId, route, source.instanceId)
+                        }.padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Extension, contentDescription = null)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(source.name)
+                            Text(
+                                source.moduleId,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Text(
+                    "一期已接：安装验签、页面/Tab、生命周期与共享任务、VPN、内部代理、" +
+                        "HostServices 日志/请求/注册站源。二期未接：引擎站源、详情/内容/目录/" +
+                        "音乐/字体/设置/配置宿主、插槽、浏览器、字体包（supports 如实返回不支持）。" +
+                        "桌面图标一期不做，desktopRoute 从管理页点模块打开。",
+                    modifier = Modifier.padding(20.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    uninstallTarget?.let { module ->
+        AlertDialog(
+            onDismissRequest = { uninstallTarget = null },
+            title = { Text("卸载 ${module.manifest.name}？") },
+            text = { Text("模块包会被删除，模块数据保留，重装后可继续使用。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    uninstallTarget = null
+                    scope.launch(Dispatchers.IO) { VpmRuntime.uninstall(module.manifest.id) }
+                }) { Text("卸载") }
+            },
+            dismissButton = {
+                TextButton(onClick = { uninstallTarget = null }) { Text("取消") }
+            },
+        )
+    }
+    VpmInstallDialogs(installer)
+}
+
+@Composable
+private fun VpmModuleRow(
+    module: VpmRuntime.VpmModule,
+    onOpen: () -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    onUninstall: () -> Unit,
+) {
+    val manifest = module.manifest
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .clickable { onOpen() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val iconBitmap = remember(module.manifest.id, module.manifest.versionCode) {
+                module.iconFile()?.let { BitmapFactory.decodeFile(it.absolutePath) }
+            }
+            if (iconBitmap != null) {
+                Image(
+                    bitmap = iconBitmap.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
+                )
+            } else {
+                Icon(
+                    Icons.Rounded.Extension, contentDescription = null,
+                    modifier = Modifier.size(44.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${manifest.name} v${manifest.version}",
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "${manifest.developer} · SDK ${manifest.sdk} · ${manifest.kind} · ${manifest.abi}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "指纹 ${manifest.fingerprint.take(16)}…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (module.loadError.isNotBlank()) {
+                    Text(
+                        "加载失败：${module.loadError}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            Switch(checked = module.enabled, onCheckedChange = onEnabledChange)
+            IconButton(onClick = onUninstall) {
+                Icon(Icons.Rounded.Delete, contentDescription = "卸载")
+            }
+        }
+    }
+}
+
+@Composable
+private fun WindowInsets.asPaddingValuesTop(): Dp =
+    with(LocalDensity.current) { getTop(this).toDp() }
+
+@Composable
+private fun WindowInsets.asPaddingValuesBottom(): Dp =
+    with(LocalDensity.current) { getBottom(this).toDp() }
+
+// ---------- 模块页面容器 ----------
+
+private class PageSession(
+    val moduleId: String,
+    val route: String,
+    val instanceId: String,
+    val sheet: Boolean = false,
+)
+
+@Composable
+fun VpmModulePageScreen(
+    moduleId: String,
+    route: String,
+    instanceId: String,
+    bottomPadding: Dp = 0.dp,
+    onBack: () -> Unit,
+) {
+    val stack = remember(moduleId, route, instanceId) {
+        mutableStateListOf(PageSession(moduleId, route, instanceId))
+    }
+    var sheet by remember(moduleId) { mutableStateOf<PageSession?>(null) }
+    val current = stack.lastOrNull()
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (current != null) {
+            VpmPageSessionHost(
+                session = current,
+                bottomPadding = bottomPadding,
+                onOpenPage = { nextRoute, nextInstance ->
+                    stack.add(PageSession(moduleId, nextRoute, nextInstance))
+                },
+                onOpenSheet = { nextRoute, nextInstance ->
+                    sheet = PageSession(moduleId, nextRoute, nextInstance, sheet = true)
+                },
+                onBack = {
+                    if (stack.size > 1) stack.removeAt(stack.lastIndex) else onBack()
+                },
+            )
+        }
+        sheet?.let { sheetSession ->
+            val module = VpmRuntime.module(moduleId)
+            val compact = module?.manifest?.compactSheets?.contains(sheetSession.route) == true
+            VpmSheetHost(
+                session = sheetSession,
+                compact = compact,
+                onOpenPage = { nextRoute, nextInstance ->
+                    sheet = null
+                    stack.add(PageSession(moduleId, nextRoute, nextInstance))
+                },
+                onOpenSheet = { nextRoute, nextInstance ->
+                    sheet = PageSession(moduleId, nextRoute, nextInstance, sheet = true)
+                },
+                onDismiss = { sheet = null },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VpmSheetHost(
+    session: PageSession,
+    compact: Boolean,
+    onOpenPage: (String, String) -> Unit,
+    onOpenSheet: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Box(
+            Modifier.fillMaxWidth()
+                .then(if (compact) Modifier.heightIn(max = 560.dp) else Modifier.height(640.dp)),
+        ) {
+            VpmPageSessionHost(
+                session = session,
+                bottomPadding = 0.dp,
+                onOpenPage = onOpenPage,
+                onOpenSheet = onOpenSheet,
+                onBack = onDismiss,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VpmPageSessionHost(
+    session: PageSession,
+    bottomPadding: Dp,
+    onOpenPage: (String, String) -> Unit,
+    onOpenSheet: (String, String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = remember(context) { context as? Activity }
+    val module = VpmRuntime.module(session.moduleId)
+    if (activity == null || module == null || !module.enabled) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("模块未启用或已卸载")
+        }
+        return
+    }
+    val scheme = MaterialTheme.colorScheme
+    val colors = remember(scheme) {
+        mapOf(
+            "background" to scheme.background.toArgb(),
+            "surface" to scheme.surface.toArgb(),
+            "onBackground" to scheme.onBackground.toArgb(),
+            "onSurface" to scheme.onSurface.toArgb(),
+            "onSurfaceVariant" to scheme.onSurfaceVariant.toArgb(),
+            "primary" to scheme.primary.toArgb(),
+            "onPrimary" to scheme.onPrimary.toArgb(),
+            "outline" to scheme.outline.toArgb(),
+        )
+    }
+    val density = LocalDensity.current
+    val insets = WindowInsets.statusBars.union(WindowInsets.navigationBars)
+        .union(WindowInsets.ime).union(WindowInsets.displayCutout)
+    val insetsRect = with(density) {
+        Rect(
+            insets.getLeft(this, androidx.compose.ui.unit.LayoutDirection.Ltr),
+            insets.getTop(this),
+            insets.getRight(this, androidx.compose.ui.unit.LayoutDirection.Ltr),
+            insets.getBottom(this),
+        )
+    }
+    val statusTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    val navigationBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+
+    var page by remember(session) { mutableStateOf<ModulePage?>(null) }
+    var pageView by remember(session) { mutableStateOf<View?>(null) }
+    var error by remember(session) { mutableStateOf<String?>(null) }
+    var destroyed by remember(session) { mutableStateOf(false) }
+    var toolbarActions by remember(session) { mutableStateOf<View?>(null) }
+    var dialogState by remember(session) {
+        mutableStateOf<Triple<String, View?, Pair<String, Runnable?>>?>(null)
+    }
+    var chooseState by remember(session) {
+        mutableStateOf<Triple<String, Array<String>, IntConsumer>?>(null)
+    }
+    val insetsListeners = remember(session) { mutableListOf<Consumer<Rect>>() }
+    val savedState = remember(session) { Bundle() }
+
+    var launchCallback by remember(session) { mutableStateOf<Consumer<ExternalResult>?>(null) }
+    val launchLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        launchCallback?.accept(ExternalResult(result.resultCode, result.data))
+        launchCallback = null
+    }
+    var permissionCallback by remember(session) {
+        mutableStateOf<Consumer<Map<String, Boolean>>?>(null)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        permissionCallback?.accept(result)
+        permissionCallback = null
+    }
+
+    val container = remember(session, page) {
+        object : VpmPageContainer {
+            override fun openPage(route: String, instanceId: String) = onOpenPage(route, instanceId)
+            override fun openSheet(route: String, instanceId: String) = onOpenSheet(route, instanceId)
+            override fun back() {
+                if (page?.onBack() != true) onBack()
+            }
+            override fun showDialog(
+                title: String, content: View?, action: String, confirm: Runnable?,
+            ) {
+                dialogState = Triple(title, content, action to confirm)
+            }
+            override fun showChoose(title: String, items: Array<String>, selected: IntConsumer) {
+                chooseState = Triple(title, items, selected)
+            }
+            override fun launch(intent: Intent, result: Consumer<ExternalResult>) {
+                launchCallback = result
+                runCatching { launchLauncher.launch(intent) }
+                    .onFailure { result.accept(ExternalResult(Activity.RESULT_CANCELED, null)) }
+            }
+            override fun permissions(
+                names: Array<String>,
+                result: Consumer<Map<String, Boolean>>,
+            ) {
+                permissionCallback = result
+                permissionLauncher.launch(names)
+            }
+            override fun setToolbarActions(actions: View): Boolean {
+                if (page?.showHostToolbar() != true) return false
+                toolbarActions = actions
+                return true
+            }
+            override fun safeInsets(): Rect {
+                val current = page ?: return Rect()
+                if (!current.edgeToEdge()) return Rect()
+                val rect = Rect(insetsRect)
+                if (current.showHostToolbar()) rect.top = 0
+                return rect
+            }
+            override fun onSafeInsetsChanged(listener: Consumer<Rect>): AutoCloseable {
+                insetsListeners.add(listener)
+                listener.accept(safeInsets())
+                return AutoCloseable { insetsListeners.remove(listener) }
+            }
+            override fun systemBars(status: Int, navigation: Int, darkIcons: Boolean): Boolean {
+                val window = activity.window
+                if (status != 0) window.statusBarColor = status
+                if (navigation != 0) window.navigationBarColor = navigation
+                val controller = androidx.core.view.WindowCompat
+                    .getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = darkIcons
+                controller.isAppearanceLightNavigationBars = darkIcons
+                return true
+            }
+            override fun isDestroyed(): Boolean = destroyed
+        }
+    }
+
+    LaunchedEffect(session) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val entry = module.entry
+                    ?: throw IllegalStateException("模块入口未加载")
+                val provider = entry.pages()
+                    ?: throw IllegalStateException("模块没有页面")
+                provider.create(session.route, session.instanceId)
+            }
+        }.onSuccess { created ->
+            page = created
+            runCatching {
+                val host = VpmPageHost(activity, module, session.instanceId, container, colors)
+                pageView = created.createView(host, savedState)
+                created.onVisible()
+            }.onFailure { error = it.message ?: "页面创建失败" }
+        }.onFailure { error = it.message ?: "页面创建失败" }
+    }
+
+    LaunchedEffect(insetsRect) {
+        insetsListeners.toList().forEach { listener ->
+            runCatching { listener.accept(container.safeInsets()) }
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(session, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> runCatching { page?.onVisible() }
+                Lifecycle.Event.ON_PAUSE -> runCatching { page?.onHidden() }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            destroyed = true
+            runCatching { page?.saveState(savedState) }
+            runCatching { page?.onHidden() }
+            runCatching { page?.destroy() }
+            pageView?.let { view -> (view.parent as? ViewGroup)?.removeView(view) }
+        }
+    }
+
+    BackHandler {
+        if (page?.onBack() != true) onBack()
+    }
+
+    val currentPage = page
+    val edgeToEdge = currentPage?.edgeToEdge() == true
+    val showToolbar = currentPage?.showHostToolbar() == true && !session.sheet
+    // 容器铺满全窗（含状态栏/导航栏区），背景与页面同色，底部无白条；
+    // edgeToEdge 模块自己按 safeInsets 避让，老模块宿主加状态栏/导航栏 padding，
+    // padding 区同背景色不留色带。宿主不叠加自己的顶栏（工具栏按 SDK12 声明走）。
+    Column(
+        Modifier.fillMaxSize().background(scheme.background)
+            .padding(
+                top = if (edgeToEdge || showToolbar) 0.dp else statusTop,
+                bottom = if (edgeToEdge) 0.dp else maxOf(navigationBottom, bottomPadding),
+            ),
+    ) {
+        if (showToolbar) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = statusTop)
+                    .height(56.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { if (page?.onBack() != true) onBack() }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                }
+                Text(
+                    currentPage?.title()?.takeIf { it.isNotBlank() } ?: module.manifest.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                toolbarActions?.let { actions ->
+                    AndroidView(factory = { actions })
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            when {
+                error != null -> Text(
+                    "模块页面打开失败：$error",
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    color = scheme.error,
+                )
+                pageView != null -> AndroidView(
+                    factory = { pageView!! },
+                    modifier = Modifier.fillMaxSize(),
+                    update = { view ->
+                        if (view !== pageView) {
+                            (view.parent as? ViewGroup)?.removeView(view)
+                        }
+                    },
+                )
+                else -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+            }
+        }
+    }
+
+    dialogState?.let { (title, content, actionPair) ->
+        AlertDialog(
+            onDismissRequest = { dialogState = null },
+            title = { Text(title) },
+            text = {
+                if (content != null) {
+                    AndroidView(factory = { content })
+                }
+            },
+            confirmButton = {
+                if (actionPair.second != null) {
+                    TextButton(onClick = {
+                        dialogState = null
+                        actionPair.second?.run()
+                    }) { Text(actionPair.first.ifBlank { "确定" }) }
+                } else {
+                    TextButton(onClick = { dialogState = null }) { Text("关闭") }
+                }
+            },
+            dismissButton = if (actionPair.second != null) {
+                { TextButton(onClick = { dialogState = null }) { Text("取消") } }
+            } else {
+                null
+            },
+        )
+    }
+    chooseState?.let { (title, items, selected) ->
+        AlertDialog(
+            onDismissRequest = { chooseState = null },
+            title = { Text(title) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(items.size) { index ->
+                        Text(
+                            items[index],
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable {
+                                    chooseState = null
+                                    selected.accept(index)
+                                }
+                                .padding(vertical = 12.dp),
+                        )
+                        if (index < items.lastIndex) HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { chooseState = null }) { Text("取消") }
+            },
+        )
+    }
+}
+
+fun toastVpm(context: Context, message: String) {
+    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+}
+
+/** VPM 模块 Tab 转成壳子 NavTab（图标 Path 24×24，order 排在自写插件后）。 */
+fun vpmNavTabs(): List<com.github.tvbox.osc.mobile.extension.NavTab> =
+    VpmRuntime.tabs().mapIndexed { index, info ->
+        val icon = runCatching {
+            val path = androidx.compose.ui.graphics.vector.PathParser()
+                .parsePathString(info.tab.iconPath).toPath()
+            androidx.compose.ui.graphics.vector.ImageVector.Builder(
+                name = "vpm-${info.module.manifest.id}-${info.tab.id}",
+                defaultWidth = 24.dp,
+                defaultHeight = 24.dp,
+                viewportWidth = 24f,
+                viewportHeight = 24f,
+            ).addPath(path).build()
+        }.getOrElse { Icons.Rounded.Extension }
+        com.github.tvbox.osc.mobile.extension.NavTab(
+            id = "vpm.${info.module.manifest.id}.${info.tab.id}",
+            label = info.tab.title,
+            icon = icon,
+            activeIcon = icon,
+            order = 70 + index,
+        ) { bottomPadding ->
+            VpmModulePageScreen(
+                moduleId = info.module.manifest.id,
+                route = info.tab.route,
+                instanceId = "",
+                bottomPadding = bottomPadding,
+                onBack = {},
+            )
+        }
+    }

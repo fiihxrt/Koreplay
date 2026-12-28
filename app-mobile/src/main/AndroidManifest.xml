@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- AI陪睡语音识别（点精灵说话下令），运行时申请，拒绝可打字 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -81,6 +83,16 @@
                 <data android:mimeType="text/x-python" />
                 <data android:mimeType="text/javascript" />
                 <data android:mimeType="application/javascript" />
+            </intent-filter>
+            <!-- .vpm 文件打开关联：文件管理器点 .vpm 可选 GDriplay，走同一安装确认流程 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <data android:scheme="content" android:pathPattern=".*\\.vpm" />
+                <data android:scheme="file" android:pathPattern=".*\\.vpm" />
+                <data android:pathSuffix=".vpm" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
             <!-- 插件只从应用内的插件管理页安装，不声明 .koreplugin 的打开方式。 -->
             <!-- DocumentsUI 经常不给 content:// 文件提供扩展名，只提供通用 MIME。 -->
@@ -159,6 +171,20 @@
             android:name=".node.projects.NodeProjectForegroundService"
             android:exported="false"
             android:stopWithTask="false" />
+
+        <!-- 影视＋ VPM 模块的 VPN 宿主：模块不注册 Service，同一宿主同时一个会话 -->
+        <service
+            android:name=".bootstrap.VpmVpnService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted|specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="VPN tunnel for VPM module traffic" />
+        </service>
 
         <!-- DLNA 投屏用的 UPnP 服务（core 里的实现） -->
         <service

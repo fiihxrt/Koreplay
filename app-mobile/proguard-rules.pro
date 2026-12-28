@@ -287,6 +287,10 @@
 # 扩展插件：入口按名字反射加载，接入接口是本体与已发布扩展之间的稳定接口
 -keep class com.github.tvbox.osc.mobile.ext.*.PluginEntry { public <init>(); public *; }
 -keep class com.github.tvbox.osc.mobile.extension.** { *; }
+# 影视＋ VPM 模块 SDK：.vpm 的 dex 按原类名/方法名链接，绝不能混淆
+-keep class com.fongmi.** { *; }
+-keep class com.github.tvbox.osc.mobile.vpm.** { *; }
+-keep class com.github.tvbox.osc.mobile.bootstrap.VpmVpnService { *; }
 
 # Released UI 1.0.12 calls these host methods even when the current UI no longer does.
 -keep class kotlin.ranges.IntRange {

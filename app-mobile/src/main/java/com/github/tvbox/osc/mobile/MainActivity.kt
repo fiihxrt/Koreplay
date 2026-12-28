@@ -187,6 +187,13 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
             extraBufferCapacity = 8,
         )
         val externalScriptUris = _externalScriptUris.asSharedFlow()
+
+        private val _externalVpmUris = MutableSharedFlow<List<Uri>>(
+            replay = 1,
+            extraBufferCapacity = 8,
+        )
+        /** 文件管理器点 .vpm 打开的文件，走 VPM 同一安装确认流程 */
+        val externalVpmUris = _externalVpmUris.asSharedFlow()
     }
 
     /** Compose 的虚拟详情页承接 TV 独立 DetailActivity 的 finish 语义。 */
@@ -243,7 +250,8 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
             if (savedInstanceState?.getBoolean("host-manager") == true) showPluginManager(savedInstanceState.getBoolean("host-market")) else showFileBrowser()
             return
         }
-        val importsScript = publishExternalScriptIntent(intent)
+        val importsVpm = publishExternalVpmIntent(intent)
+        val importsScript = if (importsVpm) true else publishExternalScriptIntent(intent)
         if (savedInstanceState == null && !importsScript) publishExternalPushIntent(intent)
         // Compose installs its own callbacks after this one. This callback is the
         // fallback for a back press at the root screen, where finishing is valid.
@@ -280,7 +288,8 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
         super.onNewIntent(intent)
         setIntent(intent)
         if (dispatchDeepLink(intent)) return
-        val importsScript = publishExternalScriptIntent(intent)
+        val importsVpm = publishExternalVpmIntent(intent)
+        val importsScript = if (importsVpm) true else publishExternalScriptIntent(intent)
         if (!importsScript) publishExternalPushIntent(intent)
     }
 
@@ -589,6 +598,37 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
         }
         if (uris.isNotEmpty()) _externalScriptUris.tryEmit(uris.distinct())
         return uris.isNotEmpty()
+    }
+
+    private fun publishExternalVpmIntent(intent: Intent): Boolean {
+        if (intent.action != Intent.ACTION_VIEW) return false
+        val uris = ArrayList<Uri>()
+        intent.data?.let { if (isVpmUri(it)) uris += it }
+        val stream = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        if (stream != null && isVpmUri(stream)) uris += stream
+        if (uris.isNotEmpty()) _externalVpmUris.tryEmit(uris.distinct())
+        return uris.isNotEmpty()
+    }
+
+    private fun isVpmUri(uri: Uri): Boolean {
+        val path = uri.path.orEmpty().lowercase()
+        if (path.endsWith(".vpm")) return true
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull()
+        return name?.lowercase()?.endsWith(".vpm") == true
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (com.github.tvbox.osc.mobile.vpm.VpmVpnAuth.onActivityResult(requestCode, resultCode)) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        runCatching { com.github.tvbox.osc.mobile.vpm.VpmRuntime.onTrimMemory(level) }
     }
 
     private fun isScriptUri(uri: Uri): Boolean {
