@@ -50,7 +50,7 @@ import java.util.zip.ZipInputStream
  * 打开/连接 GD VPN 时按 ABI 从咱们市场仓下载 zip、sha256 校验后
  * 缓存 filesDir/gdvpn-core/<版本>/，更新本体不重复下载。
  * classes.jar（234KB）留本体，System.load 下载的 libbox.so 后
- * go.Seq 的 loadLibrary("box") 命中已加载库。
+ * go.Seq 的 loadLibrary("box") 已 patch 跳过，靠已 load 的库注册 JNI；proguard 整包 keep go/libbox 防 R8 裁剪 native 回调。
  * PlatformInterface 写法适配 sing-box-for-android（GPL-3.0）：
  * openTun 交给 GdVpnService（bootstrap 包），其余平台能力在此实现。
  * 内部模式不开 TUN：mixed 入站 + 壳子代理指向它（GdVpnApi 同步）。
