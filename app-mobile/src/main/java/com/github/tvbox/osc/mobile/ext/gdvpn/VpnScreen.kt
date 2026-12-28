@@ -285,6 +285,9 @@ class VpnBridge(
     fun deleteSub(id: String) = GdVpnApi.deleteSub(id)
 
     @JavascriptInterface
+    fun renameSub(id: String, name: String) = GdVpnApi.renameSub(id, name)
+
+    @JavascriptInterface
     fun setSetting(key: String, value: Boolean) = GdVpnApi.setSetting(key, value)
 
     @JavascriptInterface

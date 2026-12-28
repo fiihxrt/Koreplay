@@ -214,6 +214,22 @@ object GdVpnApi {
         GdVpnCore.log("删除订阅")
     }
 
+    /** 订阅改名：名字存 Hawk 订阅表，更新订阅不覆盖自定义名。 */
+    fun renameSub(id: String, name: String) {
+        val value = name.trim()
+        if (value.isEmpty()) return
+        val subs = GdVpnStore.subs()
+        for (i in 0 until subs.length()) {
+            val sub = subs.optJSONObject(i) ?: continue
+            if (sub.optString("id") == id) {
+                sub.put("name", value).put("customName", true)
+                GdVpnStore.saveSubs(subs)
+                GdVpnCore.log("订阅改名 → $value")
+                return
+            }
+        }
+    }
+
     private fun subNameFromUrl(url: String, index: Int): String {
         val host = runCatching { URL(url).host }.getOrNull().orEmpty()
         return if (host.isBlank()) "订阅 ${index + 1}" else host

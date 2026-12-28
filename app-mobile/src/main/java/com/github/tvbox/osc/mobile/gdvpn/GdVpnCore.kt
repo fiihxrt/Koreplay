@@ -76,9 +76,9 @@ object GdVpnCore {
     // ---------- 核心按需下载 ----------
     const val CORE_VERSION = "v1.14.11"
     private val CORE_SHA = mapOf(
-        "arm64-v8a" to ("bc0bd452b5d7778d3fe8494908e2ea47099693d61b9961b7ecb2dd9adda400c6" to
+        "arm64-v8a" to ("e58a29941a79c818aca8a24747794b005114f7a3957b4b1282ea460f88c75b16" to
             "10a98212dbec0f1701c9f29c9d77cd94453fb9459eebeade9226b602a8c4e0b1"),
-        "armeabi-v7a" to ("5e90fc78519be5533ff38140d02390d1fcd704ea4e9e8a9d1a1fcda4c8a01755" to
+        "armeabi-v7a" to ("d7344891545f0482fcaafbf13caf17e66f6a29006ad55aeaf4c0c489b4d63e82" to
             "67342eedc6d72c1f573ff8da4a2e5bf52df225449051917fabd3e7ca6897f68a"),
     )
     @Volatile var coreReady: Boolean = false
@@ -147,7 +147,10 @@ object GdVpnCore {
         val abi = coreAbi()
         val (zipSha, soSha) = CORE_SHA[abi]
             ?: throw IllegalStateException("不支持的架构 $abi")
-        val url = "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/" +
+        // Kimura 23:34 定：只用猫源同款代理头一个源，不直连兜底。
+        // 钉 commit：代理对 main 路径缓存了旧 404，钉版实测 206。
+        val url = "https://gh-proxy.org/https://raw.githubusercontent.com/" +
+            "fiihxrt/Koreplay/62a33f08534df37791274ea33ea36d7a06493a59/" +
             "plugins-dist/libbox-$CORE_VERSION-$abi.zip"
         val dir = coreFile(context).parentFile.apply { mkdirs() }
         val zipFile = File(dir, "libbox.zip.tmp")
@@ -161,7 +164,7 @@ object GdVpnCore {
             conn.readTimeout = 60000
             conn.instanceFollowRedirects = true
             if (conn.responseCode != 200) {
-                throw IllegalStateException("核心下载失败 HTTP ${conn.responseCode}，检查网络后重试")
+                throw IllegalStateException("核心下载失败 HTTP ${conn.responseCode}（代理源），点重试再下")
             }
             val total = conn.contentLengthLong
             var done = 0L
