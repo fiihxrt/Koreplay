@@ -24,6 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.github.tvbox.osc.mobile.ui.download.OfflineDownloads
 import com.github.tvbox.osc.mobile.ui.player.BackgroundPlaybackService
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdBookshelfScreen
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfBridge
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfDomain
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfItem
 import com.orhanobut.hawk.Hawk
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,6 +67,7 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val port = remember { TingWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    var shelfItems by remember { mutableStateOf<List<GdShelfItem>?>(null) }
     // 保留的 WebView 回调重绑到当前组合，避免切回后历史回调失效（照 GD音乐）。
     SideEffect {
         GdTingKeepAlive.onHistoryChanged = { canGoBack = it }
@@ -98,6 +103,7 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 GdTingKeepAlive.retained?.let { old ->
                     (old.parent as? android.view.ViewGroup)?.removeView(old)
                     webView = old
+                    old.addJavascriptInterface(GdShelfBridge { shelfItems = it }, "GdShelf")
                     canGoBack = old.canGoBack()
                     old.onResume()
                     old.requestLayout()
@@ -107,11 +113,36 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 createTingWebView(ctx) { GdTingKeepAlive.onHistoryChanged?.invoke(it) }
                     .also { view ->
                         webView = view
+                    view.addJavascriptInterface(GdShelfBridge { shelfItems = it }, "GdShelf")
                         GdTingKeepAlive.attach(ctx.applicationContext, view)
                         view.loadUrl("http://127.0.0.1:$port/Ting/")
                     }
             },
         )
+        shelfItems?.let { items ->
+            GdBookshelfScreen(
+                domain = GdShelfDomain.Audio,
+                items = items,
+                onBack = {
+                    shelfItems = null
+                    webView?.evaluateJavascript("window.__gdShelfBack&&__gdShelfBack()", null)
+                },
+                onOpen = { item ->
+                    shelfItems = null
+                    webView?.evaluateJavascript(
+                        "window.__gdShelfOpen&&__gdShelfOpen(" + org.json.JSONObject.quote(item.key) + ")",
+                        null,
+                    )
+                },
+                onRemove = { item ->
+                    shelfItems = items.filter { it.key != item.key }
+                    webView?.evaluateJavascript(
+                        "window.__gdShelfRemove&&__gdShelfRemove(" + org.json.JSONObject.quote(item.key) + ")",
+                        null,
+                    )
+                },
+            )
+        }
     }
 }
 
@@ -180,7 +211,7 @@ private fun createTingWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.7"
+private const val PLUGIN_CACHE_VERSION = "1.0.8"
 
 private object TingWebServer {
     @Volatile private var port = 0

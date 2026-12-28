@@ -21,6 +21,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdBookshelfScreen
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfBridge
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfDomain
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfItem
 import com.orhanobut.hawk.Hawk
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -64,6 +68,7 @@ fun ComicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val port = remember { ComicWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    var shelfItems by remember { mutableStateOf<List<GdShelfItem>?>(null) }
     BackHandler(enabled = canGoBack || onBack != null) {
         val view = webView
         if (view != null && view.canGoBack()) {
@@ -81,10 +86,35 @@ fun ComicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             factory = { ctx ->
                 createComicWebView(ctx) { canGoBack = it }.also { view ->
                     webView = view
+                    view.addJavascriptInterface(GdShelfBridge { shelfItems = it }, "GdShelf")
                     view.loadUrl("http://127.0.0.1:$port/Comic/")
                 }
             },
         )
+        shelfItems?.let { items ->
+            GdBookshelfScreen(
+                domain = GdShelfDomain.Comic,
+                items = items,
+                onBack = {
+                    shelfItems = null
+                    webView?.evaluateJavascript("window.__gdShelfBack&&__gdShelfBack()", null)
+                },
+                onOpen = { item ->
+                    shelfItems = null
+                    webView?.evaluateJavascript(
+                        "window.__gdShelfOpen&&__gdShelfOpen(" + org.json.JSONObject.quote(item.key) + ")",
+                        null,
+                    )
+                },
+                onRemove = { item ->
+                    shelfItems = items.filter { it.key != item.key }
+                    webView?.evaluateJavascript(
+                        "window.__gdShelfRemove&&__gdShelfRemove(" + org.json.JSONObject.quote(item.key) + ")",
+                        null,
+                    )
+                },
+            )
+        }
     }
 }
 
@@ -152,7 +182,7 @@ private fun createComicWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.10"
+private const val PLUGIN_CACHE_VERSION = "1.0.11"
 
 private object ComicWebServer {
     @Volatile private var port = 0

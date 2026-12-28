@@ -21,6 +21,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdBookshelfScreen
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfBridge
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfDomain
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfItem
 import com.orhanobut.hawk.Hawk
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,6 +67,7 @@ fun NovelScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val port = remember { NovelWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    var shelfItems by remember { mutableStateOf<List<GdShelfItem>?>(null) }
     BackHandler(enabled = canGoBack || onBack != null) {
         val view = webView
         if (view != null && view.canGoBack()) {
@@ -79,10 +84,35 @@ fun NovelScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             factory = { ctx ->
                 createNovelWebView(ctx) { canGoBack = it }.also { view ->
                     webView = view
+                    view.addJavascriptInterface(GdShelfBridge { shelfItems = it }, "GdShelf")
                     view.loadUrl("http://127.0.0.1:$port/Novel/")
                 }
             },
         )
+        shelfItems?.let { items ->
+            GdBookshelfScreen(
+                domain = GdShelfDomain.Novel,
+                items = items,
+                onBack = {
+                    shelfItems = null
+                    webView?.evaluateJavascript("window.__gdShelfBack&&__gdShelfBack()", null)
+                },
+                onOpen = { item ->
+                    shelfItems = null
+                    webView?.evaluateJavascript(
+                        "window.__gdShelfOpen&&__gdShelfOpen(" + org.json.JSONObject.quote(item.key) + ")",
+                        null,
+                    )
+                },
+                onRemove = { item ->
+                    shelfItems = items.filter { it.key != item.key }
+                    webView?.evaluateJavascript(
+                        "window.__gdShelfRemove&&__gdShelfRemove(" + org.json.JSONObject.quote(item.key) + ")",
+                        null,
+                    )
+                },
+            )
+        }
     }
 }
 
@@ -150,7 +180,7 @@ private fun createNovelWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.5"
+private const val PLUGIN_CACHE_VERSION = "1.0.6"
 
 private object NovelWebServer {
     @Volatile private var port = 0
