@@ -158,24 +158,38 @@ object VpmRuntime {
          * 启动失败），codeCache 是宿主能给模块的最稳可执行位置；模块只认
          * environment.nativeDirectory()，路径变化对模块透明。
          */
+        @Synchronized
         fun nativeDirectory(): File {
             val source = File(pkgDir(), "lib/" + deviceAbiStatic())
             val context = appContext ?: return source
             val target = File(context.codeCacheDir, "vpm-native/${manifest.id}/" + deviceAbiStatic())
+            val files = source.listFiles()?.filter { it.isFile } ?: return source
+            var complete = true
             runCatching {
-                if (source.exists()) {
-                    target.mkdirs()
-                    source.listFiles()?.filter { it.isFile }?.forEach { file ->
-                        val out = File(target, file.name)
-                        if (!out.exists() || out.length() != file.length()) {
-                            file.copyTo(out, overwrite = true)
-                        }
-                        out.setExecutable(true, false)
-                        out.setReadable(true, false)
+                target.mkdirs()
+                for (file in files) {
+                    val out = File(target, file.name)
+                    if (!out.exists() || out.length() != file.length() ||
+                        out.lastModified() < file.lastModified()
+                    ) {
+                        // 原子拷贝：先写临时文件校验长度再改名，避免并发/中断截断内核
+                        val tmp = File(target, file.name + ".tmp")
+                        file.copyTo(tmp, overwrite = true)
+                        check(tmp.length() == file.length()) { "native copy truncated ${file.name}" }
+                        if (out.exists()) out.delete()
+                        check(tmp.renameTo(out)) { "native rename failed ${file.name}" }
+                        out.setLastModified(file.lastModified())
                     }
+                    out.setExecutable(true, false)
+                    out.setReadable(true, false)
+                    if (out.length() != file.length()) complete = false
                 }
-            }.onFailure { Log.w(TAG, "sync native ${manifest.id} failed", it) }
-            return if (target.exists()) target else source
+            }.onFailure {
+                complete = false
+                Log.w(TAG, "sync native ${manifest.id} failed, fallback to pkg dir", it)
+            }
+            // 同步不完整不返回半成品目录，回退包内目录（协议定义的激活包位置）
+            return if (complete && target.exists()) target else source
         }
         fun iconFile(): File? {
             if (manifest.icon.isEmpty() || manifest.icon.startsWith("http")) return null
@@ -371,6 +385,11 @@ object VpmRuntime {
                     if (!coldStart) {
                         runCatching { entry.onEnable() }
                             .onFailure { Log.e(TAG, "onEnable ${module.manifest.id}", it) }
+                        // proxy 模块重新启用靠 onProxyEnabled 恢复引擎（Mihomo 只重写此回调）
+                        if (module.manifest.hasKind("proxy")) {
+                            runCatching { entry.onProxyEnabled() }
+                                .onFailure { Log.e(TAG, "onProxyEnabled ${module.manifest.id}", it) }
+                        }
                     }
                 }
                 if (hostReady && !module.hostReadySent) {
@@ -468,8 +487,11 @@ object VpmRuntime {
                 throw IllegalStateException("原生库 ${lib.name} 架构不符 e_machine=$machine")
             }
             if (isPieExecutable(lib)) continue
-            runCatching { System.load(lib.absolutePath) }
-                .onFailure { Log.w(TAG, "preload ${lib.name} failed", it) }
+            // 不在宿主类加载器 System.load 模块 JNI 库：模块自己 System.load 同一文件时
+            // 会因「already loaded in another classloader」抛 UnsatisfiedLinkError
+            // （Mihomo bridge 真机实测：通用文案「内核启动失败」即此非 IOException）。
+            // 只做 ELF 架构校验，加载交给模块自己的类加载器（DexClassLoader 已带 nativeDir）。
+            Log.i(TAG, "native lib checked ${lib.name} (load left to module)")
         }
     }
 

@@ -723,9 +723,25 @@ private fun VpmPageSessionHost(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val activity = remember(context) { context as? Activity }
+    // ModalBottomSheet 在 Dialog 窗口里，LocalContext 是 ContextThemeWrapper 包装层，
+    // 直接 as? Activity 必为 null（真机 sheet 误报「模块未启用或已卸载」根因），
+    // 须穿透 ContextWrapper 找 Activity（照 HuijingScreen/MobileRoot 现成写法）。
+    val activity = remember(context) {
+        var ctx: android.content.Context? = context
+        var found: Activity? = null
+        while (ctx != null && found == null) {
+            if (ctx is Activity) found = ctx
+            else ctx = (ctx as? android.content.ContextWrapper)?.baseContext
+        }
+        found
+    }
     val module = VpmRuntime.module(session.moduleId)
     if (activity == null || module == null || !module.enabled) {
+        android.util.Log.w(
+            "VpmScreens",
+            "page host blocked module=${session.moduleId} route=${session.route} " +
+                "activity=${activity != null} moduleFound=${module != null} enabled=${module?.enabled}",
+        )
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("模块未启用或已卸载")
         }
