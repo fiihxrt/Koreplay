@@ -156,9 +156,6 @@ private fun createVpnWebView(
         textZoom = 100
         cacheMode = WebSettings.LOAD_NO_CACHE
         mediaPlaybackRequiresUserGesture = false
-        // 插件页直连不带本地 Referer（GD刷刷 1.0.5 教训）
-        @Suppress("DEPRECATION")
-        setAppCacheEnabled(false)
     }
     webViewClient = WebViewClient()
     webChromeClient = object : WebChromeClient() {
