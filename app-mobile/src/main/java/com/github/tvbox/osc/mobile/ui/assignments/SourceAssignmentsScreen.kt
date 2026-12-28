@@ -97,17 +97,17 @@ private val AssignmentTabs = listOf(
  */
 @Composable
 fun SpecialSourceAssignmentsScreen(onBack: () -> Unit) {
-    SourceAssignmentsScreen(initialKind = AssignmentKind.SHORT, onBack = onBack)
+    SourceAssignmentsTabsScreen(initialKind = AssignmentKind.SHORT, onBack = onBack)
 }
 
 /** 旧五条单类路由保留内部入口：打开统一页并预选对应页签。 */
 @Composable
 fun SourceAssignmentsScreen(kind: AssignmentKind, onBack: () -> Unit) {
-    SourceAssignmentsScreen(initialKind = kind, onBack = onBack)
+    SourceAssignmentsTabsScreen(initialKind = kind, onBack = onBack)
 }
 
 @Composable
-private fun SourceAssignmentsScreen(initialKind: AssignmentKind, onBack: () -> Unit) {
+private fun SourceAssignmentsTabsScreen(initialKind: AssignmentKind, onBack: () -> Unit) {
     val revision by SourceAssignments.sourceRevision.collectAsStateWithLifecycle()
     val dramaRevision by com.github.tvbox.osc.mobile.data.shortdrama.ShortDramaRepository
         .sourceRevision.collectAsStateWithLifecycle()
