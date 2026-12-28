@@ -296,7 +296,6 @@ fun VpmManagerScreen(
                         "模块注册的站源",
                         modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp),
                         style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onBackground,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
@@ -958,6 +957,7 @@ private fun VpmPageSessionHost(
                 Text(
                     currentPage?.title()?.takeIf { it.isNotBlank() } ?: module.manifest.name,
                     style = MaterialTheme.typography.titleMedium,
+                    color = scheme.onBackground,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
