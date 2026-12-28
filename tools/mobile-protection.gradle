@@ -282,6 +282,8 @@ abstract class SealMobileApk extends DefaultTask {
 
     static String capability(String path) {
         if (path ==~ /lib\/[^\/]+\/libandroidx\.graphics\.path\.so/) return 'ui'
+        // GD VPN 内核 libbox.so 留本体（sing-box 官方 gomobile 库）
+        if (path ==~ /lib\/[^\/]+\/libbox\.so/) return 'host'
         if (path.startsWith('assets/dexopt/') || path.startsWith('assets/licenses/')) return 'host'
         // Icon fonts must live in the host APK: theme icons are font glyphs, and
         // dynamically mounted plugin assets can fail to resolve after a plugin
