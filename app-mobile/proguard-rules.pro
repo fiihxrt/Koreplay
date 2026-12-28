@@ -316,3 +316,7 @@
 -keep class androidx.media3.exoplayer.** { *; }
 -keep class xyz.doikki.videoplayer.exo.** { *; }
 -keep class com.github.tvbox.osc.player.Exo** { *; }
+
+# VPM 模块用 core library desugaring 编译，运行时从宿主加载 j$ 类；
+# 宿主自身不引用，R8 会整包裁掉，必须整包保留。
+-keep class j$.** { *; }

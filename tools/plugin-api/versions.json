@@ -1,12 +1,12 @@
 {
   "hostApi": 1,
-  "hostVersion": "1.0.43",
+  "hostVersion": "1.0.44",
   "plugins": {
     "ui": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.67",
-        "armeabi-v7a": "1.0.67"
+        "arm64-v8a": "1.0.68",
+        "armeabi-v7a": "1.0.68"
       }
     },
     "java": {
