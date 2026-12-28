@@ -180,7 +180,7 @@ private fun createTingWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.5"
+private const val PLUGIN_CACHE_VERSION = "1.0.7"
 
 private object TingWebServer {
     @Volatile private var port = 0
@@ -517,9 +517,25 @@ private object TingWebServer {
         respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
     }
 
+    /** 错误透传映射：不裸报 IP/端口，接口没选/没响应给明确中文提示。 */
+    private fun friendlyError(e: Throwable): String {
+        val s = e.message ?: e.javaClass.simpleName
+        return when {
+            s.contains("Failed to connect", true) || s.contains("ConnectException", true) ||
+                s.contains("Connection refused", true) || s.contains("127.0.0.1") ||
+                s.contains("localhost", true) ->
+                "连接失败（当前接口或源站没响应），请确认接口已选好、网络正常后重试"
+            s.contains("timed out", true) || s.contains("timeout", true) ->
+                "源站连接超时，请稍后重试"
+            s.contains("Unable to resolve host", true) || s.contains("UnknownHost", true) ->
+                "源站连接失败，请检查网络后重试"
+            else -> s.replace(Regex("""\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"""), "源站")
+        }
+    }
+
     private fun fail(out: OutputStream, e: Throwable) {
         val json = JSONObject().put("ok", false)
-            .put("error", e.message ?: e.javaClass.simpleName)
+            .put("error", friendlyError(e))
         respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
     }
 

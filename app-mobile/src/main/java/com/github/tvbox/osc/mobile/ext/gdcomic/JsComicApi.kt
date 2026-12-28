@@ -2,38 +2,21 @@ package com.github.tvbox.osc.mobile.ext.gdcomic
 
 import com.github.tvbox.osc.mobile.data.assignments.AssignmentKind
 import com.github.tvbox.osc.mobile.data.assignments.SourceAssignments
+import com.github.tvbox.osc.mobile.extension.PluginSpiderBridge
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
- * 漫画源归类（[画] 自动识别 + 手动归类）的 JS 猫源数据层：归类名单以壳子
+ * 漫画源归类（[画] 自动识别 + 手动归类）数据层：归类名单以壳子
  * SourceAssignments 为准（与设置页「漫画源归类」同一份），抽屉里与内置源并列；
- * 数据照汇璟调猫包 spider 的写法，
- * POST 127.0.0.1:36987/spider/{key}/3/home|category|search|detail|play。
+ * 数据走本体 PluginSpiderBridge 统一通道（当前接口 Py/猫源/在线都支持，
+ * 不再写死猫包端口）。
  * detail 章节取 vod_play_from/vod_play_url（集名$集id，# 分隔，多线 $$$ 分隔，
  * 取第一条有集的线，flag 编进章节 id）；play 页图按字段优先级解析：
  * pics/images/pages 数组 > url 数组 > url 字符串（分隔符拼接/单图）。
  * 拿不到页图抛明确错误，不假装有图。
  */
 object JsComicApi {
-
-    private fun postJson(url: String, body: JSONObject): JSONObject {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8_000
-        conn.readTimeout = 60_000
-        conn.requestMethod = "POST"
-        conn.doOutput = true
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        val code = conn.responseCode
-        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-        if (code !in 200..299) throw IllegalStateException("JS源请求失败 HTTP $code")
-        return JSONObject(text)
-    }
-
 
     data class JsSource(val key: String, val name: String)
     data class JsBook(
@@ -45,8 +28,10 @@ object JsComicApi {
     private val MARKS = listOf("[画]", "[漫]", "[说]", "[书]", "[听]", "[音]")
 
     /** 抽屉里与内置源并列的归类漫画源。 */
-    fun sources(): List<JsSource> =
-        runCatching { SourceAssignments.sources(AssignmentKind.COMIC) }
+    fun sources(): List<JsSource> {
+        // 进插件先拉起当前接口再列源；未选接口抛中文提示给 HTML
+        PluginSpiderBridge.ensureInterfaceLoaded()
+        return runCatching { SourceAssignments.sources(AssignmentKind.COMIC) }
             .getOrDefault(emptyList())
             .filter { it.key.isNotEmpty() }
             .map { bean ->
@@ -54,22 +39,28 @@ object JsComicApi {
                 for (mark in MARKS) name = name.replace(mark, "")
                 JsSource(bean.key, name.trim().ifEmpty { bean.key })
             }
-
-    private fun spider(key: String, route: String, body: JSONObject): JSONObject = try {
-        postJson("http://127.0.0.1:36987/spider/$key/3/$route", body)
-    } catch (e: Exception) {
-        throw IllegalStateException("JS漫画源 $route 失败（猫源未运行？）：${e.message}")
     }
 
-    private fun parseBooks(arr: JSONArray?): List<JsBook> {
+    private fun spider(key: String, route: String, body: JSONObject): JSONObject =
+        PluginSpiderBridge.call(key, route, body)
+
+    /**
+     * 存量追更/历史条目的 id 可能带旧本地端口（如 7788）的绝对地址：
+     * 剥掉本地 origin 只留路径，详情/页图按当前接口重拉；
+     * 非本地地址原样。封面走 PluginSpiderBridge.absUrl 归一化。
+     */
+    private fun normalizeLocal(u: String): String =
+        u.replace(Regex("""^https?://(127\.0\.0\.1|localhost)(:\d+)?(?=/)"""), "")
+
+    private fun parseBooks(key: String, arr: JSONArray?): List<JsBook> {
         if (arr == null) return emptyList()
         return List(arr.length()) { i ->
             val o = arr.optJSONObject(i) ?: JSONObject()
             JsBook(
-                id = o.optString("vod_id"),
+                id = normalizeLocal(o.optString("vod_id")),
                 title = o.optString("vod_name"),
                 author = o.optString("vod_actor").ifEmpty { o.optString("vod_director") },
-                cover = absCat(o.optString("vod_pic")),
+                cover = absCat(key, o.optString("vod_pic")),
                 latest = o.optString("vod_remarks"),
                 category = o.optString("type_name").ifEmpty { o.optString("vod_class") },
             )
@@ -84,7 +75,7 @@ object JsComicApi {
             val o = classes.optJSONObject(i) ?: JSONObject()
             o.optString("type_id") to o.optString("type_name")
         }.filter { it.first.isNotEmpty() && it.second.isNotEmpty() }
-        var books = parseBooks(json.optJSONArray("list"))
+        var books = parseBooks(key, json.optJSONArray("list"))
         // TVBox home 常只回分类不回列表：取第一个分类的列表当主页，不假装有数据
         if (books.isEmpty() && cats.isNotEmpty()) {
             books = runCatching { category(key, cats.first().first, 1) }.getOrDefault(emptyList())
@@ -100,7 +91,7 @@ object JsComicApi {
                 .put("pg", page).put("page", page)
                 .put("extend", JSONObject()).put("filter", JSONObject()),
         )
-        return parseBooks(json.optJSONArray("list"))
+        return parseBooks(key, json.optJSONArray("list"))
     }
 
     fun search(key: String, keyword: String): List<JsBook> {
@@ -109,7 +100,7 @@ object JsComicApi {
             JSONObject().put("wd", keyword).put("keyword", keyword)
                 .put("key", keyword).put("quick", false).put("pg", 1),
         )
-        return parseBooks(json.optJSONArray("list"))
+        return parseBooks(key, json.optJSONArray("list"))
     }
 
     data class JsDetail(
@@ -118,17 +109,12 @@ object JsComicApi {
     )
 
     fun detail(sourceKey: String, vodId: String): JsDetail {
-        val json = try {
-            postJson(
-                "http://127.0.0.1:36987/spider/$sourceKey/3/detail",
-                JSONObject().put("id", vodId),
-            )
-        } catch (e: Exception) {
-            throw IllegalStateException("JS漫画源详情失败（猫源未运行？）：${e.message}")
-        }
+        val json = PluginSpiderBridge.call(
+            sourceKey, "detail", JSONObject().put("id", normalizeLocal(vodId)),
+        )
         val vod = json.optJSONArray("list")?.optJSONObject(0) ?: json
         val title = vod.optString("vod_name")
-        if (title.isEmpty()) throw IllegalStateException("JS漫画源详情无标题")
+        if (title.isEmpty()) throw IllegalStateException("漫画源详情无标题")
         val flags = vod.optString("vod_play_from").split("$$$")
         val lines = vod.optString("vod_play_url").split("$$$")
         var chapters: List<Pair<String, String>> = emptyList()
@@ -145,10 +131,10 @@ object JsComicApi {
             }
             if (eps.isNotEmpty()) { chapters = eps; break }
         }
-        if (chapters.isEmpty()) throw IllegalStateException("JS漫画源详情无章节")
+        if (chapters.isEmpty()) throw IllegalStateException("漫画源详情无章节")
         return JsDetail(
             title = title,
-            cover = vod.optString("vod_pic"),
+            cover = absCat(sourceKey, vod.optString("vod_pic")),
             author = vod.optString("vod_actor").ifEmpty { vod.optString("vod_director") },
             intro = vod.optString("vod_content"),
             chapters = chapters,
@@ -158,22 +144,18 @@ object JsComicApi {
     fun pages(sourceKey: String, chapterId: String): List<String> {
         val flag = chapterId.substringBefore("\u0001", "")
         val epId = chapterId.substringAfter("\u0001", chapterId)
-        val json = try {
-            postJson(
-                "http://127.0.0.1:36987/spider/$sourceKey/3/play",
-                JSONObject().put("flag", flag).put("id", epId),
-            )
-        } catch (e: Exception) {
-            throw IllegalStateException("JS漫画源取页图失败（猫源未运行？）：${e.message}")
-        }
-        val images = parseImages(json)
+        val json = PluginSpiderBridge.call(
+            sourceKey, "play",
+            JSONObject().put("flag", flag).put("id", normalizeLocal(epId)),
+        )
+        val images = parseImages(sourceKey, json)
         if (images.isEmpty()) {
-            throw IllegalStateException("JS漫画源 play 未返回页图（url/pics/images/pages 都没有可用图片）")
+            throw IllegalStateException("漫画源 play 未返回页图（url/pics/images/pages 都没有可用图片）")
         }
         return images
     }
 
-    private fun parseImages(json: JSONObject): List<String> {
+    private fun parseImages(key: String, json: JSONObject): List<String> {
         // drpy/TVBox 漫画源正牌形态：url = "pics://图1&&图2"（或 comic://）
         val rawUrl = json.optString("url").trim()
         if (rawUrl.startsWith("pics://") || rawUrl.startsWith("comic://")) {
@@ -184,7 +166,7 @@ object JsComicApi {
                 if (arr == null) emptyList()
                 else (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }
             } else rest.split("&&").map { it.trim() }.filter { it.isNotEmpty() }
-            if (list.isNotEmpty()) return list.map(::absCat)
+            if (list.isNotEmpty()) return list.map { absCat(key, it) }
         }
         if (json.optInt("parse", 0) == 1) {
             throw IllegalStateException("该源 play 只返回网页地址、需嗅探，阅读器无法直接取页图")
@@ -204,7 +186,7 @@ object JsComicApi {
                 else -> emptyList()
             }
             val imgs = list.filter(::looksLikeImage)
-            if (imgs.isNotEmpty()) return imgs.map(::absCat)
+            if (imgs.isNotEmpty()) return imgs.map { absCat(key, it) }
         }
         val urlNode = json.opt("url")
         val urls = when (urlNode) {
@@ -215,7 +197,7 @@ object JsComicApi {
         }
         // TVBox 多档 url 数组是标签/地址交错；漫画页图数组则全是图片。
         val imgs = urls.filter(::looksLikeImage)
-        return imgs.map(::absCat)
+        return imgs.map { absCat(key, it) }
     }
 
     private fun splitUrls(s: String): List<String> =
@@ -225,6 +207,5 @@ object JsComicApi {
         (u.startsWith("http") || u.startsWith("/")) &&
             !Regex("\\.(html?|php|aspx?)(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(u)
 
-    private fun absCat(u: String): String =
-        if (u.startsWith("/")) "http://127.0.0.1:36987$u" else u
+    private fun absCat(key: String, u: String): String = PluginSpiderBridge.absUrl(key, u)
 }

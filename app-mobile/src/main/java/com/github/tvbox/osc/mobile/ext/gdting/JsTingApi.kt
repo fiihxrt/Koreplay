@@ -1,20 +1,16 @@
 package com.github.tvbox.osc.mobile.ext.gdting
 
-import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.mobile.data.assignments.AssignmentKind
 import com.github.tvbox.osc.mobile.data.assignments.SourceAssignments
+import com.github.tvbox.osc.mobile.extension.PluginSpiderBridge
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * 归类听书源数据层：读壳子 SourceAssignments.sources(AUDIO)
- * （[听] 前缀/category/genre 自动识别 + 手动归类，与抽屉里酷我/懒人并列，
- * 归类几个多几个），数据走猫包本地 spider（照 JsComicApi/HuijingApi 写法）：
- * POST 127.0.0.1:36987/spider/{key}/3/home|category|search|detail|play。
- * ext 可引用 host 类的先例：TingScreen 已引用 BackgroundPlaybackService、
- * zhuiju 引用 TmdbStore；新符号的契约门在构建时校验，升版时绑定 minHost。
+ * （[听]/[书] 前缀自动识别 + 手动归类，与抽屉里酷我/懒人并列，
+ * 归类几个多几个），数据走本体 PluginSpiderBridge 统一通道
+ * （当前接口 Py/猫源/在线都支持，不再写死猫包端口）。
  *
  * 返回统一归一化 JSON 给 HTML：书目 {vodId,title,cover,narrator,remarks,
  * intro,cat}，详情带全部线路 lines[{flag,eps[{name,id}]}]（线路真切换），
@@ -24,45 +20,17 @@ object JsTingApi {
 
     data class CatSource(val key: String, val name: String, val type: Int)
 
-    fun sources(): List<CatSource> =
-        SourceAssignments.sources(AssignmentKind.AUDIO)
+    fun sources(): List<CatSource> {
+        // 进插件先拉起当前接口再列源；未选接口抛中文提示给 HTML
+        PluginSpiderBridge.ensureInterfaceLoaded()
+        return SourceAssignments.sources(AssignmentKind.AUDIO)
             .map { CatSource(it.key, it.name, it.type) }
-
-    private fun checkSpider(key: String) {
-        val source = ApiConfig.get().getSource(key)
-        if (source != null && source.type != 3) {
-            throw IllegalStateException(
-                "「${source.name}」不是猫源 JS 源（type=${source.type}），GD听书暂只支持猫源听书源",
-            )
-        }
     }
 
-    private fun postJson(key: String, action: String, body: JSONObject): JSONObject {
-        checkSpider(key)
-        val conn = URL("http://127.0.0.1:36987/spider/$key/3/$action")
-            .openConnection() as HttpURLConnection
-        conn.connectTimeout = 8_000
-        conn.readTimeout = 60_000
-        conn.requestMethod = "POST"
-        conn.doOutput = true
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        val code = conn.responseCode
-        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-        if (code !in 200..299) {
-            throw IllegalStateException("猫源 $action 请求失败 HTTP $code（猫源接口开着么）")
-        }
-        return runCatching { JSONObject(text) }.getOrElse {
-            throw IllegalStateException("猫源 $action 返回不是 JSON")
-        }
-    }
+    private fun postJson(key: String, action: String, body: JSONObject): JSONObject =
+        PluginSpiderBridge.call(key, action, body)
 
-    private fun absCat(u: String): String = when {
-        u.startsWith("//") -> "https:$u"
-        u.startsWith("/") -> "http://127.0.0.1:36987$u"
-        else -> u
-    }
+    private fun absCat(key: String, u: String): String = PluginSpiderBridge.absUrl(key, u)
 
     private fun stripHtml(s: String): String = s
         .replace(Regex("(?i)<br\\s*/?>"), "\n")
@@ -70,14 +38,14 @@ object JsTingApi {
         .replace("&nbsp;", " ").replace("&amp;", "&")
         .trim()
 
-    private fun bookJson(vod: JSONObject): JSONObject? {
+    private fun bookJson(key: String, vod: JSONObject): JSONObject? {
         val id = vod.optString("vod_id").ifEmpty { vod.optString("id") }
         val title = vod.optString("vod_name").ifEmpty { vod.optString("name") }
         if (id.isEmpty() || title.isEmpty()) return null
         return JSONObject()
             .put("vodId", id)
             .put("title", title)
-            .put("cover", absCat(vod.optString("vod_pic")))
+            .put("cover", absCat(key, vod.optString("vod_pic")))
             .put(
                 "narrator",
                 vod.optString("vod_actor").ifEmpty { vod.optString("vod_director") },
@@ -90,11 +58,11 @@ object JsTingApi {
             )
     }
 
-    private fun books(arr: JSONArray?): JSONArray {
+    private fun books(key: String, arr: JSONArray?): JSONArray {
         val out = JSONArray()
         if (arr == null) return out
         for (i in 0 until arr.length()) {
-            arr.optJSONObject(i)?.let { bookJson(it)?.let(out::put) }
+            arr.optJSONObject(i)?.let { bookJson(key, it)?.let(out::put) }
         }
         return out
     }
@@ -114,11 +82,11 @@ object JsTingApi {
                 }
             }
         }
-        var list = books(json.optJSONArray("list"))
+        var list = books(key, json.optJSONArray("list"))
         if (list.length() == 0) {
             // 部分 spider home 只回分类、推荐在 homeVod（照汇璟红果写法兜底）
             runCatching { postJson(key, "homeVod", JSONObject()) }
-                .onSuccess { list = books(it.optJSONArray("list")) }
+                .onSuccess { list = books(key, it.optJSONArray("list")) }
         }
         return JSONObject().put("cats", cats).put("list", list)
     }
@@ -131,7 +99,7 @@ object JsTingApi {
                 .put("pg", page).put("page", page).put("extend", JSONObject()),
         )
         return JSONObject()
-            .put("list", books(json.optJSONArray("list")))
+            .put("list", books(key, json.optJSONArray("list")))
             .put("page", json.optInt("page", page))
             .put("pagecount", json.optInt("pagecount", page))
     }
@@ -143,7 +111,7 @@ object JsTingApi {
                 .put("pg", page).put("page", page).put("quick", false),
         )
         return JSONObject()
-            .put("list", books(json.optJSONArray("list")))
+            .put("list", books(key, json.optJSONArray("list")))
             .put("page", json.optInt("page", page))
             .put("pagecount", json.optInt("pagecount", page))
     }
@@ -153,7 +121,7 @@ object JsTingApi {
         val json = postJson(key, "detail", JSONObject().put("id", vodId))
         val vod = json.optJSONArray("list")?.optJSONObject(0) ?: json
         val title = vod.optString("vod_name")
-        if (title.isEmpty()) throw IllegalStateException("猫源听书详情无标题")
+        if (title.isEmpty()) throw IllegalStateException("听书源详情无标题")
         val flags = vod.optString("vod_play_from").split("$$$")
         val lines = vod.optString("vod_play_url").split("$$$")
         val outLines = JSONArray()
@@ -177,10 +145,10 @@ object JsTingApi {
                 outLines.put(JSONObject().put("flag", flag).put("eps", eps))
             }
         }
-        if (outLines.length() == 0) throw IllegalStateException("猫源听书详情无集数")
+        if (outLines.length() == 0) throw IllegalStateException("听书源详情无集数")
         return JSONObject()
             .put("title", title)
-            .put("cover", absCat(vod.optString("vod_pic")))
+            .put("cover", absCat(key, vod.optString("vod_pic")))
             .put(
                 "author",
                 vod.optString("vod_actor").ifEmpty { vod.optString("vod_director") },
@@ -212,7 +180,7 @@ object JsTingApi {
                     for (i in items.indices step 2) {
                         urls.put(
                             JSONObject().put("label", items[i])
-                                .put("url", absCat(items[i + 1])),
+                                .put("url", absCat(key, items[i + 1])),
                         )
                     }
                 } else {
@@ -220,20 +188,20 @@ object JsTingApi {
                         urls.put(
                             JSONObject()
                                 .put("label", if (items.size > 1) "档${i + 1}" else "默认")
-                                .put("url", absCat(u)),
+                                .put("url", absCat(key, u)),
                         )
                     }
                 }
             }
             is String -> if (node.isNotBlank()) {
-                urls.put(JSONObject().put("label", "默认").put("url", absCat(node.trim())))
+                urls.put(JSONObject().put("label", "默认").put("url", absCat(key, node.trim())))
             }
         }
         if (urls.length() == 0) {
             if (json.optInt("parse", 0) == 1) {
                 throw IllegalStateException("该源 play 只返回网页地址、需嗅探，听书无法直接播放")
             }
-            throw IllegalStateException("猫源听书 play 未返回播放地址")
+            throw IllegalStateException("听书源 play 未返回播放地址")
         }
         val headers = when (val h = json.opt("header")) {
             is JSONObject -> h

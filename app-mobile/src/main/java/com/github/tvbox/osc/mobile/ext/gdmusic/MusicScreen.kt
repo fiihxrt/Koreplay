@@ -72,7 +72,7 @@ import kotlinx.coroutines.delay
  * 3. 返回逐级退：有 WebView 历史（播放页/详情/子页）先 goBack，
  *    没有历史才交壳子退出（照 GD音乐返回规矩）。
  * 4. 本地服务重写：线程池并发、流式转发（网盘歌单 stream 不再整文件
- *    读进内存）、未知路由原样转猫包本地服务 1344（web 用到的接口全通），
+ *    读进内存）、未知路由原样转当前猫源接口（web 用到的接口全通），
  *    猫包没开时网易/汽水转发本地直连兜底、网盘歌单明确报不可用不假装。
  * 5. 插件升版清 WebView 缓存，避免旧版 app.js/index 缓存残留。
  */
@@ -261,7 +261,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.22"
+private const val PLUGIN_CACHE_VERSION = "1.0.23"
 
 /**
  * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
@@ -549,8 +549,8 @@ private object AmWebServer {
             path.startsWith("/spider/panpl/") && queryOf(rawPath)["fileId"]?.startsWith("js:") == true ->
                 jsStream(out, rawPath, headers)
             path.startsWith("/spider/panpl/") -> forwardCat(out, method, rawPath, headers, body)
-            // 其余 web 用到的路由原样转猫包 1344，全对齐 web；
-            // 猫包没开才 404，不假装有数据。
+            // 其余 web 用到的路由原样转当前猫源接口，全对齐 web；
+            // 当前接口不是猫源才 404，不假装有数据。
             else -> if (!forwardCat(out, method, rawPath, headers, body, quiet = true)) {
                 respond(out, 404, "text/plain", "not found".toByteArray())
             }
@@ -600,7 +600,7 @@ private object AmWebServer {
     /**
      * 音乐源归类：app.js 原件不动，尾部追加——[音]/手动归类源进右上角
      * 平台下拉与六平台并列，切过去主页分类=源分类、列表/搜索/详情/
-     * 播放走猫源接口，点歌用 AQ.play 进原播放页，歌词源有才显；
+     * 播放走当前接口，点歌用 AQ.play 进原播放页，歌词源有才显；
      * pending 直达播放。失败 toast 提示，不假播放。
      */
     private fun appJsWithPending(): ByteArray {
@@ -632,8 +632,8 @@ private object AmWebServer {
             ;(function () {
               /* [音]/手动归类音乐源：app.js 原件不动，尾部追加。
                  右上角平台下拉与 QQ/网易/酷我/酷狗/咪咕/汽水并列（几个多几个，
-                 无归类源不加行）；切过去主页分类=猫源 spider home class，列表/
-                 搜索/详情/播放走猫源接口，点歌进现有播放页（歌词三行/波浪进度/
+                 无归类源不加行）；切过去主页分类=源 home class，列表/
+                 搜索/详情/播放走当前接口，点歌进现有播放页（歌词三行/波浪进度/
                  返回喜欢音质定时切源底栏全是原页）；歌词源有才显、没有清掉跨站
                  匹配不假显；pending 直达播放。 */
               var sources = [], active = null; /* {key,name} */
@@ -794,7 +794,7 @@ private object AmWebServer {
                     else if (cats.length) { curCat = cats[0]; loadCategory(1); }
                     else renderHome("该源主页无分类无列表");
                   })
-                  .catch(function (e) { renderHome("加载失败：" + e.message + "（猫源开着么）"); });
+                  .catch(function (e) { renderHome("加载失败：" + e.message"); });
                 toast("已切换至 " + shortName(src.name));
               }
               function exitSource() {
@@ -931,7 +931,7 @@ private object AmWebServer {
                 if (mini) setTimeout(function () { mini.click(); }, 120);
               }
 
-              /* ---------- 搜索：JS 源时走猫源 search ---------- */
+              /* ---------- 搜索：归类源时走当前接口 search ---------- */
               var searchTimer = 0;
               function runSearch() {
                 if (!active) return;
@@ -1297,9 +1297,11 @@ private object AmWebServer {
     }
 
     /**
-     * 转给猫包本地服务 127.0.0.1:1344（网盘歌单/转发接口都在那，
-     * 1344 是转发小服务、其余路径原样转主服务）。
-     * 流式透传：网盘 stream 大文件不整读进内存，Range 原样带过去。
+     * 转给当前猫源接口的 website 服务（网盘歌单/转发接口都在那）：
+     * 地址取本体桥的当前 Node 接口实际服务地址，不再写死 1344；
+     * 当前接口不是猫源（Py/在线）时明确中文提示，quiet 时回 false
+     * 让上层直连兜底。流式透传：网盘 stream 大文件不整读进内存，
+     * Range 原样带过去。
      */
     private fun forwardCat(
         out: OutputStream,
@@ -1309,8 +1311,20 @@ private object AmWebServer {
         body: ByteArray,
         quiet: Boolean = false,
     ): Boolean {
+        val base = runCatching {
+            com.github.tvbox.osc.mobile.extension.PluginSpiderBridge.ensureNodeBase()
+        }.getOrDefault("")
+        if (base.isEmpty()) {
+            if (!quiet) {
+                val json = JSONObject()
+                    .put("ok", false)
+                    .put("error", "网盘歌单需要猫源接口，当前接口不是猫源，请切换到猫源接口后再打开")
+                respond(out, 503, "application/json; charset=utf-8", json.toString().toByteArray())
+            }
+            return false
+        }
         return try {
-            val conn = URL("http://127.0.0.1:1344$rawPath").openConnection() as HttpURLConnection
+            val conn = URL("$base$rawPath").openConnection() as HttpURLConnection
             conn.connectTimeout = 3_000
             conn.readTimeout = 60_000
             conn.instanceFollowRedirects = false
@@ -1327,7 +1341,7 @@ private object AmWebServer {
             if (!quiet) {
                 val json = JSONObject()
                     .put("ok", false)
-                    .put("error", "猫包本地服务未开，网盘歌单不可用")
+                    .put("error", "猫源接口没响应，网盘歌单不可用，请确认接口已选好后重试")
                 respond(out, 503, "application/json; charset=utf-8", json.toString().toByteArray())
             }
             false

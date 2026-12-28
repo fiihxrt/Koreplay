@@ -195,7 +195,7 @@ private fun createShuaWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.20"
+private const val PLUGIN_CACHE_VERSION = "1.0.21"
 
 
 private object ShuaWebServer {
@@ -347,30 +347,27 @@ private object ShuaWebServer {
     }
 
 
-    /** 红果猫包 spider POST 转发（127.0.0.1:36987，依赖猫源接口开着）。 */
+    /**
+     * 归类短剧/红果 spider 调用：HTML 只传 /spider/{key}/3/{method} 路径，
+     * 这里解析后走本体 PluginSpiderBridge 统一通道（当前接口
+     * Py/猫源/在线都支持，不再写死猫包端口转发）。
+     */
     private fun apiPost(out: OutputStream, query: Map<String, String>, body: ByteArray) {
         val target = query["u"] ?: ""
-        if (target.isEmpty()) { fail(out, IllegalStateException("缺少 u")); return }
-        var lastError: Throwable? = null
-        for (attempt in 0..1) {
-            try {
-                val conn = URL(target).openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"; conn.doOutput = true
-                conn.connectTimeout = 15_000; conn.readTimeout = 90_000
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body) }
-                val code = conn.responseCode
-                val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
-                if (code >= 400) throw IllegalStateException("HTTP $code 猫源接口")
-                ok(out, JSONObject().put("data", JSONObject(text)))
-                return
-            } catch (e: Throwable) {
-                lastError = e
-                if (attempt < 1) Thread.sleep(1000)
-            }
+        val m = Regex("""^/spider/([^/]+)/3/([A-Za-z]+)$""").find(target)
+        if (m == null) {
+            fail(out, IllegalStateException("请求路径不对，请更新插件后重试"))
+            return
         }
-        fail(out, lastError ?: IllegalStateException("猫源接口没响应，先打开猫源"))
+        runCatching {
+            val reqBody = if (body.isEmpty()) JSONObject()
+                else runCatching { JSONObject(String(body, Charsets.UTF_8)) }
+                    .getOrDefault(JSONObject())
+            val data = com.github.tvbox.osc.mobile.extension.PluginSpiderBridge.call(
+                m.groupValues[1], m.groupValues[2], reqBody,
+            )
+            ok(out, JSONObject().put("data", data))
+        }.onFailure { fail(out, it) }
     }
 
 
@@ -413,6 +410,10 @@ private object ShuaWebServer {
      * 未必导出，故反射调用不编译期引用；host 没有时回空（抽屉不加假行）。
      */
     private fun jsSources(out: OutputStream) {
+        // 进插件先拉起当前接口再列源；未选接口回中文提示
+        runCatching {
+            com.github.tvbox.osc.mobile.extension.PluginSpiderBridge.ensureInterfaceLoaded()
+        }.onFailure { fail(out, it); return }
         val arr = org.json.JSONArray()
         runCatching {
             val holder = Class.forName(

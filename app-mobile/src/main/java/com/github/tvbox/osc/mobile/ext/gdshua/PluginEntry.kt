@@ -13,8 +13,9 @@ import com.github.tvbox.osc.mobile.extension.SettingsEntry
  * GD刷刷：定版 HTML 转插件源，不重写 UI。
  * 底栏「刷刷」整页 WebView 打开打包的 HTML（竖屏全屏上下滑、底栏推荐/
  * 剧场/源切换/历史/我的照原生、红果刷短剧看全集刷集、抖音刷短视频），
- * 数据层真实源在 HTML 里，红果走猫包 hongguo_kore 本地 spider(36987，
- * 依赖猫源接口开着)，抖音走汇璟游客 feed，取页走插件本地服务转发。
+ * 数据层真实源在 HTML 里，红果/归类短剧走本体 PluginSpiderBridge
+ * 统一通道（当前接口 Py/猫源/在线都支持），抖音走汇璟游客 feed，
+ * 取页走插件本地服务转发。
  */
 class PluginEntry : MobileExtension {
     override fun register(registry: ExtensionRegistry) {

@@ -2,17 +2,18 @@ package com.github.tvbox.osc.mobile.ext.gdnovel
 
 import com.github.tvbox.osc.mobile.data.assignments.AssignmentKind
 import com.github.tvbox.osc.mobile.data.assignments.SourceAssignments
+import com.github.tvbox.osc.mobile.extension.PluginSpiderBridge
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 小说源归类（[说] 自动识别 + 手动归类）的 JS 猫源数据层：
+ * 小说源归类（[说] 自动识别 + 手动归类）数据层：
  * 归类名单以壳子 SourceAssignments 为准（与设置页「小说源归类」同一份），
  * 再剔除同时被归类为听书（[书]）的源——听书源绝不进 GD小说抽屉与聚合搜索。
- * 数据走猫包本地 spider：POST 127.0.0.1:36987/spider/{key}/3/home|category|search|detail|play
- * （照 GD漫画 JsComicApi / 汇璟调猫包 spider 的写法）。
+ * 数据走本体 PluginSpiderBridge 统一通道（当前接口 Py/猫源/在线都支持，
+ * 不再写死猫包端口）。
  * detail 章节取 vod_play_from/vod_play_url（章名$章id，# 分隔，多线 $$$ 分隔，
  * 取第一条有章的线，flag 编进章节 id）；play 正文按 content/text/txt 字段 >
  * url（novel:// 正文 / 纯文本 / http 文本页）解析，拿不到抛明确错误，不假装有正文。
@@ -36,6 +37,8 @@ object JsNovelApi {
 
     /** 抽屉里与内置 5 源并列的归类小说源（听书归类一律剔除）。 */
     fun sources(): List<JsSource> {
+        // 进插件先拉起当前接口再列源；未选接口抛中文提示给 HTML
+        PluginSpiderBridge.ensureInterfaceLoaded()
         val audioKeys = runCatching {
             SourceAssignments.sources(AssignmentKind.AUDIO).map { it.key }.toSet()
         }.getOrDefault(emptySet())
@@ -49,28 +52,10 @@ object JsNovelApi {
             }
     }
 
-    private fun postJson(url: String, body: JSONObject): JSONObject {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8_000
-        conn.readTimeout = 60_000
-        conn.requestMethod = "POST"
-        conn.doOutput = true
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        val code = conn.responseCode
-        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-        if (code !in 200..299) throw IllegalStateException("JS源请求失败 HTTP $code")
-        return JSONObject(text)
-    }
+    private fun spider(key: String, route: String, body: JSONObject): JSONObject =
+        PluginSpiderBridge.call(key, route, body)
 
-    private fun spider(key: String, route: String, body: JSONObject): JSONObject = try {
-        postJson("http://127.0.0.1:36987/spider/$key/3/$route", body)
-    } catch (e: Exception) {
-        throw IllegalStateException("JS小说源 $route 失败（猫源未运行？）：${e.message}")
-    }
-
-    private fun parseBooks(arr: JSONArray?): List<JsBook> {
+    private fun parseBooks(key: String, arr: JSONArray?): List<JsBook> {
         if (arr == null) return emptyList()
         return List(arr.length()) { i ->
             val o = arr.optJSONObject(i) ?: JSONObject()
@@ -78,7 +63,7 @@ object JsNovelApi {
                 id = o.optString("vod_id"),
                 title = o.optString("vod_name"),
                 author = o.optString("vod_actor").ifEmpty { o.optString("vod_director") },
-                cover = absCat(o.optString("vod_pic")),
+                cover = absCat(key, o.optString("vod_pic")),
                 latest = o.optString("vod_remarks"),
                 category = o.optString("type_name").ifEmpty { o.optString("vod_class") },
             )
@@ -93,7 +78,7 @@ object JsNovelApi {
             val o = classes.optJSONObject(i) ?: JSONObject()
             o.optString("type_id") to o.optString("type_name")
         }.filter { it.first.isNotEmpty() && it.second.isNotEmpty() }
-        var books = parseBooks(json.optJSONArray("list"))
+        var books = parseBooks(key, json.optJSONArray("list"))
         // TVBox home 常只回分类不回列表：取第一个分类的列表当主页，不假装有数据
         if (books.isEmpty() && cats.isNotEmpty()) {
             books = runCatching { category(key, cats.first().first, 1) }.getOrDefault(emptyList())
@@ -109,7 +94,7 @@ object JsNovelApi {
                 .put("pg", page).put("page", page)
                 .put("extend", JSONObject()).put("filter", JSONObject()),
         )
-        return parseBooks(json.optJSONArray("list"))
+        return parseBooks(key, json.optJSONArray("list"))
     }
 
     fun search(key: String, keyword: String): List<JsBook> {
@@ -118,14 +103,14 @@ object JsNovelApi {
             JSONObject().put("wd", keyword).put("keyword", keyword)
                 .put("key", keyword).put("quick", false).put("pg", 1),
         )
-        return parseBooks(json.optJSONArray("list"))
+        return parseBooks(key, json.optJSONArray("list"))
     }
 
     fun detail(key: String, vodId: String): JsDetail {
         val json = spider(key, "detail", JSONObject().put("id", vodId))
         val vod = json.optJSONArray("list")?.optJSONObject(0) ?: json
         val title = vod.optString("vod_name")
-        if (title.isEmpty()) throw IllegalStateException("JS小说源详情无标题")
+        if (title.isEmpty()) throw IllegalStateException("小说源详情无标题")
         val flags = vod.optString("vod_play_from").split("$$$")
         val lines = vod.optString("vod_play_url").split("$$$")
         var chapters: List<Pair<String, String>> = emptyList()
@@ -142,10 +127,10 @@ object JsNovelApi {
             }
             if (eps.isNotEmpty()) { chapters = eps; break }
         }
-        if (chapters.isEmpty()) throw IllegalStateException("JS小说源详情无章节")
+        if (chapters.isEmpty()) throw IllegalStateException("小说源详情无章节")
         return JsDetail(
             title = title,
-            cover = absCat(vod.optString("vod_pic")),
+            cover = absCat(key, vod.optString("vod_pic")),
             author = vod.optString("vod_actor").ifEmpty { vod.optString("vod_director") },
             intro = stripHtml(vod.optString("vod_content")),
             category = vod.optString("type_name").ifEmpty { vod.optString("vod_class") },
@@ -161,9 +146,9 @@ object JsNovelApi {
             key, "play",
             JSONObject().put("flag", flag).put("id", epId),
         )
-        val paragraphs = parseContent(json)
+        val paragraphs = parseContent(key, json)
         if (paragraphs.isEmpty()) {
-            throw IllegalStateException("JS小说源 play 未返回正文（content/text/url 都没有可用正文）")
+            throw IllegalStateException("小说源 play 未返回正文（content/text/url 都没有可用正文）")
         }
         return JsChapter(
             title = json.optString("title").ifEmpty { json.optString("name") },
@@ -172,7 +157,7 @@ object JsNovelApi {
     }
 
     /** play 正文解析：content/text/txt/body 字段优先，其次 url 形态。 */
-    private fun parseContent(json: JSONObject): List<String> {
+    private fun parseContent(key: String, json: JSONObject): List<String> {
         for (field in listOf("content", "text", "txt", "body", "data")) {
             val node = json.opt(field) ?: continue
             val paras = when (node) {
@@ -217,7 +202,7 @@ object JsNovelApi {
                 continue
             }
             if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("/")) {
-                val paras = fetchTextPage(absCat(u), json.optJSONObject("header"))
+                val paras = fetchTextPage(absCat(key, u).ifEmpty { u }, json.optJSONObject("header"))
                 if (paras.isNotEmpty()) return paras
                 continue
             }
@@ -247,7 +232,7 @@ object JsNovelApi {
             }
         }
         val code = conn.responseCode
-        if (code !in 200..299) throw IllegalStateException("JS小说源正文页 HTTP $code")
+        if (code !in 200..299) throw IllegalStateException("小说源正文页 HTTP $code")
         val type = (conn.contentType ?: "").lowercase()
         if (type.startsWith("audio/") || type.startsWith("video/") ||
             type.startsWith("image/") || type.contains("octet-stream")
@@ -289,6 +274,5 @@ object JsNovelApi {
         .replace("&lt;", "<").replace("&gt;", ">")
         .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
 
-    private fun absCat(u: String): String =
-        if (u.startsWith("/")) "http://127.0.0.1:36987$u" else u
+    private fun absCat(key: String, u: String): String = PluginSpiderBridge.absUrl(key, u)
 }

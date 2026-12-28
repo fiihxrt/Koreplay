@@ -94,10 +94,10 @@ object GdComicApi {
         val r = try {
             getRaw(url, headers, referer)
         } catch (e: Exception) {
-            throw IllegalStateException("${source.label}请求失败：${e.message ?: e.javaClass.simpleName}（$url）", e)
+            throw IllegalStateException("${source.label}请求失败，请检查网络或切换漫画源后重试", e)
         }
         if (r.code !in 200..299) {
-            throw IllegalStateException("${source.label}请求失败：HTTP ${r.code}（$url）")
+            throw IllegalStateException("${source.label}请求失败（HTTP ${r.code}），请稍后重试")
         }
         return r
     }
@@ -951,34 +951,38 @@ object GdComicApi {
         return images
     }
 
-    // ---------- 鸭鸭漫画（猫包 gn-gy 路由：光鸭「漫画」文件夹，需猫源运行+光鸭已登录） ----------
+    // ---------- 鸭鸭漫画（猫包 gn-gy 路由：光鸭「漫画」文件夹，需当前接口是猫源+光鸭已登录） ----------
 
-    private val YAYA_ORIGINS = listOf("http://127.0.0.1:8888", "http://127.0.0.1:36987")
-
-    /** 调猫包 gn-gy JSON 接口：信封 {code,data}，code!=0 抛明确错误。8888 不通退 36987。 */
+    /**
+     * 调猫包 gn-gy JSON 接口：地址取本体桥的当前 Node 接口实际服务地址
+     * （进插件自动拉起），不再写死 8888/36987；当前接口不是猫源
+     * （Py/在线）给明确中文提示。信封 {code,data}，code!=0 抛明确错误。
+     */
     private suspend fun yayaGet(path: String): Pair<String, JSONObject> {
-        var lastErr = ""
-        for (origin in YAYA_ORIGINS) {
-            try {
-                val r = getRaw("$origin/spider/mymovie/3/gn-gy$path")
-                if (r.code !in 200..299) { lastErr = "HTTP ${r.code}"; continue }
-                val json = JSONObject(r.body)
-                val code = json.optInt("code", -1)
-                if (code != 0) {
-                    val msg = json.optString("msg").ifEmpty { "code=$code" }
-                    throw IllegalStateException(
-                        if (code == 401) "鸭鸭漫画：光鸭未登录，请先在猫源里扫码登录光鸭"
-                        else "鸭鸭漫画请求失败：$msg"
-                    )
-                }
-                return origin to (json.optJSONObject("data") ?: JSONObject())
-            } catch (e: IllegalStateException) {
-                throw e
-            } catch (e: Exception) {
-                lastErr = e.message ?: e.javaClass.simpleName
-            }
+        val origin = withContext(Dispatchers.IO) {
+            runCatching {
+                com.github.tvbox.osc.mobile.extension.PluginSpiderBridge.ensureNodeBase()
+            }.getOrDefault("")
         }
-        throw IllegalStateException("鸭鸭漫画不可用：猫源包未运行或未加载（$lastErr）")
+        if (origin.isEmpty()) {
+            throw IllegalStateException(
+                "鸭鸭漫画需要猫源接口（光鸭漫画库），当前接口不是猫源，请切换到猫源接口后再打开，或在抽屉里切到其它漫画源",
+            )
+        }
+        val r = getRaw("$origin/spider/mymovie/3/gn-gy$path")
+        if (r.code !in 200..299) {
+            throw IllegalStateException("鸭鸭漫画请求失败（HTTP ${r.code}），请确认猫源接口与光鸭登录后重试")
+        }
+        val json = JSONObject(r.body)
+        val code = json.optInt("code", -1)
+        if (code != 0) {
+            val msg = json.optString("msg").ifEmpty { "code=$code" }
+            throw IllegalStateException(
+                if (code == 401) "鸭鸭漫画：光鸭未登录，请先在猫源里扫码登录光鸭"
+                else "鸭鸭漫画请求失败：$msg"
+            )
+        }
+        return origin to (json.optJSONObject("data") ?: JSONObject())
     }
 
     private suspend fun yayaList(keyword: String): List<GdComic> {
