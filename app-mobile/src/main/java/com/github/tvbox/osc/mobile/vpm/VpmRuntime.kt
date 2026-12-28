@@ -120,6 +120,9 @@ object VpmRuntime {
         return modules.values.singleOrNull { it.enabled }
     }
 
+    /** 宿主级 Context（VPM host prefs 用，不经模块隔离）。 */
+    fun hostContext(): Context? = appContext
+
     private fun rootDir(): File = File(appContext!!.filesDir, "vpm/modules")
     private fun prefs(): SharedPreferences =
         appContext!!.getSharedPreferences("vpm_runtime", Context.MODE_PRIVATE)
@@ -359,6 +362,10 @@ object VpmRuntime {
                         if (foreground) runCatching { entry.onHostForeground() }
                     }
                 }
+                // PR#23 移植①：重新启用通知 onProxyEnabled，冷启动/启用后按
+                // resumeInternal 意愿通知 onProxySettingsChanged 拉起内部代理。
+                if (coldStart) VpmProxy.notifyResumeIfWanted(module)
+                else VpmProxy.onModuleEnabled(module)
                 bump()
             } catch (error: Throwable) {
                 module.loadError = error.message ?: "模块加载失败"
