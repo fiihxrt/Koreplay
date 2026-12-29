@@ -292,7 +292,7 @@ internal object StationMusicJs {
       'border:none;border-radius:999px;padding:8px 16px;margin:6px 0 10px;cursor:pointer;' +
       'font-size:14px;font-weight:600;background:' + (liked ? "#fa2d48" : "var(--fill)") +
       ';color:' + (liked ? "#fff" : "var(--label)") + '">' +
-      (liked ? "♥ 已喜欢" : "♡ 喜欢") + "</button>" +
+      (liked ? "<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="vertical-align:-3px"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg> 已喜欢" : "<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="vertical-align:-3px"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg> 喜欢") + "</button>" +
       lineTabs + '<div id="gdJsSongs"></div></div>';
     scroll.querySelectorAll("[data-gdline]").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -324,7 +324,7 @@ internal object StationMusicJs {
         '<button type="button" class="gdJsSongFav" aria-label="喜欢" ' +
         'style="border:none;background:none;font-size:18px;cursor:pointer;padding:4px 2px;' +
         'color:' + (isFavSong(song) ? "#fa2d48" : "var(--label-3)") + '">' +
-        (isFavSong(song) ? "♥" : "♡") + "</button></div>";
+        "<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="vertical-align:-3px"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>" + "</button></div>";
       var img = el.querySelector(".song-art");
       img.onerror = function () { img.style.visibility = "hidden"; };
       if (song.cover) img.src = song.cover; else img.style.visibility = "hidden";
