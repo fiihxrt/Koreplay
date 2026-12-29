@@ -281,18 +281,25 @@ internal object StationMusicJs {
             '" data-gdline="' + i + '">' + esc(l.flag || ("线路" + (i + 1))) + "</button>";
         }).join("") + "</div>";
     }
+    var heartSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
     scroll.innerHTML =
-      '<div class="sec"><div class="sec-head">' +
-      '<div class="sec-title" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(detail.title) + "</div>" +
-      '<button class="sec-link" id="gdJsPlayAll" style="flex:none;white-space:nowrap">播放全部</button></div>' +
-      '<div class="empty" style="padding:4px 0;text-align:left">' +
-      esc([detail.kind, detail.artist, songs.length + "首"].filter(Boolean).join(" · ")) +
-      "</div>" +
+      '<div class="sec">' +
+      (detail.cover ? '<img src="' + esc(detail.cover) + '" referrerpolicy="no-referrer" ' +
+        'style="width:100%;aspect-ratio:1;max-height:340px;object-fit:cover;border-radius:18px" ' +
+        'onerror="this.style.display=\'none\'" />' : "") +
+      '<div style="font-size:24px;font-weight:800;margin:14px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+      esc(detail.title) + "</div>" +
+      '<div style="color:var(--label-2);font-size:14px;margin-bottom:12px">' +
+      esc([detail.kind, detail.artist, "共" + songs.length + "首"].filter(Boolean).join(" · ")) + "</div>" +
+      '<div style="display:flex;gap:10px;margin-bottom:14px">' +
       '<button type="button" id="gdJsFavPl" style="display:inline-flex;align-items:center;gap:6px;' +
-      'border:none;border-radius:999px;padding:8px 16px;margin:6px 0 10px;cursor:pointer;' +
-      'font-size:14px;font-weight:600;background:' + (liked ? "#fa2d48" : "var(--fill)") +
-      ';color:' + (liked ? "#fff" : "var(--label)") + '">' +
-      (liked ? "<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="vertical-align:-3px"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg> 已喜欢" : "<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="vertical-align:-3px"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg> 喜欢") + "</button>" +
+      'border:none;border-radius:999px;padding:10px 18px;cursor:pointer;font-size:15px;font-weight:600;' +
+      'background:' + (liked ? "#fa2d48" : "var(--fill)") + ';color:' + (liked ? "#fff" : "var(--label)") + '">' +
+      heartSvg + (liked ? " 已喜欢" : " 喜欢") + "</button>" +
+      '<button type="button" id="gdJsPlayAll" style="flex:1;border:none;border-radius:999px;' +
+      'padding:10px 18px;cursor:pointer;font-size:15px;font-weight:700;background:#fa2d48;color:#fff">播放全部</button>' +
+      '<button type="button" id="gdJsShuffle" style="border:none;border-radius:999px;' +
+      'padding:10px 18px;cursor:pointer;font-size:15px;font-weight:600;background:var(--fill);color:var(--label)">随机</button></div>' +
       lineTabs + '<div id="gdJsSongs"></div></div>';
     scroll.querySelectorAll("[data-gdline]").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -307,6 +314,11 @@ internal object StationMusicJs {
     });
     document.getElementById("gdJsPlayAll").addEventListener("click", function () {
       if (songs.length) playSongs(songs[0], songs);
+    });
+    document.getElementById("gdJsShuffle").addEventListener("click", function () {
+      if (!songs.length) return;
+      var shuffled = songs.slice().sort(function () { return Math.random() - 0.5; });
+      playSongs(shuffled[0], shuffled);
     });
     var listEl = document.getElementById("gdJsSongs");
     if (!songs.length) {
