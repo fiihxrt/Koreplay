@@ -285,7 +285,7 @@ internal object StationMusicJs {
     scroll.innerHTML =
       '<div class="sec">' +
       (detail.cover ? '<img src="' + esc(detail.cover) + '" referrerpolicy="no-referrer" ' +
-        'style="width:100%;aspect-ratio:1;max-height:340px;object-fit:cover;border-radius:18px" ' +
+        'style="width:100%;aspect-ratio:3/4;max-height:440px;object-fit:cover;border-radius:18px" ' +
         'onerror="this.style.display=\'none\'" />' : "") +
       '<div style="font-size:24px;font-weight:800;margin:14px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
       esc(detail.title) + "</div>" +
