@@ -2,7 +2,7 @@ package com.github.tvbox.osc.mobile.ext.gdmusic
 
 /**
  * [音] 站源注入层：app.js 原件不动，尾部追加。
- * GD音乐本身保持原样；站源歌曲列表/播放页按钮/播放菜单/收藏列表/
+ * GD音乐本身保持原样；站源歌曲列表/播放页按钮/播放菜单/歌单列表/
  * 音架入口只在站源模式出现。音架走原生唱片架 GdShelf 桥。
  */
 internal object StationMusicJs {
@@ -11,7 +11,7 @@ internal object StationMusicJs {
   /* [音] 站源：GD音乐本身不动，只在站源模式注入。
      点条目 pending 直达歌曲列表（歌单/专辑详情），点歌进现有播放页；
      站源播放页加：歌词刷新旁音架入口、左边三点播放菜单（照听书
-     menu-sheet 四项）、下一曲右边三横改收藏列表。
+     menu-sheet 四项）、下一曲右边三横开歌单列表（当前队列：单曲一首/播放全部整个歌单，不要收藏列表）。
      音架=点喜欢收藏的歌曲/歌单/专辑（原生唱片架，GdShelf 桥）。
      取链走网盘歌单同款 _pan 代理通道，队列/下一首原逻辑全通。 */
   var detail = null; /* {key,sourceName,vodId,title,cover,artist,kind,lines,lineIdx} */
@@ -19,6 +19,7 @@ internal object StationMusicJs {
   var detailBox = null, sheetBox = null;
   var playCache = {}; /* songId -> {url,lyric,qualities,headers} */
   var lyricSongId = "", lyricLines = null, lyricObserver = null;
+  var expectedQueue = null; /* 当前队列来源：单曲=[一首]，播放全部/随机=整个歌单 */
 
   function get(u) {
     return fetch(u).then(function (r) { return r.json(); })
@@ -40,7 +41,7 @@ internal object StationMusicJs {
       ? window.AQ.S.queue[window.AQ.S.idx] : null;
   }
   function isStation(song) { return !!(song && song._jsKey); }
-  function keyOf(song) { return (song.songmid || song.id || "") + "|" + (song.name || ""); }
+  function keyOf(song) { return (song.songmid || song.id || "") + "|" + cleanSong(song.name || "").name; }
   function absCover(u) {
     u = String(u || "");
     if (u && u.charAt(0) === "/") return location.origin + u;
@@ -99,7 +100,7 @@ internal object StationMusicJs {
     var items = [];
     favPlaylists().forEach(function (pl) {
       items.push({
-        key: "pl:" + pl.key, title: pl.title, author: pl.artist || "",
+        key: "pl:" + pl.key, title: cleanTitle(pl.title || "", pl.artist || ""), author: pl.artist || "",
         cover: absCover(pl.cover),
         meta: (pl.kind || "歌单") + (pl.count ? " · " + pl.count + "首" : "")
       });
@@ -116,8 +117,9 @@ internal object StationMusicJs {
     var fav = (window.AQ && window.AQ.S && window.AQ.S.fav) || [];
     fav.forEach(function (song) {
       items.push({
-        key: "song:" + keyOf(song), title: song.name || "",
-        author: song.artist || "", cover: songCoverOf(song), meta: "歌曲"
+        key: "song:" + keyOf(song), title: cleanSong(song.name || "").name,
+        author: song.artist || cleanSong(song.name || "").artist,
+        cover: songCoverOf(song), meta: "歌曲"
       });
     });
     return items;
@@ -135,7 +137,7 @@ internal object StationMusicJs {
     if (key.indexOf("song:") === 0) {
       var fav = (window.AQ && window.AQ.S && window.AQ.S.fav) || [];
       var song = fav.filter(function (x) { return "song:" + keyOf(x) === key; })[0];
-      if (song && window.AQ.play) { window.AQ.play(song, fav.slice()); openPlayer(); }
+      if (song) playSongs(song, [song]);
       return;
     }
     if (key.indexOf("pl:") === 0) {
@@ -210,6 +212,9 @@ internal object StationMusicJs {
       var rest = t.slice(a.length).trim();
       if (rest && rest.indexOf(a) >= 0) t = rest;
     }
+    /* 无歌手字段时也去重：「林俊杰 林俊杰歌曲」->「林俊杰歌曲」 */
+    var dup = t.match(/^(.+?)\s+\1(歌曲.*)$/) || t.match(/^(.{2,}?)\1(歌曲.*)$/);
+    if (dup) t = dup[1] + dup[2];
     return t;
   }
   function fmtDur(x) {
@@ -304,29 +309,41 @@ internal object StationMusicJs {
     detailOpen = false;
     if (detailBox) detailBox.style.display = "none";
   }
+  function applyDetail(key, sourceName, vodId, name, pic, d) {
+    detail = {
+      key: key, sourceName: sourceName || key, vodId: vodId,
+      title: cleanTitle(d.title || name || "", d.artist || ""),
+      cover: d.cover || pic || "",
+      artist: d.artist || "", lines: d.lines || [], lineIdx: 0,
+      kind: d.artist ? "专辑" : "歌单"
+    };
+    renderDetail();
+  }
   function openDetail(key, sourceName, vodId, name, pic) {
     var box = ensureDetailBox();
     detailOpen = true;
     box.classList.remove("scrolled");
     box.style.display = "flex";
+    /* 先出头图骨架（站源海报+标题），不等详情回来整页白等 */
     box.innerHTML = detailHeroHtml(cleanTitle(name || ""), "", pic || "", "") +
       '<div class="detail-load-tip">加载中…</div></div>';
     bindDetailChrome();
+    /* 上次真数据缓存先渲染，源详情回来再刷新（不假填） */
+    var cacheKey = "gd_jsdetail_" + key + "|" + vodId;
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem(cacheKey) || "null"); } catch (e) {}
+    if (cached && cached.lines && cached.lines.length) {
+      applyDetail(key, sourceName, vodId, name, pic, cached);
+    }
     get("/Music/jsdetail?key=" + encodeURIComponent(key) +
       "&id=" + encodeURIComponent(vodId))
       .then(function (d) {
+        try { localStorage.setItem(cacheKey, JSON.stringify(d)); } catch (e) {}
         if (!detailOpen) return;
-        detail = {
-          key: key, sourceName: sourceName || key, vodId: vodId,
-          title: cleanTitle(d.title || name || "", d.artist || ""),
-          cover: d.cover || pic || "",
-          artist: d.artist || "", lines: d.lines || [], lineIdx: 0,
-          kind: d.artist ? "专辑" : "歌单"
-        };
-        renderDetail();
+        applyDetail(key, sourceName, vodId, name, pic, d);
       })
       .catch(function (e) {
-        if (!detailOpen) return;
+        if (!detailOpen || cached) return;
         var tip = box.querySelector(".detail-load-tip");
         if (tip) tip.textContent = "详情加载失败：" + e.message;
       });
@@ -338,7 +355,16 @@ internal object StationMusicJs {
     var liked = isFavPlaylist(detail.key, detail.vodId);
     var oldScroll = document.getElementById("gdJsDetailScroll");
     var keepTop = oldScroll ? oldScroll.scrollTop : 0;
-    var sub = [detail.kind, detail.artist, "共 " + songs.length + " 首"]
+    var subArtist = detail.artist || "";
+    if (!subArtist && songs.length) {
+      var cnt = {}, best = "", bestN = 0;
+      songs.forEach(function (x) {
+        if (x.artist) { cnt[x.artist] = (cnt[x.artist] || 0) + 1;
+          if (cnt[x.artist] > bestN) { bestN = cnt[x.artist]; best = x.artist; } }
+      });
+      if (bestN >= Math.ceil(songs.length / 2)) subArtist = best;
+    }
+    var sub = [detail.kind, subArtist, "共 " + songs.length + " 首"]
       .filter(Boolean).join(" · ");
     var actions =
       '<div class="detail-actions">' +
@@ -407,7 +433,7 @@ internal object StationMusicJs {
       if (song.cover) img.src = song.cover; else img.style.visibility = "hidden";
       el.querySelector(".detail-song-name").textContent = song.name;
       el.querySelector(".detail-song-sub").textContent = song.artist || "";
-      el.addEventListener("click", function () { playSongs(song, songs); });
+      el.addEventListener("click", function () { playSongs(song, [song]); });
       el.querySelector(".detail-song-like").addEventListener("click", function (e) {
         e.stopPropagation();
         var now = toggleFavSong(song);
@@ -418,7 +444,8 @@ internal object StationMusicJs {
     });
   }
   function playSongs(song, songs) {
-    if (window.AQ && window.AQ.play) window.AQ.play(song, songs);
+    expectedQueue = (songs || [song]).slice();
+    if (window.AQ && window.AQ.play) window.AQ.play(song, expectedQueue.slice());
     openPlayer();
   }
   function openPlayer() {
@@ -434,7 +461,7 @@ internal object StationMusicJs {
     }
   }
 
-  /* ---------- 播放菜单 / 收藏列表 / 锁屏（照听书 sheet） ---------- */
+  /* ---------- 播放菜单 / 歌单列表 / 锁屏（照听书 sheet） ---------- */
   function ensureSheet() {
     if (sheetBox) return sheetBox;
     var style = document.createElement("style");
@@ -603,37 +630,52 @@ internal object StationMusicJs {
       }).catch(function () {});
     });
   }
-  function openFavList() {
-    openSheet("fav", "收藏列表", function (opts) {
-      var items = shelfItems();
-      if (!items.length) {
-        optRow(opts, "还没有收藏", "点喜欢收藏歌曲/歌单/专辑", false, function () {});
+  function openQueueList() {
+    /* 三横=歌单列表（当前队列），不要收藏列表；收藏只走音架。
+       单曲播放队列只有一首，播放全部/随机队列是整个歌单。 */
+    var queue = (window.AQ && window.AQ.S && window.AQ.S.queue) || [];
+    var curIdx = window.AQ && window.AQ.S ? window.AQ.S.idx : -1;
+    openSheet("queue", "歌单列表", function (opts) {
+      if (!queue.length) {
+        optRow(opts, "歌单是空的", "先点一首歌", false, function () {});
         return;
       }
-      items.forEach(function (it) {
+      queue.forEach(function (song, i) {
+        var clean = cleanSong(song.name || "");
         var el = document.createElement("div");
-        el.className = "gdjs-opt";
+        el.className = "gdjs-opt" + (i === curIdx ? " on" : "");
+        var cover = songCoverOf(song);
         el.innerHTML =
-          '<div style="display:flex;align-items:center;gap:12px;min-width:0">' +
-          (it.cover
-            ? '<img src="' + esc(it.cover) + '" referrerpolicy="no-referrer" ' +
-              'style="width:44px;height:44px;border-radius:8px;object-fit:cover" ' +
+          '<div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">' +
+          (cover
+            ? '<img src="' + esc(cover) + '" referrerpolicy="no-referrer" ' +
+              'style="width:44px;height:44px;border-radius:8px;object-fit:cover;flex-shrink:0" ' +
               'onerror="this.style.visibility=\'hidden\'" />'
-            : "") +
+            : '<div style="width:44px;height:44px;border-radius:8px;background:#e8eaef;flex-shrink:0"></div>') +
           '<div style="min-width:0"><div style="white-space:nowrap;overflow:hidden;' +
-          'text-overflow:ellipsis">' + esc(it.title) + "</div>" +
+          'text-overflow:ellipsis' + (i === curIdx ? ";color:#fa2d48;font-weight:700" : "") + '">' +
+          esc(clean.name) + "</div>" +
           '<div class="v" style="text-align:left">' +
-          esc([it.author, it.meta].filter(Boolean).join(" · ")) + "</div></div></div>";
+          esc(song.artist || clean.artist || "") + "</div></div></div>" +
+          (i === curIdx
+            ? '<div style="color:#fa2d48;font-size:15px;flex-shrink:0" aria-label="正在播放">&#9654;</div>'
+            : "");
         el.addEventListener("click", function () {
           closeSheet();
-          window.__gdShelfOpen(it.key);
+          expectedQueue = queue.slice();
+          if (window.AQ && window.AQ.play) window.AQ.play(song, queue.slice());
         });
         opts.appendChild(el);
+        if (i === curIdx) {
+          setTimeout(function () {
+            try { el.scrollIntoView({ block: "center" }); } catch (e) {}
+          }, 60);
+        }
       });
     });
   }
 
-  /* ---------- 站源播放页按钮：音架入口 + 左边三点 + 三横收藏 ---------- */
+  /* ---------- 站源播放页按钮：音架入口 + 左边三点 + 三横歌单列表 ---------- */
   function ensurePlayerButtons() {
     var np = document.getElementById("np");
     if (!np || document.getElementById("gdJsShelfBtn")) return;
@@ -682,17 +724,64 @@ internal object StationMusicJs {
       if (b) b.style.display = station ? "flex" : "none";
     });
   }
-  var favListAt = 0;
+  var queueListAt = 0;
+  function singleStationQueue() {
+    return isStation(curSong()) && expectedQueue && expectedQueue.length === 1;
+  }
+  function restartCurrent() {
+    var audio = document.getElementById("audio");
+    if (audio) { try { audio.currentTime = 0; audio.play(); } catch (e) {} }
+  }
   ["click", "touchend"].forEach(function (type) {
     document.addEventListener(type, function (e) {
       if (!isStation(curSong())) return;
       if (e.target.closest && e.target.closest("#npQueue")) {
         e.stopPropagation();
         e.preventDefault();
-        if (Date.now() - favListAt > 500) { favListAt = Date.now(); openFavList(); }
+        if (Date.now() - queueListAt > 500) { queueListAt = Date.now(); openQueueList(); }
+      } else if (singleStationQueue() && e.target.closest &&
+          e.target.closest("#npNext")) {
+        /* 单曲队列点下一首不让原生补推荐队列，重播当前首 */
+        e.stopPropagation();
+        e.preventDefault();
+        if (Date.now() - queueListAt > 500) { queueListAt = Date.now(); restartCurrent(); }
       }
     }, true);
   });
+  /* 单曲播完不让原生 next 补雷达/猜你喜欢队列，按列表循环重播这一首 */
+  document.addEventListener("ended", function (e) {
+    if (!singleStationQueue()) return;
+    e.stopPropagation();
+    restartCurrent();
+  }, true);
+  /* 队列守卫+标题净化：原生补队列/改名后拉回当前歌单，播放页/迷你条只显净化歌名 */
+  function guardQueueAndTitle() {
+    var cur = curSong();
+    if (!isStation(cur)) return;
+    var clean = cleanSong(cur.name || "");
+    if (clean.name && cur.name !== clean.name) cur.name = clean.name;
+    if (!cur.artist && clean.artist) cur.artist = clean.artist;
+    ["npTitle", "miniName", "cassTitle"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && el.textContent !== cur.name) el.textContent = cur.name;
+    });
+    ["npArtist", "miniArtist", "cassArtist"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && cur.artist && el.textContent !== cur.artist) {
+        el.textContent = cur.artist;
+      }
+    });
+    if (!expectedQueue || !window.AQ || !window.AQ.S) return;
+    var q = window.AQ.S.queue || [];
+    var same = q.length === expectedQueue.length && q.every(function (x, i) {
+      return x && expectedQueue[i] && x.id === expectedQueue[i].id;
+    });
+    if (!same) {
+      window.AQ.S.queue = expectedQueue.slice();
+      var idx = expectedQueue.findIndex(function (x) { return x.id === cur.id; });
+      window.AQ.S.idx = idx >= 0 ? idx : 0;
+    }
+  }
 
   /* ---------- 歌词：源有才显，没有清掉跨站匹配 ---------- */
   function parseLrc(text) {
@@ -742,6 +831,7 @@ internal object StationMusicJs {
     }
     setInterval(function () {
       syncPlayerButtons();
+      guardQueueAndTitle();
       var cur = curSong();
       if (!isStation(cur)) {
         if (lyricSongId) { lyricSongId = ""; lyricLines = null; }
@@ -854,10 +944,9 @@ internal object StationMusicJs {
       }
     }).catch(function () {});
   };
-  setTimeout(function () {
-    watchStation();
-    window.__gdJsCheckPending();
-  }, 800);
+  /* pending 立刻查，不等 800ms（详情已在原生侧并行预取） */
+  window.__gdJsCheckPending();
+  setTimeout(watchStation, 800);
 })();
 """
 }
