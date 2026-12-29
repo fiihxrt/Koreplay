@@ -1,6 +1,6 @@
 {
   "hostApi": 1,
-  "hostVersion": "1.0.60",
+  "hostVersion": "1.0.61",
   "plugins": {
     "ui": {
       "api": 1,
@@ -86,14 +86,14 @@
     },
     "gdcomic": {
       "versions": {
-        "arm64-v8a": "1.0.14",
-        "armeabi-v7a": "1.0.14"
+        "arm64-v8a": "1.0.15",
+        "armeabi-v7a": "1.0.15"
       }
     },
     "gdnovel": {
       "versions": {
-        "arm64-v8a": "1.0.9",
-        "armeabi-v7a": "1.0.9"
+        "arm64-v8a": "1.0.10",
+        "armeabi-v7a": "1.0.10"
       }
     },
     "gdting": {

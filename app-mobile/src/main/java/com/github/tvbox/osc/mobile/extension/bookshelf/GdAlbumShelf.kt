@@ -807,9 +807,9 @@ private suspend fun buildAlbumTextures(context: Context, item: GdShelfItem): Alb
                 }
             }
         }
-        val coverBmp = loadedCover ?: renderFallbackCoverBitmap(title, item.author, albumSpineColor(item.key).toArgb())
+        val coverBmp = loadedCover ?: renderFallbackCoverBitmap(title, cleanShelfAuthor(item.author, title), albumSpineColor(item.key).toArgb())
         val spineColor = extractSpineColor(coverBmp, albumSpineColor(item.key).toArgb())
-        val spineBmp = renderSpineBitmap(coverBmp, title, item.author, spineColor)
+        val spineBmp = renderSpineBitmap(coverBmp, title, cleanShelfAuthor(item.author, title), spineColor)
         AlbumTextures(coverBmp = coverBmp, spineBmp = spineBmp, spineArgb = spineColor)
     }
 
@@ -902,29 +902,24 @@ private fun renderSpineBitmap(cover: Bitmap, title: String, author: String, spin
     }
     val baselineY = -(titlePaint.ascent() + titlePaint.descent()) * 0.5f
 
-    val cleanAuthor = author.takeIf { it.isNotBlank() && it != title }.orEmpty()
-    val displayTitle = ellipsizeCanvasText(title, titlePaint, if (cleanAuthor.isEmpty()) maxTextLen else maxTextLen * 0.64f)
-    canvas.drawText(displayTitle, 0f, baselineY, titlePaint)
+    val cleanAuthor = cleanShelfAuthor(author, title)
+    val gap = if (cleanAuthor.isEmpty()) 0f else 18f
+    val totalWidth = titlePaint.measureText(title) + gap +
+        if (cleanAuthor.isEmpty()) 0f else authorPaint.measureText(cleanAuthor)
+    if (totalWidth > maxTextLen && totalWidth > 0f) {
+        val scale = maxTextLen / totalWidth
+        titlePaint.textSize *= scale
+        authorPaint.textSize *= scale
+    }
+    canvas.drawText(title, 0f, baselineY, titlePaint)
     if (cleanAuthor.isNotEmpty()) {
-        val xAfter = titlePaint.measureText(displayTitle) + 18f
-        val remain = maxTextLen - xAfter
-        if (remain > 32f) {
-            val displayAuthor = ellipsizeCanvasText(cleanAuthor, authorPaint, remain)
-            canvas.drawText(displayAuthor, xAfter, baselineY, authorPaint)
-        }
+        val xAfter = titlePaint.measureText(title) + gap
+        canvas.drawText(cleanAuthor, xAfter, baselineY, authorPaint)
     }
     canvas.restore()
     return bmp
 }
 
-private fun ellipsizeCanvasText(text: String, paint: Paint, maxWidth: Float): String {
-    if (paint.measureText(text) <= maxWidth) return text
-    val ell = "…"
-    val ew = paint.measureText(ell)
-    var end = text.length
-    while (end > 1 && paint.measureText(text, 0, end) + ew > maxWidth) end--
-    return text.substring(0, end) + ell
-}
 
 private fun renderFallbackCoverBitmap(title: String, author: String, baseArgb: Int): Bitmap {
     val side = 320
@@ -954,15 +949,20 @@ private fun renderFallbackCoverBitmap(title: String, author: String, baseArgb: I
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
-    val clipped = ellipsizeCanvasText(title, titlePaint, side * 0.82f)
+    val titleWidth = titlePaint.measureText(title)
+    if (titleWidth > side * 0.82f && titleWidth > 0f) titlePaint.textSize *= (side * 0.82f) / titleWidth
+    val clipped = title
     canvas.drawText(clipped, side * 0.5f, side * 0.78f, titlePaint)
-    if (author.isNotBlank()) {
+    val cleanAuthor = cleanShelfAuthor(author, title)
+    if (cleanAuthor.isNotEmpty()) {
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xAAFFFFFF.toInt()
             textSize = 18f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(ellipsizeCanvasText(author, subPaint, side * 0.78f), side * 0.5f, side * 0.88f, subPaint)
+        val authorWidth = subPaint.measureText(cleanAuthor)
+        if (authorWidth > side * 0.78f && authorWidth > 0f) subPaint.textSize *= (side * 0.78f) / authorWidth
+        canvas.drawText(cleanAuthor, side * 0.5f, side * 0.88f, subPaint)
     }
     return bmp
 }
@@ -976,8 +976,8 @@ private fun defaultFallbackTextures(item: GdShelfItem): AlbumTextures {
             if (albumFallbackCache.size > 32) albumFallbackCache.clear()
             val color = albumSpineColor(item.key).toArgb()
             val title = albumReadableName(item.title, "未知专辑")
-            val cover = renderFallbackCoverBitmap(title, item.author, color)
-            val spine = renderSpineBitmap(cover, title, item.author, color)
+            val cover = renderFallbackCoverBitmap(title, cleanShelfAuthor(item.author, title), color)
+            val spine = renderSpineBitmap(cover, title, cleanShelfAuthor(item.author, title), color)
             AlbumTextures(cover, spine, color)
         }
     }
@@ -1149,8 +1149,8 @@ private fun ExpandedAlbumFooter(
     onRemove: () -> Unit,
 ) {
     val title = albumReadableName(item.title, "未知专辑")
-    // meta 由听书页面给出（演播 · 已听进度），已净化、不含站源名
-    val meta = item.meta.ifBlank { item.author }
+    // 底部只留状态（如「未开始」），作者只在侧脊显示
+    val meta = shelfStatusOnly(item.meta, item.author, item.title)
 
     Column(
         Modifier
@@ -1366,7 +1366,7 @@ fun GdAlbumGallery(
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
-                            val sub = item.meta.ifBlank { item.author }
+                            val sub = shelfStatusOnly(item.meta, item.author, item.title)
                             if (sub.isNotBlank()) Text(
                                 sub, color = Color.White.copy(alpha = 0.5f),
                                 fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -125,6 +125,31 @@ enum class GdShelfDomain(val label: String, val countTitle: String, val openLabe
     Audio("听书", "听书书架", "开始收听"),
 }
 
+/** 书脊作者净化：没作者信息就不显示，不拿省略号/占位/站源名凑。 */
+internal fun cleanShelfAuthor(author: String, title: String = ""): String {
+    var clean = author.trim().removePrefix("作者：").removePrefix("作者:").trim()
+    clean = clean.trim('【', '】', '[', ']', '·', '|', '丨', ' ')
+    val placeholders = setOf("", "未知", "未知作者", "佚名", "无", "暂无", "无作者", "-", "—", "…", "...", "作者")
+    val sourceNames = setOf(
+        "神漫画", "鸭鸭漫画", "瓜子", "拷贝", "漫小肆", "包子", "绅士",
+        "笔下文学", "笔趣阁", "明智屋", "顶点小说", "努努书坊",
+        "喜马拉雅", "酷我", "懒人", "红叶书斋",
+    )
+    if (clean in placeholders || clean in sourceNames) return ""
+    if (title.isNotBlank() && clean == title.trim()) return ""
+    return clean
+}
+
+/** 底部只留状态（如「未开始」）：作者段去掉，没状态整行不显示。 */
+internal fun shelfStatusOnly(meta: String, author: String, title: String = ""): String {
+    val cleanAuthor = cleanShelfAuthor(author, title)
+    val parts = meta.split('·', '|', '丨').map { it.trim() }.filter { it.isNotEmpty() }
+    val statusWords = listOf("未开始", "已开始", "读到", "已读", "听到", "已听", "进度", "继续", "第", "章", "集", "%")
+    return parts.map { it.removePrefix("作者：").removePrefix("作者:").trim().removePrefix("读到 ").removePrefix("读到") }
+        .filter { it.isNotEmpty() && it != cleanAuthor && statusWords.any { word -> it.contains(word) } }
+        .joinToString(" · ")
+}
+
 private data class BookTextures(val coverBmp: Bitmap, val spineBmp: Bitmap)
 private data class BookHitRect(val index: Int, val left: Float, val top: Float, val right: Float, val bottom: Float)
 
@@ -151,7 +176,7 @@ fun GdBookshelfScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     val shown = remember(items, query) {
         if (query.isBlank()) items
-        else items.filter { it.title.contains(query, true) || it.author.contains(query, true) }
+        else items.filter { it.title.contains(query, true) || cleanShelfAuthor(it.author, it.title).contains(query, true) }
     }
     BackHandler { onBack() }
     if (domain == GdShelfDomain.Audio) {
@@ -548,7 +573,8 @@ private fun GdShelfGallery(
                             Spacer(Modifier.height(6.dp))
                             Text(item.title, color = Color(0xFFF3E6D3), fontSize = 12.5.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (item.author.isNotBlank()) Text(item.author, color = Color(0xFFB39B82),
+                            val galleryAuthor = cleanShelfAuthor(item.author, item.title)
+                            if (galleryAuthor.isNotEmpty()) Text(galleryAuthor, color = Color(0xFFB39B82),
                                 fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -637,6 +663,7 @@ private fun ShelfFooter(
     isExpanded: Boolean, wide: Boolean, editing: Boolean,
     onPrev: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit, onRemove: () -> Unit,
 ) {
+    val statusOnly = shelfStatusOnly(item.meta, item.author, item.title)
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -651,7 +678,7 @@ private fun ShelfFooter(
                     lineHeight = if (wide) 23.sp else 26.sp,
                     fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                if (item.meta.isNotBlank()) Text(item.meta, Modifier.padding(top = 4.dp),
+                if (statusOnly.isNotEmpty()) Text(statusOnly, Modifier.padding(top = 4.dp),
                     color = Color(0xFFCBB599), fontSize = 12.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
@@ -667,7 +694,17 @@ private fun ShelfFooter(
                     .padding(horizontal = 18.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(domain.openLabel, color = Color(0xFFF8EDE0), fontSize = 12.5.sp,
+                    Text(
+                        when {
+                            statusOnly.contains("%") || (statusOnly.isNotEmpty() && statusOnly != "未开始") ->
+                                when (domain) {
+                                    GdShelfDomain.Novel -> "继续阅读"
+                                    GdShelfDomain.Comic -> "继续追漫"
+                                    GdShelfDomain.Audio -> "继续收听"
+                                }
+                            else -> domain.openLabel
+                        },
+                        color = Color(0xFFF8EDE0), fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp, maxLines = 1, softWrap = false)
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, null,
                         tint = Color(0xFFE5C8A0), modifier = Modifier.size(13.dp))
@@ -859,8 +896,8 @@ private suspend fun buildBookTextures(context: Context, item: GdShelfItem): Book
             }
         }
         val base = bindingColor(loaded, item.key)
-        BookTextures(loaded ?: fallbackCover(title, item.author, base),
-            spineBitmap(title, item.author, base, item.key))
+        BookTextures(loaded ?: fallbackCover(title, cleanShelfAuthor(item.author, title), base),
+            spineBitmap(title, cleanShelfAuthor(item.author, title), base, item.key))
     }
 
 private fun cropBookRatio(src: Bitmap, dstW: Int, dstH: Int): Bitmap {
@@ -919,7 +956,7 @@ private fun spineBitmap(title: String, author: String, bindingArgb: Int, key: St
     when (styleIdx) {
         0 -> {
             val slipW = w * 0.64f
-            val chars = verticalChars(title, 7)
+            val chars = verticalChars(title)
             val slipH = (chars.size * 34f + 40f).coerceIn(136f, h * 0.56f)
             paperSlip(canvas, (w - slipW) * 0.5f, 44f, slipW, slipH, chars, serifBold)
             verticalAuthor(canvas, author, w * 0.5f, h - 102f, ink and 0xAAFFFFFF.toInt(), serif)
@@ -928,12 +965,13 @@ private fun spineBitmap(title: String, author: String, bindingArgb: Int, key: St
         1 -> {
             bindingRule(canvas, w, 28f, rule); bindingRule(canvas, w, 36f, rule)
             bindingRule(canvas, w, h - 34f, rule)
-            val chars = verticalChars(title, 8)
+            val chars = verticalChars(title)
+            val step = minOf(34f, 300f / chars.size.coerceAtLeast(1))
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = serifBold; textSize = 27f; color = ink; textAlign = Paint.Align.CENTER
+                typeface = serifBold; textSize = step * 0.8f; color = ink; textAlign = Paint.Align.CENTER
             }
             var y = 84f
-            for (c in chars) { canvas.drawText(c, w * 0.5f, y, p); y += 34f }
+            for (c in chars) { canvas.drawText(c, w * 0.5f, y, p); y += step }
             verticalAuthor(canvas, author, w * 0.5f, h - 104f, withAlpha(ink, 0.66f), serif)
         }
         2 -> {
@@ -942,12 +980,13 @@ private fun spineBitmap(title: String, author: String, bindingArgb: Int, key: St
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bindingArgb })
             canvas.drawLine(0f, bandTop, w.toFloat(), bandTop,
                 Paint().apply { color = 0x33000000; strokeWidth = 1.5f })
-            val chars = verticalChars(title, 7)
+            val chars = verticalChars(title)
+            val step = minOf(35f, 290f / chars.size.coerceAtLeast(1))
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = serifBold; textSize = 27f; color = 0xEA221912.toInt(); textAlign = Paint.Align.CENTER
+                typeface = serifBold; textSize = step * 0.78f; color = 0xEA221912.toInt(); textAlign = Paint.Align.CENTER
             }
             var y = 76f
-            for (c in chars) { canvas.drawText(c, w * 0.5f, y, p); y += 35f }
+            for (c in chars) { canvas.drawText(c, w * 0.5f, y, p); y += step }
             val bandInk = if (isLightArgb(bindingArgb)) 0xD8201812.toInt() else 0xE6F4EAD8.toInt()
             verticalAuthor(canvas, author, w * 0.5f, bandTop + 36f, bandInk, serif)
         }
@@ -956,7 +995,7 @@ private fun spineBitmap(title: String, author: String, bindingArgb: Int, key: St
             canvas.drawLine(0f, 34f, w.toFloat(), 34f, stitch)
             canvas.drawLine(0f, h - 38f, w.toFloat(), h - 38f, stitch)
             val slipW = w * 0.58f
-            val chars = verticalChars(title, 7)
+            val chars = verticalChars(title)
             val slipH = (chars.size * 33f + 36f).coerceIn(130f, h * 0.54f)
             paperSlip(canvas, (w - slipW) * 0.5f, 64f, slipW, slipH, chars, serifBold)
             verticalAuthor(canvas, author, w * 0.5f, h - 108f, withAlpha(ink, 0.72f), serif)
@@ -985,22 +1024,24 @@ private fun paperSlip(canvas: AndroidCanvas, left: Float, top: Float, width: Flo
         Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = 0x999C876C.toInt() })
     canvas.drawRect(left + 4f, top + 4f, left + width - 4f, top + height - 4f,
         Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.9f; color = 0x777E6A52 })
+    val step = minOf(33f, (height - 28f) / chars.size.coerceAtLeast(1))
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.typeface = typeface; textSize = 25f; color = 0xEB231A13.toInt(); textAlign = Paint.Align.CENTER
+        this.typeface = typeface; textSize = step * 0.76f; color = 0xEB231A13.toInt(); textAlign = Paint.Align.CENTER
     }
-    val step = 33f
-    var y = top + (height - chars.size * step) * 0.5f + 24f
+    var y = top + (height - chars.size * step) * 0.5f + step * 0.73f
     for (c in chars) { canvas.drawText(c, left + width * 0.5f, y, p); y += step }
 }
 
 private fun verticalAuthor(canvas: AndroidCanvas, author: String, cx: Float, startY: Float, color: Int, typeface: Typeface) {
-    val clean = author.trim().replace(Regex("\\s+"), "")
+    val clean = cleanShelfAuthor(author).replace(Regex("\\s+"), "")
     if (clean.isEmpty()) return
+    val chars = verticalChars(clean)
+    val step = minOf(20f, 86f / chars.size.coerceAtLeast(1))
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.typeface = typeface; textSize = 15.5f; this.color = color; textAlign = Paint.Align.CENTER
+        this.typeface = typeface; textSize = minOf(15.5f, step * 0.78f); this.color = color; textAlign = Paint.Align.CENTER
     }
     var y = startY
-    for (c in verticalChars(clean, 4)) { canvas.drawText(c, cx, y, p); y += 20f }
+    for (c in chars) { canvas.drawText(c, cx, y, p); y += step }
 }
 
 private fun bindingRule(canvas: AndroidCanvas, w: Int, y: Float, color: Int) {
@@ -1015,14 +1056,18 @@ private fun fallbackCover(title: String, author: String, baseArgb: Int): Bitmap 
     canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply {
         shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0x16FFFFFF, 0x3A000000, Shader.TileMode.CLAMP)
     })
-    val chars = verticalChars(title, 8)
+    val chars = verticalChars(title)
     val slipH = (chars.size * 34f + 42f).coerceIn(160f, h * 0.66f)
     paperSlip(canvas, 44f, 46f, 76f, slipH, chars, Typeface.create(Typeface.SERIF, Typeface.BOLD))
-    if (author.isNotBlank()) {
+    val cleanAuthor = cleanShelfAuthor(author, title)
+    if (cleanAuthor.isNotEmpty()) {
         val ink = if (isLightArgb(baseArgb)) 0xC0201812.toInt() else 0xD8F2E6D2.toInt()
-        canvas.drawText(author.take(12), 44f, h - 42f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val authorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL); textSize = 22f; color = ink
-        })
+        }
+        val measured = authorPaint.measureText(cleanAuthor)
+        if (measured > w - 88f) authorPaint.textSize = 22f * (w - 88f) / measured
+        canvas.drawText(cleanAuthor, 44f, h - 42f, authorPaint)
     }
     return bmp
 }
@@ -1033,7 +1078,7 @@ private fun defaultTextures(item: GdShelfItem): BookTextures = synchronized(fall
         if (fallbackCache.size > 32) fallbackCache.clear()
         val color = bindingSwatches[abs(item.key.hashCode()) % bindingSwatches.size]
         val title = item.title.ifBlank { "无题" }
-        BookTextures(fallbackCover(title, item.author, color), spineBitmap(title, item.author, color, item.key))
+        BookTextures(fallbackCover(title, cleanShelfAuthor(item.author, title), color), spineBitmap(title, cleanShelfAuthor(item.author, title), color, item.key))
     }
 }
 
@@ -1045,11 +1090,10 @@ private fun thicknessFactor(key: String): Float = when (abs(key.hashCode() / 7) 
     0 -> 0.92f; 1 -> 1.06f; 2 -> 1.00f; 3 -> 1.14f; else -> 0.96f
 }
 
-private fun verticalChars(text: String, maxChars: Int): List<String> {
+private fun verticalChars(text: String): List<String> {
     val clean = text.trim().replace(Regex("\\s+"), "")
     if (clean.isEmpty()) return listOf("无", "题")
-    val clipped = if (clean.length > maxChars) clean.take(maxChars - 1) + "…" else clean
-    return clipped.map { it.toString() }
+    return clean.map { it.toString() }
 }
 
 private fun isLightArgb(argb: Int): Boolean {
@@ -1084,7 +1128,7 @@ class GdShelfBridge(
                     key = o.optString("key"),
                     title = o.optString("title"),
                     cover = o.optString("cover"),
-                    author = o.optString("author"),
+                    author = cleanShelfAuthor(o.optString("author"), o.optString("title")),
                     meta = o.optString("meta"),
                 )
             }.filter { it.key.isNotBlank() && it.title.isNotBlank() }
