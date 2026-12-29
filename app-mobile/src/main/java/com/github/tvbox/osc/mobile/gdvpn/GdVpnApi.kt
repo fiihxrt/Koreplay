@@ -22,7 +22,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * GD VPN 本体门面：插件 UI 只调这里。订阅导入/更新/切换、节点测速
@@ -485,6 +488,18 @@ object GdVpnApi {
                             removeInternalProxy()
                             GdVpnCore.log("节点流量验证失败，壳内流量保持直连（换节点后重连）")
                             finishConnect("节点流量不通，壳内已保持直连，换节点再试")
+                            // 冷启动慢节点可能只是还没热：10 秒后复检一次，
+                            // 通了自动挂代理，不用用户手动重连
+                            executor.execute {
+                                Thread.sleep(10_000)
+                                if (GdVpnCore.connected && !proxyOk &&
+                                    GdVpnCore.connectedMode == mode && probeProxy()
+                                ) {
+                                    proxyOk = true
+                                    applyInternalProxy(mode)
+                                    GdVpnCore.log("节点流量复检通过，壳内代理已挂载")
+                                }
+                            }
                         }
                     }
                 }
@@ -698,37 +713,72 @@ object GdVpnApi {
 
     private fun httpLatency(url: String): Long? = runCatching {
         val started = System.currentTimeMillis()
-        var conn = URL(url).openConnection() as HttpURLConnection
-        if (GdVpnCore.connected && !url.contains("baidu")) {
-            conn = URL(url).openConnection(
-                java.net.Proxy(
-                    java.net.Proxy.Type.HTTP,
-                    InetSocketAddress("127.0.0.1", GdVpnConfig.MIXED_PORT),
-                ),
-            ) as HttpURLConnection
+        // 国内直连显式 NO_PROXY，绝不误走代理（真机曾测出 1105ms，
+        // 显式直连后口径与文案一致）；国外连接时经 mixed。
+        val proxy = when {
+            url.contains("baidu") -> java.net.Proxy.NO_PROXY
+            GdVpnCore.connected -> java.net.Proxy(
+                java.net.Proxy.Type.HTTP,
+                InetSocketAddress("127.0.0.1", GdVpnConfig.MIXED_PORT),
+            )
+            else -> java.net.Proxy.NO_PROXY
         }
+        val conn = URL(url).openConnection(proxy) as HttpURLConnection
         conn.connectTimeout = 8000; conn.readTimeout = 8000
         conn.instanceFollowRedirects = false
         conn.responseCode
         System.currentTimeMillis() - started
     }.getOrNull()
 
-    /** 经 mixed 真发 HTTPS 请求验证节点流量（generate_204）。 */
+    /**
+     * 经 mixed 真发 HTTPS 请求验证节点流量。与网络检测同路同口径：
+     * 同测 Google/YouTube generate_204 与出口 IP（真机实锤旧探针只测
+     * gstatic 两次 6 秒误判，网络检测三项全通却显节点不通）。
+     * 三目标并发、任一通即通过；每轮等 12 秒（慢节点 1.5 秒级+
+     * 冷启动 DNS/urltest 预热），最多两轮。真不通才 fail-open。
+     * 内部模式 route 只直连网盘/私网/geoip-cn/geosite-cn，探测域名
+     * 不在直连名单，走节点 final，不会被分流直连误判。
+     */
     private fun probeProxy(): Boolean {
-        repeat(2) {
-            val ok = runCatching {
-                val conn = URL("https://www.gstatic.com/generate_204").openConnection(
-                    java.net.Proxy(
-                        java.net.Proxy.Type.HTTP,
-                        InetSocketAddress("127.0.0.1", GdVpnConfig.MIXED_PORT),
-                    ),
-                ) as HttpURLConnection
-                conn.connectTimeout = 6000
-                conn.readTimeout = 6000
-                conn.instanceFollowRedirects = false
-                conn.responseCode in 200..399
-            }.getOrDefault(false)
-            if (ok) return true
+        val targets = listOf(
+            "Google" to "https://www.google.com/generate_204",
+            "YouTube" to "https://www.youtube.com/generate_204",
+            "出口IP" to "https://api.ipify.org",
+        )
+        repeat(2) { round ->
+            val latch = CountDownLatch(1)
+            val passed = AtomicBoolean(false)
+            for ((name, url) in targets) {
+                executor.execute {
+                    val started = System.currentTimeMillis()
+                    val result = runCatching {
+                        val conn = URL(url).openConnection(
+                            java.net.Proxy(
+                                java.net.Proxy.Type.HTTP,
+                                InetSocketAddress("127.0.0.1", GdVpnConfig.MIXED_PORT),
+                            ),
+                        ) as HttpURLConnection
+                        conn.connectTimeout = 10_000
+                        conn.readTimeout = 10_000
+                        conn.instanceFollowRedirects = false
+                        conn.responseCode
+                    }
+                    val ms = System.currentTimeMillis() - started
+                    val code = result.getOrNull()
+                    if (code != null && code in 200..399) {
+                        GdVpnCore.log("节点验证 $name 通 · ${ms}ms（第${round + 1}轮）")
+                        if (passed.compareAndSet(false, true)) latch.countDown()
+                    } else {
+                        GdVpnCore.log(
+                            "节点验证 $name 不通 · ${ms}ms（第${round + 1}轮）" +
+                                (code?.let { " code=$it" }
+                                    ?: " ${result.exceptionOrNull()?.javaClass?.simpleName}"),
+                        )
+                    }
+                }
+            }
+            if (latch.await(12, TimeUnit.SECONDS)) return true
+            if (round == 0) Thread.sleep(1000)
         }
         return false
     }
