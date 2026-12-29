@@ -91,6 +91,7 @@ public class ApiConfig {
     private String currentLivePyKey = "";
     private String currentPlaySourceKey = "";
     private String loadedLiveConfigUrl = "";
+    private String loadedConfigUrl = "";
     public String wallpaper = "";
     public String logo = "";
     private String danmaku = "";
@@ -399,6 +400,19 @@ public class ApiConfig {
         void error(String error);
     }
 
+    /** 本机 http 地址（127.0.0.1/localhost）：配置拉取绕开一切代理。 */
+    static boolean isLocalHttpUrl(String url) {
+        if (url == null) return false;
+        try {
+            java.net.URI uri = new java.net.URI(url.trim());
+            String host = uri.getHost();
+            return "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host)
+                    || "0.0.0.0".equals(host);
+        } catch (Throwable th) {
+            return false;
+        }
+    }
+
     private void fetchConfigAsync(final String apiUrl, final String requestUrl, final String configKey, final ConfigFetchCallback callback) {
         configLoadExecutor.execute(new Runnable() {
             @Override
@@ -412,6 +426,10 @@ public class ApiConfig {
                             .build();
                     okhttp3.OkHttpClient client = OkGoHelper.getDefaultClient();
                     if (client == null) client = com.github.catvod.net.OkHttp.client();
+                    // 本机 http 配置（127.0.0.1:7788/t4.json 形态）绝不走系统/规则代理
+                    if (isLocalHttpUrl(requestUrl)) {
+                        client = client.newBuilder().proxy(java.net.Proxy.NO_PROXY).build();
+                    }
                     response = client.newCall(request).execute();
                     if (!response.isSuccessful()) {
                         error = "HTTP " + response.code();
@@ -769,6 +787,8 @@ public class ApiConfig {
     private static  String jarCache ="true";
     private void parseJson(String apiUrl, String jsonStr) {
         resetConfigData();
+        // 记住站点表是哪条接口的，插件桥据此判断残留旧表（切接口后未重载）
+        if (!"node://local".equals(apiUrl)) loadedConfigUrl = apiUrl;
         JsonObject infoJson = gson.fromJson(jsonStr, JsonObject.class);
         WebSniffRules.load(infoJson.has("rules") && infoJson.get("rules").isJsonArray()
                 ? infoJson.getAsJsonArray("rules") : null,
@@ -1553,6 +1573,11 @@ public class ApiConfig {
         return spider;
     }
 
+    /** 当前站点表实际来自哪条接口地址（切接口残留旧表判定用）。 */
+    public String getLoadedConfigUrl() {
+        return loadedConfigUrl == null ? "" : loadedConfigUrl;
+    }
+
     public String getDanmaku() {
         return danmaku == null ? "" : danmaku;
     }
@@ -1633,6 +1658,7 @@ public class ApiConfig {
             String selected = Hawk.get(HawkConfig.HOME_API, "");
             resetConfigData();
             parseJson("node://local", normalized.toString());
+            loadedConfigUrl = Hawk.get(HawkConfig.API_URL, "");
             // Match saved keys with or without the nodejs_ prefix.
             String selectedKey = selected.startsWith("nodejs_") ? selected.substring(7) : selected;
             for (SourceBean source : sourceBeanList.values()) {

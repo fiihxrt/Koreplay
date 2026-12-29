@@ -56,9 +56,12 @@ object PluginSpiderBridge {
     fun ensureInterfaceLoaded() {
         val url = apiUrl()
         if (url.isEmpty()) throw noInterface()
-        if (ApiConfig.get().sourceBeanList.isNotEmpty()) {
-            // Node 接口站点表在但 Worker 可能没起：请求时 callSpider 会自拉，
-            // 这里不预热，避免列源时白等 Worker 冷启动。
+        if (ApiConfig.get().sourceBeanList.isNotEmpty()
+            && ApiConfig.get().loadedConfigUrl == url
+        ) {
+            // 站点表确实是当前接口的才算已加载；切接口后残留的旧表
+            // （如 Py 切到本机 http t4.json）必须重载，不能拿旧源糊弄。
+            // Node 接口 Worker 可能没起：请求时 callSpider 会自拉，不预热。
             return
         }
         val context = App.getInstance()
@@ -72,7 +75,9 @@ object PluginSpiderBridge {
                 )
             }
         } else {
-            loadConfigBlocking()
+            // 本机 http 配置（127.0.0.1:7788/t4.json）由本机服务实时生成，
+            // 不吃旧缓存，服务重启/源增减后立刻是新表。
+            loadConfigBlocking(useCache = !isLocalHttp(url))
             val spider = ApiConfig.get().spider.orEmpty()
             if (spider.isNotEmpty()) loadJarBlocking(spider)
         }
@@ -83,10 +88,15 @@ object PluginSpiderBridge {
         }
     }
 
-    private fun loadConfigBlocking() {
+    private fun isLocalHttp(url: String): Boolean {
+        val host = runCatching { URI(url.trim()).host }.getOrNull()
+        return host == "127.0.0.1" || host.equals("localhost", true) || host == "0.0.0.0"
+    }
+
+    private fun loadConfigBlocking(useCache: Boolean = true) {
         val latch = CountDownLatch(1)
         var error: String? = null
-        ApiConfig.get().loadConfig(true, object : ApiConfig.LoadConfigCallback {
+        ApiConfig.get().loadConfig(useCache, object : ApiConfig.LoadConfigCallback {
             override fun success() { latch.countDown() }
             override fun error(msg: String) { error = msg; latch.countDown() }
             override fun notice(msg: String) = Unit
@@ -275,7 +285,12 @@ object PluginSpiderBridge {
         val url = source.api + sep + params.entries.joinToString("&") { (k, v) ->
             "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
         }
-        val conn = URL(url).openConnection() as HttpURLConnection
+        // 本机 http 源（t4 形态 api 在 127.0.0.1）绕开系统代理直连
+        val conn = (if (isLocalHttp(url)) {
+            URL(url).openConnection(java.net.Proxy.NO_PROXY)
+        } else {
+            URL(url).openConnection()
+        }) as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 60_000
         conn.instanceFollowRedirects = true
@@ -377,6 +392,16 @@ object PluginSpiderBridge {
         if (u.startsWith("//")) return "https:$u"
         if (u.startsWith("proxy://")) {
             return "http://127.0.0.1:${Proxy.getPort()}/proxy?" + u.removePrefix("proxy://")
+        }
+        // 当前接口就是本机 http（t4.json 形态）：源返回的本机封面/播放
+        // 地址是真地址，原样保留；相对路径按接口地址补全，不再清掉。
+        val api = apiUrl()
+        if (isLocalHttp(api)) {
+            if (localPathOf(u) != null) return u
+            if (u.startsWith("/")) {
+                val uri = runCatching { URI(api) }.getOrNull()
+                if (uri != null) return "${uri.scheme}://${uri.authority}$u"
+            }
         }
         val localPath = localPathOf(u) ?: if (u.startsWith("/")) u else return u
         if (localPath.startsWith("/proxy")) {
