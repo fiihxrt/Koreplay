@@ -20,6 +20,7 @@ internal object StationMusicJs {
   var playCache = {}; /* songId -> {url,lyric,qualities,headers} */
   var lyricSongId = "", lyricLines = null, lyricObserver = null;
   var expectedQueue = null; /* 当前队列来源：单曲=[一首]，播放全部/随机=整个歌单 */
+  var stationEntry = false; /* [音]站源直达入口：返回直接交回壳子站源列表，不经 GD音乐主页 */
 
   function get(u) {
     return fetch(u).then(function (r) { return r.json(); })
@@ -323,7 +324,28 @@ internal object StationMusicJs {
       }, { passive: true });
     }
   }
+  function exitToStation() {
+    /* 站源入口返回：关详情/播放层后直接交回壳子（站源列表），
+       中间不露 GD音乐主页；不暂停 audio，保活/迷你条照常。 */
+    stationEntry = false;
+    detailOpen = false;
+    if (detailBox) detailBox.style.display = "none";
+    closeSheet();
+    var np = document.getElementById("np");
+    if (np) {
+      np.classList.remove("open", "closing", "lyrics-full");
+      np.style.transform = ""; np.style.opacity = ""; np.style.transition = "";
+    }
+    var mini = document.getElementById("mini");
+    if (mini) mini.classList.add("show");
+    if (window.GdMusicNav && window.GdMusicNav.exitToStation) {
+      window.GdMusicNav.exitToStation();
+      return true;
+    }
+    return false;
+  }
   function closeDetail() {
+    if (stationEntry) { exitToStation(); return; }
     detailOpen = false;
     if (detailBox) detailBox.style.display = "none";
   }
@@ -777,6 +799,16 @@ internal object StationMusicJs {
       }
     }, true);
   });
+  /* 播放页返回钮：站源直达且没经歌单时直接回站源，不露主页；
+     经歌单的照常关播放页回歌单详情 */
+  document.addEventListener("click", function (e) {
+    if (!stationEntry || detailOpen) return;
+    if (e.target.closest && e.target.closest("#npBack")) {
+      e.stopPropagation();
+      e.preventDefault();
+      exitToStation();
+    }
+  }, true);
   /* 单曲播完不让原生 next 补雷达/猜你喜欢队列，按列表循环重播这一首 */
   document.addEventListener("ended", function (e) {
     if (!singleStationQueue()) return;
@@ -943,7 +975,13 @@ internal object StationMusicJs {
     }
     if (sheetId) { closeSheet(); return "handled"; }
     var np = document.getElementById("np");
-    if (detailOpen && !(np && np.classList.contains("open"))) {
+    var npOpen = !!(np && np.classList.contains("open"));
+    if (npOpen && !detailOpen && stationEntry) {
+      /* 单曲直达/没经歌单：播放页返回直接回站源，不经主页 */
+      exitToStation();
+      return "handled";
+    }
+    if (detailOpen && !npOpen) {
       closeDetail();
       return "handled";
     }
@@ -958,6 +996,7 @@ internal object StationMusicJs {
     get("/Music/pending").then(function (p) {
       pendingChecking = false;
       if (p && p.sourceKey && p.vodId) {
+        stationEntry = true;
         openDetail(p.sourceKey, p.sourceName || p.sourceKey, p.vodId,
           p.name || "", p.pic || "");
       } else {

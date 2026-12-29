@@ -112,6 +112,11 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 保留的 WebView 回调重绑到当前组合，避免切回后历史/文件选择回调失效。
     SideEffect {
         GdMusicKeepAlive.onHistoryChanged = { canGoBack = it }
+        // 站源直达返回：JS 详情关闭时经桥直接交回壳子站源列表，不经主页。
+        // 桥在 binder 线程回调，切主线程再调 onBack；正常入口 onBack 为 null 不动。
+        GdMusicKeepAlive.onExitToStation = {
+            Handler(Looper.getMainLooper()).post { onBack?.invoke() }
+        }
         // 保活 WebView 的 GdShelf 桥闭包经 holder 转发到当前组合（照听书）
         GdMusicKeepAlive.onShelfShow = { shelfItems = it }
     }
@@ -197,6 +202,7 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     old.addJavascriptInterface(
                         GdShelfBridge { GdMusicKeepAlive.onShelfShow?.invoke(it) }, "GdShelf",
                     )
+                    old.addJavascriptInterface(GdMusicNavBridge(), "GdMusicNav")
                     webView = old
                     canGoBack = old.canGoBack()
                     // 切回插件：WebView 保留但页面迷你条可能被藏/尺寸残留，恢复显示
@@ -228,6 +234,7 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     view.addJavascriptInterface(
                         GdShelfBridge { GdMusicKeepAlive.onShelfShow?.invoke(it) }, "GdShelf",
                     )
+                    view.addJavascriptInterface(GdMusicNavBridge(), "GdMusicNav")
                     GdMusicKeepAlive.attach(ctx.applicationContext, view)
                     view.loadUrl("http://127.0.0.1:$port/Music/")
                 }
@@ -361,7 +368,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.32"
+private const val PLUGIN_CACHE_VERSION = "1.0.33"
 
 /**
  * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
@@ -994,6 +1001,17 @@ private object AmWebServer {
 }
 
 /**
+ * 站源直达返回桥：JS 详情/播放页关闭时调用，经 holder 转发到当前组合的
+ * onBack 交回壳子站源列表，中间不露 GD音乐主页。不暂停播放（保活照常）。
+ */
+class GdMusicNavBridge {
+    @android.webkit.JavascriptInterface
+    fun exitToStation() {
+        GdMusicKeepAlive.onExitToStation?.invoke()
+    }
+}
+
+/**
  * GD音乐保活+全局迷你条状态：WebView 实例保留不销毁，切 tab/返回壳子
  * 播放不断；Handler 轮询页面 audio/#mini 状态写 Hawk 供壳子迷你条读，
  * 播放中启动壳子前台服务+媒体会话（通知栏/锁屏控制），暂停停服务。
@@ -1001,6 +1019,7 @@ private object AmWebServer {
  */
 object GdMusicKeepAlive {
     @Volatile var onHistoryChanged: ((Boolean) -> Unit)? = null
+    @Volatile var onExitToStation: (() -> Unit)? = null
     @Volatile var onShelfShow: ((List<GdShelfItem>) -> Unit)? = null
     @Volatile var retained: WebView? = null
         private set
