@@ -25,6 +25,14 @@ internal object StationMusicJs {
     return fetch(u).then(function (r) { return r.json(); })
       .then(function (j) { if (!j.ok) throw new Error(j.error || "请求失败"); return j.data; });
   }
+  function getTimeout(u, ms) {
+    return Promise.race([
+      get(u),
+      new Promise(function (_, reject) {
+        setTimeout(function () { reject(new Error("请求超时")); }, ms);
+      })
+    ]);
+  }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>\"]/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
@@ -41,7 +49,7 @@ internal object StationMusicJs {
       ? window.AQ.S.queue[window.AQ.S.idx] : null;
   }
   function isStation(song) { return !!(song && song._jsKey); }
-  function keyOf(song) { return (song.songmid || song.id || "") + "|" + cleanSong(song.name || "").name; }
+  function keyOf(song) { return (song.songmid || song.id || "") + "|" + (song.name || ""); }
   function absCover(u) {
     u = String(u || "");
     if (u && u.charAt(0) === "/") return location.origin + u;
@@ -100,7 +108,7 @@ internal object StationMusicJs {
     var items = [];
     favPlaylists().forEach(function (pl) {
       items.push({
-        key: "pl:" + pl.key, title: cleanTitle(pl.title || "", pl.artist || ""), author: pl.artist || "",
+        key: "pl:" + pl.key, title: pl.title, author: pl.artist || "",
         cover: absCover(pl.cover),
         meta: (pl.kind || "歌单") + (pl.count ? " · " + pl.count + "首" : "")
       });
@@ -117,9 +125,8 @@ internal object StationMusicJs {
     var fav = (window.AQ && window.AQ.S && window.AQ.S.fav) || [];
     fav.forEach(function (song) {
       items.push({
-        key: "song:" + keyOf(song), title: cleanSong(song.name || "").name,
-        author: song.artist || cleanSong(song.name || "").artist,
-        cover: songCoverOf(song), meta: "歌曲"
+        key: "song:" + keyOf(song), title: song.name || "",
+        author: song.artist || "", cover: songCoverOf(song), meta: "歌曲"
       });
     });
     return items;
@@ -212,9 +219,6 @@ internal object StationMusicJs {
       var rest = t.slice(a.length).trim();
       if (rest && rest.indexOf(a) >= 0) t = rest;
     }
-    /* 无歌手字段时也去重：「林俊杰 林俊杰歌曲」->「林俊杰歌曲」 */
-    var dup = t.match(/^(.+?)\s+\1(歌曲.*)$/) || t.match(/^(.{2,}?)\1(歌曲.*)$/);
-    if (dup) t = dup[1] + dup[2];
     return t;
   }
   function fmtDur(x) {
@@ -249,13 +253,17 @@ internal object StationMusicJs {
       st.id = "gdJsDetailStyle";
       st.textContent =
         "#gdJsDetail{position:fixed;inset:0;z-index:56;display:none;flex-direction:column;" +
+        "width:100%;max-width:100vw;box-sizing:border-box;" +
         "background:#16130f;color:#fff;overflow:hidden}" +
         "#gdJsDetail .gdjs-amb{position:absolute;inset:0;overflow:hidden;z-index:0}" +
         "#gdJsDetail .gdjs-amb img{width:100%;height:100%;object-fit:cover;" +
         "filter:blur(64px) brightness(.52) saturate(1.15);transform:scale(1.45)}" +
         "#gdJsDetail .gdjs-amb::after{content:'';position:absolute;inset:0;" +
         "background:linear-gradient(180deg,rgba(0,0,0,.18),rgba(10,8,6,.55) 55%,rgba(10,8,6,.88))}" +
-        "#gdJsDetail .detail-scroll{position:relative;z-index:1;background:transparent}" +
+        "#gdJsDetail .detail-scroll{position:relative;z-index:1;background:transparent;" +
+        "width:100%;max-width:100%;box-sizing:border-box;overflow-x:hidden}" +
+        "#gdJsDetail .detail-hero,#gdJsDetail .detail-hero-body,#gdJsDetail .detail-actions{" +
+        "width:100%;max-width:100%;box-sizing:border-box}" +
         "#gdJsDetail .detail-top-title{opacity:0;color:#fff}" +
         "#gdJsDetail.scrolled .detail-top-title{opacity:1}" +
         "#gdJsDetail .detail-play-all{min-width:0;flex:1;max-width:520px;padding:0 24px}" +
@@ -264,8 +272,18 @@ internal object StationMusicJs {
         "color:rgba(255,255,255,.85);border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer}" +
         "#gdJsDetail .ch-tab.on{background:#fa2d48;border-color:#fa2d48;color:#fff}" +
         "@media (orientation:landscape),(min-width:700px){" +
-        "#gdJsDetail .detail-song-list{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;padding:4px 14px 8px}" +
-        "#gdJsDetail .detail-hero,#gdJsDetail .detail-hero-body{min-height:min(72vh,380px)}}";
+        /* minmax(0,1fr)+行 min-width:0：长歌名 nowrap 不再把列撑出视口
+           （旧 1fr 1fr 列宽被内容撑到 510+657px，整页横向裁切） */
+        "#gdJsDetail .detail-song-list{display:grid;width:100%;box-sizing:border-box;" +
+        "grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 10px;padding:4px 14px 8px}" +
+        "#gdJsDetail .detail-song-row{min-width:0}" +
+        "#gdJsDetail .detail-song-meta{min-width:0}" +
+        "#gdJsDetail .detail-song-name,#gdJsDetail .detail-song-sub{" +
+        "white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}" +
+        "@media (orientation:landscape){" +
+        "#gdJsDetail .detail-hero,#gdJsDetail .detail-hero-body{min-height:min(64vh,320px)}" +
+        "#gdJsDetail .detail-hero-body{padding-top:calc(46px + var(--safe-t));padding-bottom:14px}" +
+        "#gdJsDetail .detail-actions{margin-top:12px}}";
       document.head.appendChild(st);
     }
     detailBox = document.createElement("div");
@@ -309,43 +327,62 @@ internal object StationMusicJs {
     detailOpen = false;
     if (detailBox) detailBox.style.display = "none";
   }
-  function applyDetail(key, sourceName, vodId, name, pic, d) {
-    detail = {
-      key: key, sourceName: sourceName || key, vodId: vodId,
-      title: cleanTitle(d.title || name || "", d.artist || ""),
-      cover: d.cover || pic || "",
-      artist: d.artist || "", lines: d.lines || [], lineIdx: 0,
-      kind: d.artist ? "专辑" : "歌单"
-    };
-    renderDetail();
-  }
   function openDetail(key, sourceName, vodId, name, pic) {
+    var cover0 = document.getElementById("gdJsPendingCover");
+    if (cover0) cover0.remove();
     var box = ensureDetailBox();
     detailOpen = true;
     box.classList.remove("scrolled");
     box.style.display = "flex";
-    /* 先出头图骨架（站源海报+标题），不等详情回来整页白等 */
     box.innerHTML = detailHeroHtml(cleanTitle(name || ""), "", pic || "", "") +
       '<div class="detail-load-tip">加载中…</div></div>';
     bindDetailChrome();
-    /* 上次真数据缓存先渲染，源详情回来再刷新（不假填） */
-    var cacheKey = "gd_jsdetail_" + key + "|" + vodId;
+    /* 详情缓存：有缓存先出歌单，后台刷新；没缓存才等接口 */
+    var cacheKey = "gd_js_detail_" + key + "|" + vodId;
     var cached = null;
     try { cached = JSON.parse(localStorage.getItem(cacheKey) || "null"); } catch (e) {}
-    if (cached && cached.lines && cached.lines.length) {
-      applyDetail(key, sourceName, vodId, name, pic, cached);
+    function applyDetail(d) {
+      detail = {
+        key: key, sourceName: sourceName || key, vodId: vodId,
+        title: cleanTitle(d.title || name || "", d.artist || ""),
+        cover: d.cover || pic || "",
+        artist: d.artist || "", lines: d.lines || [], lineIdx: 0,
+        kind: d.artist ? "专辑" : "歌单"
+      };
+      renderDetail();
     }
-    get("/Music/jsdetail?key=" + encodeURIComponent(key) +
-      "&id=" + encodeURIComponent(vodId))
+    if (cached && cached.lines && cached.lines.length) applyDetail(cached);
+    var slowTimer = setTimeout(function () {
+      var tip = box.querySelector(".detail-load-tip");
+      if (tip && detailOpen) tip.textContent = "加载较慢，正在等待站源返回…";
+    }, 6000);
+    getTimeout("/Music/jsdetail?key=" + encodeURIComponent(key) +
+      "&id=" + encodeURIComponent(vodId), 20000)
       .then(function (d) {
+        clearTimeout(slowTimer);
         try { localStorage.setItem(cacheKey, JSON.stringify(d)); } catch (e) {}
         if (!detailOpen) return;
-        applyDetail(key, sourceName, vodId, name, pic, d);
+        if (!cached) applyDetail(d);
       })
       .catch(function (e) {
+        clearTimeout(slowTimer);
         if (!detailOpen || cached) return;
         var tip = box.querySelector(".detail-load-tip");
-        if (tip) tip.textContent = "详情加载失败：" + e.message;
+        if (tip) {
+          tip.innerHTML = "详情加载失败：" + esc(e.message || "请求失败") +
+            '<div style="margin-top:16px;display:flex;gap:12px;justify-content:center">' +
+            '<button type="button" id="gdJsDetailRetry" style="border:none;border-radius:999px;' +
+            'background:#fa2d48;color:#fff;padding:10px 28px;font-size:14px;cursor:pointer">重试</button>' +
+            '<button type="button" id="gdJsDetailFailBack" style="border:1px solid rgba(255,255,255,.4);' +
+            'border-radius:999px;background:transparent;color:#fff;padding:10px 28px;' +
+            'font-size:14px;cursor:pointer">返回</button></div>';
+          var retry = document.getElementById("gdJsDetailRetry");
+          if (retry) retry.addEventListener("click", function () {
+            openDetail(key, sourceName, vodId, name, pic);
+          });
+          var back = document.getElementById("gdJsDetailFailBack");
+          if (back) back.addEventListener("click", closeDetail);
+        }
       });
   }
   function renderDetail() {
@@ -355,16 +392,7 @@ internal object StationMusicJs {
     var liked = isFavPlaylist(detail.key, detail.vodId);
     var oldScroll = document.getElementById("gdJsDetailScroll");
     var keepTop = oldScroll ? oldScroll.scrollTop : 0;
-    var subArtist = detail.artist || "";
-    if (!subArtist && songs.length) {
-      var cnt = {}, best = "", bestN = 0;
-      songs.forEach(function (x) {
-        if (x.artist) { cnt[x.artist] = (cnt[x.artist] || 0) + 1;
-          if (cnt[x.artist] > bestN) { bestN = cnt[x.artist]; best = x.artist; } }
-      });
-      if (bestN >= Math.ceil(songs.length / 2)) subArtist = best;
-    }
-    var sub = [detail.kind, subArtist, "共 " + songs.length + " 首"]
+    var sub = [detail.kind, detail.artist, "共 " + songs.length + " 首"]
       .filter(Boolean).join(" · ");
     var actions =
       '<div class="detail-actions">' +
@@ -469,11 +497,12 @@ internal object StationMusicJs {
       ".gdjs-scrim{position:fixed;inset:0;background:rgba(10,14,24,.45);z-index:80;" +
       "opacity:0;pointer-events:none;transition:opacity .25s}" +
       ".gdjs-scrim.on{opacity:1;pointer-events:auto}" +
-      ".gdjs-sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,110%);" +
+      ".gdjs-sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,110%);box-sizing:border-box;" +
       "width:min(640px,100%);max-height:82vh;overflow-y:auto;background:#f8f9fb;" +
       "border-radius:22px 22px 0 0;z-index:81;padding:10px 16px calc(18px + var(--safe-b));" +
       "transition:transform .3s cubic-bezier(.32,.72,0,1);color:#111}" +
       ".gdjs-sheet.on{transform:translate(-50%,0)}" +
+      "@media (orientation:landscape){.gdjs-sheet{width:min(720px,92vw);max-height:88vh}}" +
       ".gdjs-grab{width:44px;height:5px;border-radius:3px;background:#d5d9e0;margin:2px auto 12px}" +
       ".gdjs-sheet h2{font-size:20px;font-weight:700;margin:0 2px 14px}" +
       ".gdjs-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;" +
@@ -754,24 +783,10 @@ internal object StationMusicJs {
     e.stopPropagation();
     restartCurrent();
   }, true);
-  /* 队列守卫+标题净化：原生补队列/改名后拉回当前歌单，播放页/迷你条只显净化歌名 */
-  function guardQueueAndTitle() {
+  /* 队列守卫：原生若补队列，拉回当前歌单（单曲一首/播放全部整个歌单） */
+  function guardQueue() {
     var cur = curSong();
-    if (!isStation(cur)) return;
-    var clean = cleanSong(cur.name || "");
-    if (clean.name && cur.name !== clean.name) cur.name = clean.name;
-    if (!cur.artist && clean.artist) cur.artist = clean.artist;
-    ["npTitle", "miniName", "cassTitle"].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el && el.textContent !== cur.name) el.textContent = cur.name;
-    });
-    ["npArtist", "miniArtist", "cassArtist"].forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el && cur.artist && el.textContent !== cur.artist) {
-        el.textContent = cur.artist;
-      }
-    });
-    if (!expectedQueue || !window.AQ || !window.AQ.S) return;
+    if (!isStation(cur) || !expectedQueue || !window.AQ || !window.AQ.S) return;
     var q = window.AQ.S.queue || [];
     var same = q.length === expectedQueue.length && q.every(function (x, i) {
       return x && expectedQueue[i] && x.id === expectedQueue[i].id;
@@ -831,7 +846,7 @@ internal object StationMusicJs {
     }
     setInterval(function () {
       syncPlayerButtons();
-      guardQueueAndTitle();
+      guardQueue();
       var cur = curSong();
       if (!isStation(cur)) {
         if (lyricSongId) { lyricSongId = ""; lyricLines = null; }
@@ -936,17 +951,29 @@ internal object StationMusicJs {
   };
 
   /* ---------- pending 直达歌曲列表 ---------- */
+  var pendingChecking = false;
   window.__gdJsCheckPending = function () {
+    if (pendingChecking) return;
+    pendingChecking = true;
     get("/Music/pending").then(function (p) {
+      pendingChecking = false;
       if (p && p.sourceKey && p.vodId) {
         openDetail(p.sourceKey, p.sourceName || p.sourceKey, p.vodId,
           p.name || "", p.pic || "");
+      } else {
+        var cover0 = document.getElementById("gdJsPendingCover");
+        if (cover0) cover0.remove();
       }
-    }).catch(function () {});
+    }).catch(function () {
+      pendingChecking = false;
+      var cover0 = document.getElementById("gdJsPendingCover");
+      if (cover0) cover0.remove();
+    });
   };
-  /* pending 立刻查，不等 800ms（详情已在原生侧并行预取） */
+  /* 直达不闪主页：pending 立刻查（入口遮盖在 index 首帧已盖住主页），
+     不再等 800ms；watchStation 保持原节奏 */
   window.__gdJsCheckPending();
-  setTimeout(watchStation, 800);
+  setTimeout(function () { watchStation(); }, 800);
 })();
 """
 }

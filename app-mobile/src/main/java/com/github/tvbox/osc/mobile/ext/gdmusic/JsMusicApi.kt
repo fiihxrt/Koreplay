@@ -1,6 +1,8 @@
 package com.github.tvbox.osc.mobile.ext.gdmusic
 
 import com.github.tvbox.osc.mobile.extension.PluginSpiderBridge
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,7 +23,36 @@ object JsMusicApi {
         val intro: String, val lines: List<JsLine>,
     )
 
+    // 详情缓存 10 分钟 + 在途去重：直达时 index 下发就并行预取，
+    // JS 来要时多半已热；重复进同一歌单秒出，不再等站源。
+    private val detailCache = ConcurrentHashMap<String, Pair<Long, JsAlbum>>()
+    private val detailLocks = ConcurrentHashMap<String, Any>()
+    private val prefetchPool = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "gdmusic-prefetch").apply { isDaemon = true }
+    }
+
+    fun prefetchDetail(sourceKey: String, vodId: String) {
+        if (sourceKey.isEmpty() || vodId.isEmpty()) return
+        prefetchPool.execute { runCatching { detail(sourceKey, vodId) } }
+    }
+
     fun detail(sourceKey: String, vodId: String): JsAlbum {
+        val cacheKey = "$sourceKey|$vodId"
+        detailCache[cacheKey]?.let { (at, album) ->
+            if (System.currentTimeMillis() - at < 10 * 60_000L) return album
+        }
+        val lock = detailLocks.getOrPut(cacheKey) { Any() }
+        synchronized(lock) {
+            detailCache[cacheKey]?.let { (at, album) ->
+                if (System.currentTimeMillis() - at < 10 * 60_000L) return album
+            }
+            val album = detailUncached(sourceKey, vodId)
+            detailCache[cacheKey] = System.currentTimeMillis() to album
+            return album
+        }
+    }
+
+    private fun detailUncached(sourceKey: String, vodId: String): JsAlbum {
         val json = PluginSpiderBridge.call(
             sourceKey, "detail", JSONObject().put("id", vodId),
         )

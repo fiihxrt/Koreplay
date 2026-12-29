@@ -17,6 +17,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -82,13 +89,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
-    val port = remember {
-        AmWebServer.ensure(context.applicationContext).also {
-            // [音] pending 详情与页面加载并行预取：源详情要数秒，
-            // 等页面 JS 跑起来再取就是串行白等（真机约 9 秒）。
-            AmWebServer.prefetchPendingDetail()
-        }
-    }
+    val port = remember { AmWebServer.ensure(context.applicationContext) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     // 页面内层级（播放页/详情/sheet/子页）是否打开：pushState 不保证触发
@@ -97,14 +98,6 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 改为轮询页面真实层级状态决定 BackHandler 是否启用。
     var layerOpen by remember { mutableStateOf(false) }
     var shelfItems by remember { mutableStateOf<List<GdShelfItem>?>(null) }
-    // [音] pending 直达遮盖：pending 是异步 fetch，主页会先渲染闪一下。
-    // 入口有 pending 就先盖住 WebView，详情层打开（__gdJsLayer=1）才揭开；
-    // 6 秒没打开（取详情失败）也揭开，不把用户锁在遮盖里。
-    var pendingCover by remember {
-        mutableStateOf(
-            runCatching { Hawk.get("gdmusic_pending", "") }.getOrDefault("").isNotEmpty(),
-        )
-    }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -122,20 +115,42 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         // 保活 WebView 的 GdShelf 桥闭包经 holder 转发到当前组合（照听书）
         GdMusicKeepAlive.onShelfShow = { shelfItems = it }
     }
-    // [音] 站源 pending：保留 WebView 切回时再触发（读后清，不重复消费）
+    // [音] 站源 pending：保留 WebView 切回时再触发（读后清，不重复消费）。
+    // 直达遮盖：pending 在时先盖详情加载层，不露 GD音乐主页；
+    // 详情打开或超时 15 秒揭开，绝不锁死（失败态在详情页内给）。
+    var pendingCover by remember {
+        mutableStateOf(
+            runCatching {
+                val raw = Hawk.get("gdmusic_pending", "")
+                if (raw.isEmpty()) null
+                else JSONObject(raw).optString("name").ifEmpty { "加载中" }
+            }.getOrNull(),
+        )
+    }
     LaunchedEffect(webView) {
         val view = webView ?: return@LaunchedEffect
-        view.evaluateJavascript("window.__gdJsCheckPending&&__gdJsCheckPending()", null)
-        if (pendingCover) {
-            var waited = 0
-            while (pendingCover && waited < 6000) {
-                view.evaluateJavascript("window.__gdJsLayer?__gdJsLayer():'0'") { raw ->
-                    if (raw?.contains("1") == true) pendingCover = false
-                }
-                delay(120)
-                waited += 120
+        if (pendingCover == null) {
+            val raw = runCatching { Hawk.get("gdmusic_pending", "") }.getOrDefault("")
+            if (raw.isNotEmpty()) {
+                pendingCover = runCatching {
+                    JSONObject(raw).optString("name").ifEmpty { "加载中" }
+                }.getOrDefault("加载中")
             }
-            pendingCover = false
+        }
+        view.evaluateJavascript("window.__gdJsCheckPending&&__gdJsCheckPending()", null)
+        if (pendingCover != null) {
+            var waited = 0
+            while (waited < 15_000 && pendingCover != null) {
+                delay(150); waited += 150
+                var opened = false
+                view.evaluateJavascript(
+                    "(function(){var d=document.getElementById('gdJsDetail');" +
+                        "return d&&d.style.display==='flex'?'1':'0'})()",
+                ) { raw -> opened = raw?.contains("1") == true }
+                delay(50)
+                if (opened) pendingCover = null
+            }
+            pendingCover = null
         }
     }
     LaunchedEffect(webView) {
@@ -184,16 +199,6 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     )
                     webView = old
                     canGoBack = old.canGoBack()
-                    // 插件升版后保活页里还是旧 app.js：版本变了清缓存强制重载，
-                    // 否则新版看起来没更新（1.0.31 真机旧歌单页根因之一）。
-                    val prefs = ctx.getSharedPreferences(
-                        "gdmusic_web_settings", Context.MODE_PRIVATE,
-                    )
-                    if (prefs.getString("cache_version", "") != PLUGIN_CACHE_VERSION) {
-                        old.clearCache(true)
-                        prefs.edit().putString("cache_version", PLUGIN_CACHE_VERSION).apply()
-                        old.loadUrl("http://127.0.0.1:$port/Music/?v=$PLUGIN_CACHE_VERSION")
-                    }
                     // 切回插件：WebView 保留但页面迷你条可能被藏/尺寸残留，恢复显示
                     old.onResume()
                     old.requestLayout()
@@ -224,15 +229,23 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                         GdShelfBridge { GdMusicKeepAlive.onShelfShow?.invoke(it) }, "GdShelf",
                     )
                     GdMusicKeepAlive.attach(ctx.applicationContext, view)
-                    view.loadUrl("http://127.0.0.1:$port/Music/?v=$PLUGIN_CACHE_VERSION")
+                    view.loadUrl("http://127.0.0.1:$port/Music/")
                 }
             },
         )
-        if (pendingCover) {
+        pendingCover?.let { title ->
             Box(
-                Modifier.fillMaxSize()
-                    .background(androidx.compose.ui.graphics.Color(0xFFF4F4F6)),
-            )
+                Modifier.fillMaxSize().background(Color(0xFF16130F)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(title, color = Color.White)
+                    Spacer(Modifier.height(16.dp))
+                    CircularProgressIndicator(color = Color(0xFFFA2D48))
+                    Spacer(Modifier.height(12.dp))
+                    Text("加载中…", color = Color(0xFFB8B8BE))
+                }
+            }
         }
         // 音架：照听书唱片架一模一样，歌曲/歌单/专辑收藏
         shelfItems?.let { items ->
@@ -348,8 +361,6 @@ private fun createAmWebView(
     }
 }
 
-// 必须与插件发布版本号一致、每版必升：1.0.28/1.0.31 漏升停在 1.0.25，
-// WebView 不清缓存、保活页不重载，真机跑的还是旧 app.js（旧歌单页）。
 private const val PLUGIN_CACHE_VERSION = "1.0.32"
 
 /**
@@ -646,17 +657,48 @@ private object AmWebServer {
     // 否则页面 refresh 发现服务端值与 cfg 不一致会反复 reload。
     private fun indexWithSettings(): ByteArray {
         val values = settingsValues()
-        val html = String(indexBytes, Charsets.UTF_8)
-        val injected = html.replace(
+        var html = String(indexBytes, Charsets.UTF_8).replace(
             "\"initialized\":false,\"values\":{}",
             "\"initialized\":${values.length() > 0},\"values\":$values",
         )
-            // index 原件里 app.js/style.css 的 ?v= 是固定串，跨插件版本不变，
-            // WebView 缓存键不变会吃旧 JS。换成本版版本号强制取新文件。
-            .replace(Regex("""(assets/(?:app\.js|style\.css)\?v=)[^"']*""")) {
-                it.groupValues[1] + PLUGIN_CACHE_VERSION
+        // [音] 直达：pending 在时 index 首帧就盖详情加载层（头图+标题+
+        // 加载中），app.js 加载期间不露 GD音乐主页；同时并行预取详情，
+        // JS 来要时走缓存。遮盖由 Station openDetail 揭开；pending
+        // 为空/已消费不注入，主页与详情渲染本身不动。
+        val pendingRaw = runCatching { Hawk.get("gdmusic_pending", "") }.getOrDefault("")
+        if (pendingRaw.isNotEmpty()) {
+            runCatching {
+                val p = JSONObject(pendingRaw)
+                val key = p.optString("sourceKey")
+                val vodId = p.optString("vodId")
+                if (key.isNotEmpty() && vodId.isNotEmpty()) {
+                    JsMusicApi.prefetchDetail(key, vodId)
+                    fun escHtml(v: String) = v.replace("&", "&amp;")
+                        .replace("<", "&lt;").replace(">", "&gt;")
+                        .replace("\"", "&quot;")
+                    val name = escHtml(p.optString("name"))
+                    val pic = escHtml(p.optString("pic"))
+                    val cover = "<div id=\"gdJsPendingCover\" style=\"position:fixed;inset:0;" +
+                        "z-index:999;background:#16130f;color:#fff;overflow:hidden\">" +
+                        (if (pic.isNotEmpty()) {
+                            "<img src=\"$pic\" referrerpolicy=\"no-referrer\" " +
+                                "style=\"position:absolute;inset:0;width:100%;height:100%;" +
+                                "object-fit:cover;opacity:.55;filter:blur(2px) brightness(.7)\" " +
+                                "onerror=\"this.style.display='none'\" />"
+                        } else "") +
+                        "<div style=\"position:absolute;left:0;right:0;bottom:18%;" +
+                        "text-align:center;padding:0 24px\">" +
+                        "<div style=\"font-size:22px;font-weight:700\">$name</div>" +
+                        "<div style=\"margin-top:14px;font-size:14px;color:rgba(255,255,255,.75)\">" +
+                        "加载中…</div></div></div>"
+                    val bodyEnd = html.indexOf('>', html.indexOf("<body"))
+                    if (bodyEnd > 0) {
+                        html = html.substring(0, bodyEnd + 1) + cover + html.substring(bodyEnd + 1)
+                    }
+                }
             }
-        return injected.toByteArray(Charsets.UTF_8)
+        }
+        return html.toByteArray(Charsets.UTF_8)
     }
 
     private fun prefs() =
@@ -749,54 +791,10 @@ private object AmWebServer {
         respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
     }
 
-    // pending 详情预取缓存：key|id -> (取到时刻, 结果)，5 分钟内复用。
-    private val detailCache =
-        java.util.concurrent.ConcurrentHashMap<String, Pair<Long, JsMusicApi.JsAlbum>>()
-    private val detailInFlight =
-        java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.Future<JsMusicApi.JsAlbum>>()
-
-    fun prefetchPendingDetail() {
-        val raw = runCatching { Hawk.get("gdmusic_pending", "") }.getOrDefault("")
-        if (raw.isEmpty()) return
-        val p = runCatching { JSONObject(raw) }.getOrNull() ?: return
-        val key = p.optString("sourceKey")
-        val id = p.optString("vodId")
-        if (key.isEmpty() || id.isEmpty()) return
-        detailFuture(key, id)
-    }
-
-    private fun detailFuture(
-        key: String,
-        id: String,
-    ): java.util.concurrent.Future<JsMusicApi.JsAlbum> {
-        val ck = "$key|$id"
-        detailCache[ck]?.let { (at, album) ->
-            if (System.currentTimeMillis() - at < 5 * 60_000) {
-                return java.util.concurrent.CompletableFuture.completedFuture(album)
-            }
-            detailCache.remove(ck)
-        }
-        return detailInFlight.computeIfAbsent(ck) {
-            pool.submit<JsMusicApi.JsAlbum> {
-                try {
-                    JsMusicApi.detail(key, id).also {
-                        detailCache[ck] = System.currentTimeMillis() to it
-                    }
-                } finally {
-                    detailInFlight.remove(ck)
-                }
-            }
-        }
-    }
-
     private fun jsDetail(out: OutputStream, rawPath: String) {
         val q = queryOf(rawPath)
         jsJson(out) {
-            val album = try {
-                detailFuture(q["key"].orEmpty(), q["id"].orEmpty()).get()
-            } catch (e: java.util.concurrent.ExecutionException) {
-                throw e.cause ?: e
-            }
+            val album = JsMusicApi.detail(q["key"].orEmpty(), q["id"].orEmpty())
             JSONObject()
                 .put("title", album.title).put("cover", album.cover)
                 .put("artist", album.artist).put("intro", album.intro)
