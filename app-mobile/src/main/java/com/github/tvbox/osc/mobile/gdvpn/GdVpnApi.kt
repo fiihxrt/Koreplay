@@ -103,6 +103,8 @@ object GdVpnApi {
                 .put("proxyCatSource", settings.optBoolean("proxyCatSource", false)))
             .put("excludeApps", settings.optJSONArray("excludeApps") ?: JSONArray())
             .put("logs", JSONArray(GdVpnCore.logs()))
+            .put("crash", appContext?.let { GdVpnCrashLog.summaryJson(it) }
+                ?: JSONObject().put("count", 0).put("hasNew", false).put("latestAt", 0L))
             .toString()
     }
 
@@ -378,6 +380,11 @@ object GdVpnApi {
             if (context == null) {
                 finishConnect("壳子还没就绪")
             } else {
+                // 崩溃捕获：连接前落 attempt 标记（脱敏），进程死在
+                // 连接期时下次启动靠它对齐 ApplicationExitInfo 报告。
+                GdVpnCrashLog.markAttempt(
+                    context, mode, settings.optString("selectedNode"), config,
+                )
                 if (mode != GdVpnConfig.MODE_INTERNAL) {
                     GdVpnService.start(context)
                 }
@@ -671,6 +678,9 @@ object GdVpnApi {
     // ---------- 开机自动连接 / 订阅自动更新 ----------
     fun onAppStart(context: Context) {
         appContext = context.applicationContext
+        // 崩溃捕获：收集上次进程 native abort 的 tombstone 落盘，
+        // 插件设置页「崩溃日志」查看/复制/分享。
+        runCatching { GdVpnCrashLog.collectOnStart(context.applicationContext) }
         executor.execute {
             try {
                 val settings = GdVpnStore.settings()
@@ -738,6 +748,16 @@ object GdVpnApi {
                 runCatching { GdVpnCore.log("开机自动连接异常：${e.message ?: e.toString()}") }
             }
         }
+    }
+
+    // ---------- 崩溃日志 ----------
+    fun crashLogText(): String =
+        appContext?.let { GdVpnCrashLog.latestText(it) } ?: ""
+
+    fun markCrashSeen() = GdVpnCrashLog.markSeen()
+
+    fun clearCrashLog() {
+        appContext?.let { GdVpnCrashLog.clear(it) }
     }
 
     fun formatTime(millis: Long): String {

@@ -316,6 +316,30 @@ class VpnBridge(
     }
 
     @JavascriptInterface
+    fun crashLog(): String = GdVpnApi.crashLogText()
+
+    @JavascriptInterface
+    fun markCrashSeen() = GdVpnApi.markCrashSeen()
+
+    @JavascriptInterface
+    fun clearCrashLog() = GdVpnApi.clearCrashLog()
+
+    @JavascriptInterface
+    fun shareText(text: String) {
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, text)
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(
+                android.content.Intent.createChooser(intent, "分享崩溃日志")
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    @JavascriptInterface
     fun copyText(text: String) {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         clipboard?.setPrimaryClip(ClipData.newPlainText("GD VPN 日志", text))

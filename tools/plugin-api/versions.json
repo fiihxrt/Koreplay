@@ -1,12 +1,12 @@
 {
   "hostApi": 1,
-  "hostVersion": "1.0.68",
+  "hostVersion": "1.0.69",
   "plugins": {
     "ui": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.75",
-        "armeabi-v7a": "1.0.75"
+        "arm64-v8a": "1.0.76",
+        "armeabi-v7a": "1.0.76"
       }
     },
     "java": {
@@ -110,8 +110,8 @@
     },
     "gdvpn": {
       "versions": {
-        "arm64-v8a": "1.0.2",
-        "armeabi-v7a": "1.0.2"
+        "arm64-v8a": "1.0.3",
+        "armeabi-v7a": "1.0.3"
       }
     }
   }
