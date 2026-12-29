@@ -1,7 +1,5 @@
 package com.github.tvbox.osc.mobile.gdvpn
 
-import android.app.ActivityManager
-import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import org.json.JSONArray
@@ -14,17 +12,11 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * GD VPN 崩溃日志捕获（Kimura 2026-12-29 令，只加捕获不改连接逻辑）。
- *
- * native abort（Go panic / SIGABRT）进程直接死，进程内 handler 写不了
- * 完整 Abort message。照 CatTV BootGuard 思路：下次启动读
- * ApplicationExitInfo 历史退出原因，native crash 的 tombstone trace
- * （含 Abort message 首行、signal、backtrace）整段落盘；连接前先落
- * attempt 标记（模式/节点类型/脱敏配置摘要/核心版本），崩溃报告与
- * 最近一次 attempt 对齐；再补 logcat 里 GdVpn/libbox/panic 相关段
- * （系统不给读就如实写明）。Java 未捕获异常走 handler 同步落盘再交回
- * 原 handler。报告存 filesDir/gdvpn/crash/，插件设置页查看/复制/分享，
- * 有新报告时插件打开提示。订阅链接/token/节点密码一律不进报告。
+ * GD VPN 进程日志（重写版保留改记）：内核是独立 sing-box 进程，
+ * 崩溃面只剩子进程。连接前落 attempt 标记（模式/节点/脱敏配置
+ * 摘要/核心版本）；设置页「崩溃日志」显示 attempt + 内核
+ * kernel.log 尾段 + 最近退出码；Java 未捕获异常仍 handler 落盘。
+ * 订阅链接/token/节点密码一律不进报告，uuid/IP 脱敏。
  */
 object GdVpnCrashLog {
     private const val MAX_REPORTS = 5
@@ -115,9 +107,7 @@ object GdVpnCrashLog {
                 }.toString()
                 // 只记 GD VPN 相关栈，避免把壳子其他崩溃算到 VPN 头上；
                 // 栈里没有 gdvpn/libbox 就不落报告，照常交回原 handler。
-                if (trace.contains("gdvpn") || trace.contains("libbox") ||
-                    trace.contains("GdVpn")
-                ) {
+                if (trace.contains("gdvpn") || trace.contains("GdVpn")) {
                     writeReport(
                         appContext, "java",
                         buildString {
@@ -137,132 +127,26 @@ object GdVpnCrashLog {
         }
     }
 
-    // ---------- 启动时收集 native 崩溃 ----------
-    /**
-     * onAppStart 调用：读 ApplicationExitInfo（API 30+），只收上次
-     * 检查之后、且与连接 attempt 时间接近的 native crash / crash，
-     * tombstone trace 整段落盘。返回新增报告数。
-     */
+    /** onAppStart 调用：装 Java handler；内核日志常驻可查。 */
     fun collectOnStart(context: Context): Int {
         installJavaHandler(context)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0
-        return runCatching {
-            val activityManager =
-                context.getSystemService(ActivityManager::class.java) ?: return@runCatching 0
-            val lastChecked = GdVpnStore.settings().optLong("crashCheckedAt", 0L)
-            val attemptAt = GdVpnStore.settings().optLong("crashAttemptAt", 0L)
-            val reasons = activityManager.getHistoricalProcessExitReasons(
-                context.packageName, 0, 20,
-            )
-            var added = 0
-            var newest = lastChecked
-            for (info in reasons) {
-                if (info.timestamp <= lastChecked) continue
-                newest = maxOf(newest, info.timestamp)
-                val nativeCrash = info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
-                val javaCrash = info.reason == ApplicationExitInfo.REASON_CRASH
-                if (!nativeCrash && !javaCrash) continue
-                // 只收连接 attempt 前后窗口内的崩溃（attempt 后 10 分钟），
-                // 或 connectInProgress 标记还在（死在连接期）的崩溃；
-                // 无 attempt 标记时 native crash 也收（libbox 只在 VPN 用）。
-                val nearAttempt = attemptAt > 0 &&
-                    info.timestamp >= attemptAt - 60_000 &&
-                    info.timestamp <= attemptAt + 10 * 60_000
-                val diedConnecting =
-                    GdVpnStore.settings().optBoolean("connectInProgress", false)
-                if (!nearAttempt && !diedConnecting && !nativeCrash) continue
-                val trace = runCatching {
-                    info.traceInputStream?.bufferedReader()?.readText().orEmpty()
-                }.getOrDefault("")
-                writeReport(
-                    context, if (nativeCrash) "native" else "java-exit",
-                    buildString {
-                        appendLine("=== GD VPN 崩溃日志 (${if (nativeCrash) "native" else "java"}) ===")
-                        appendLine("崩溃时间: ${stamp(info.timestamp)}")
-                        appendLine("reason: ${info.reason} status: ${info.status} pid: ${info.pid}")
-                        appendLine("description: ${info.description ?: ""}")
-                        appendLine("importance: ${info.importance} pss: ${info.pss} rss: ${info.rss}")
-                        appendLine("--- 连接 attempt ---")
-                        appendLine(lastAttempt(context))
-                        appendLine("--- tombstone / trace (Abort message 在此段首部) ---")
-                        appendLine(trace.ifBlank { "（系统未提供 trace）" })
-                        appendLine("--- libbox CrashReport (Go panic 尾段, 已脱敏) ---")
-                        appendLine(crashReportTail(context))
-                        appendLine("--- logcat 相关段 ---")
-                        appendLine(logcatSection(attemptAt))
-                        appendLine("--- 运行日志尾段 ---")
-                        appendLine(GdVpnCore.logs().takeLast(60).joinToString("\n"))
-                        appendLine("--- libbox 工作目录文件 ---")
-                        appendLine(libboxFiles(context))
-                    },
-                )
-                added++
-            }
-            GdVpnStore.putSetting("crashCheckedAt", maxOf(newest, System.currentTimeMillis()))
-            if (added > 0) {
-                GdVpnStore.putSetting("crashUnseen", true)
-                GdVpnCore.log("收集到 $added 份 GD VPN 崩溃日志，设置页「崩溃日志」可查看复制")
-            }
-            added
-        }.getOrDefault(0)
+        return 0
     }
 
-    /** logcat 尾段过滤 GdVpn/libbox/panic/abort；读不到如实写明。 */
-    private fun logcatSection(attemptAt: Long): String = runCatching {
-        val process = Runtime.getRuntime().exec(
-            arrayOf("logcat", "-d", "-t", "3000", "-v", "time"),
-        )
-        val text = process.inputStream.bufferedReader().readText()
-        process.waitFor()
-        val keys = listOf(
-            "GdVpn", "libbox", "panic", "Abort", "abort", "SIGABRT",
-            "go.", "runtime", "nekohasekai", "sing-box",
-        )
-        val lines = text.lineSequence()
-            .filter { line -> keys.any { line.contains(it) } }
-            .toList()
-            .takeLast(300)
-        if (lines.isEmpty()) {
-            "（logcat 无相关段或系统不允许读取历史日志，attemptAt=$attemptAt）"
-        } else {
-            lines.joinToString("\n")
-        }
-    }.getOrElse { "（logcat 读取失败：${it.message}）" }
-
-    private fun libboxFiles(context: Context): String = runCatching {
-        val base = File(context.filesDir, "gdvpn")
-        if (!base.isDirectory) return@runCatching "（无 gdvpn 目录）"
-        base.walkTopDown().filter { it.isFile }
-            .sortedByDescending { it.lastModified() }
-            .take(30)
-            .joinToString("\n") {
-                "${it.relativeTo(base).path} ${it.length()}B ${stamp(it.lastModified())}"
-            }
-            .ifBlank { "（空）" }
-    }.getOrDefault("（列目录失败）")
-
-    /**
-     * libbox Setup 把 Go stderr 重定向到 working/CrashReport-<source>.log，
-     * Go panic 的完整 traceback 在那里，tombstone protobuf 只是乱码。
-     * 取尾段并脱敏 uuid/IPv4 再进报告。
-     */
-    private fun crashReportTail(context: Context): String = runCatching {
-        val working = File(context.filesDir, "gdvpn/working")
-        val candidates = working.listFiles { f ->
-            f.isFile && (f.name.startsWith("CrashReport-") || f.name.endsWith(".log"))
-        }?.sortedByDescending { it.lastModified() }.orEmpty()
-        val file = candidates.firstOrNull()
-            ?: return@runCatching "（无 CrashReport 文件）"
-        val text = file.readText()
-        val tail = text.lineSequence().toList().takeLast(200).joinToString("\n")
+    /** 内核 kernel.log 尾段，脱敏 uuid/IPv4。 */
+    private fun kernelLogTail(context: Context): String = runCatching {
+        val file = GdVpnCore.kernelLogFile(context)
+        if (!file.isFile) return@runCatching "（无 kernel.log，内核还没启动过）"
+        val tail = file.readText().lineSequence().toList()
+            .takeLast(200).joinToString("\n")
         tail
             .replace(
                 Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"),
                 "<uuid>",
             )
             .replace(Regex("\\b\\d{1,3}(\\.\\d{1,3}){3}\\b"), "<ip>")
-            .ifBlank { "（CrashReport 为空）" }
-    }.getOrElse { "（CrashReport 读取失败：${it.message}）" }
+            .ifBlank { "（kernel.log 为空）" }
+    }.getOrElse { "（kernel.log 读取失败：${it.message}）" }
 
     // ---------- 报告读写 ----------
     private fun writeReport(context: Context, kind: String, text: String) {
@@ -281,10 +165,25 @@ object GdVpnCrashLog {
             ?.sortedByDescending { it.lastModified() }
             .orEmpty()
 
-    fun latestText(context: Context): String =
-        reports(context).firstOrNull()?.let {
+    fun latestText(context: Context): String {
+        val report = reports(context).firstOrNull()?.let {
             runCatching { it.readText() }.getOrDefault("")
-        } ?: ""
+        }.orEmpty()
+        return buildString {
+            appendLine("=== GD VPN 内核进程日志 ===")
+            appendLine("最近退出码: ${GdVpnCore.lastExitCode ?: "（无/运行中）"}")
+            appendLine("--- 连接 attempt ---")
+            appendLine(lastAttempt(context))
+            appendLine("--- kernel.log 尾段(脱敏) ---")
+            appendLine(kernelLogTail(context))
+            appendLine("--- 运行日志尾段 ---")
+            appendLine(GdVpnCore.logs().takeLast(60).joinToString("\n"))
+            if (report.isNotBlank()) {
+                appendLine("--- 最近 Java 崩溃报告 ---")
+                appendLine(report)
+            }
+        }
+    }
 
     fun hasUnseen(): Boolean = GdVpnStore.settings().optBoolean("crashUnseen", false)
 

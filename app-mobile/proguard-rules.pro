@@ -330,12 +330,5 @@
 -keep class com.github.tvbox.osc.mobile.data.shortdrama.ShortDramaRepository { *; }
 -keep class com.github.tvbox.osc.mobile.ui.download.OfflineDownloads { *; }
 
-# GD VPN libbox（gomobile）：native 代码按原名查找 go.Seq.getRef 等
-# Java 回调方法与 io.nekohasekai.libbox 全部类/方法/字段，R8 裁剪
-# 任一未被 Java 引用的成员都会 native abort（failed to find method
-# Seq.getRef，真机实锤）。整包保留，含 gdvpn 宿主回调实现。
--keep class go.** { *; }
--keep class io.nekohasekai.libbox.** { *; }
+# GD VPN 宿主类保留原名（插件经契约符号调用 GdVpnApi）。
 -keep class com.github.tvbox.osc.mobile.gdvpn.** { *; }
--dontwarn go.**
--dontwarn io.nekohasekai.libbox.**

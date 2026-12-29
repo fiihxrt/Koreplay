@@ -46,7 +46,7 @@ android {
         missingDimensionStrategy 'playbackEngine', 'media3'
         applicationId 'com.gdriplay.mobile'
         targetSdk 28
-        versionName '1.6.70'
+        versionName '1.6.71'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
@@ -312,10 +312,6 @@ dependencies {
     implementation 'com.google.zxing:core:3.3.0'
     // GD VPN：WebView ProxyController（内部模式同步影视＋插件页面代理）
     implementation 'androidx.webkit:webkit:1.14.0'
-    // GD VPN 内核：sing-box 官方 libbox（GPL-3.0）。Kimura 22:25 定
-    // 核心 .so 用时下载、本体不带 71MB：只留 classes.jar（234KB），
-    // libbox.so 按 ABI 从市场仓下载校验后 System.load（GdVpnCore）。
-    implementation files('libs/libbox-classes.jar')
 
     debugImplementation 'androidx.compose.ui:ui-tooling'
     debugImplementation 'androidx.compose.ui:ui-test-manifest'

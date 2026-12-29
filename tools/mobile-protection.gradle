@@ -282,8 +282,6 @@ abstract class SealMobileApk extends DefaultTask {
 
     static String capability(String path) {
         if (path ==~ /lib\/[^\/]+\/libandroidx\.graphics\.path\.so/) return 'ui'
-        // GD VPN 内核 libbox.so 留本体（sing-box 官方 gomobile 库）
-        if (path ==~ /lib\/[^\/]+\/libbox\.so/) return 'host'
         if (path.startsWith('assets/dexopt/') || path.startsWith('assets/licenses/')) return 'host'
         // Icon fonts must live in the host APK: theme icons are font glyphs, and
         // dynamically mounted plugin assets can fail to resolve after a plugin
@@ -317,9 +315,8 @@ abstract class SealMobileApk extends DefaultTask {
         if (name.startsWith('com.github.tvbox.osc.mobile.extension.')) return 'host'
         // VPM 适配层是本体能力（安装器/运行时/页面宿主），类留在本体，不进 ui 插件
         if (name.startsWith('com.github.tvbox.osc.mobile.vpm.')) return 'host'
-        // GD VPN 内核是本体能力（libbox+VpnService），类留在本体，插件只做 UI
+        // GD VPN 内核是本体能力（sing-box 独立进程），类留在本体，插件只做 UI
         if (name.startsWith('com.github.tvbox.osc.mobile.gdvpn.')) return 'host'
-        if (name.startsWith('io.nekohasekai.libbox.') || name.startsWith('go.')) return 'host'
         // 影视＋模块 SDK 接口由本体共享提供，模块 dex 按原名链接
         if (name.startsWith('com.fongmi.')) return 'host'
         if (name.startsWith('com.github.tvbox.osc.mobile.node.projects.api.')) return 'host'
@@ -841,7 +838,7 @@ name.startsWith('com.github.tvbox.osc.mobile.MobileApp') ||
                         // linker namespace; plugin-private extraction cannot satisfy DT_NEEDED.
                         def keepPythonInterpreter = hasPythonRuntime && entry.name ==~ /lib\/[^\/]+\/libpython3\.10\.so/
                         if (!entry.directory && !keepPythonInterpreter && ((entry.name.startsWith('assets/') && scope != 'host') || entry.name.startsWith('lib/')) &&
-                            !(entry.name ==~ /lib\/[^\/]+\/(libmobile_guard|libc\+\+_shared|libconceal|libbox)\.so/)) {
+                            !(entry.name ==~ /lib\/[^\/]+\/(libmobile_guard|libc\+\+_shared|libconceal)\.so/)) {
                             if (scope == 'host') {
                                 throw new GradleException("Unassigned native file " + entry.name +
                                     ": declare its plugin in capability() or explicitly retain it in the host")

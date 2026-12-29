@@ -1,41 +1,38 @@
 package com.github.tvbox.osc.mobile.gdvpn
 
 import android.content.Context
-import android.net.Network
 import android.os.Build
 import android.util.Log
-import io.nekohasekai.libbox.CommandServer
-import io.nekohasekai.libbox.Libbox
-import io.nekohasekai.libbox.NetworkInterface
-import io.nekohasekai.libbox.OverrideOptions
-import io.nekohasekai.libbox.SetupOptions
-import io.nekohasekai.libbox.TunOptions
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URL
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
-import java.util.zip.ZipInputStream
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
 
 /**
- * GD VPN 内核宿主（本体层）：sing-box 官方 libbox（GPL-3.0）。
- * Kimura 22:25 定：核心 .so 不进本体（本体不带 71MB），第一次
- * 打开/连接 GD VPN 时按 ABI 从咱们市场仓下载 zip、sha256 校验后
- * 缓存 filesDir/gdvpn-core/<版本>/，更新本体不重复下载。
- * classes.jar（234KB）留本体，System.load 下载的 libbox.so 后
- * go.Seq 的 loadLibrary("box") 已 patch 跳过，靠已 load 的库注册 JNI；proguard 整包 keep go/libbox 防 R8 裁剪 native 回调。
- * PlatformInterface 写法适配 sing-box-for-android（GPL-3.0）：
- * openTun 交给 GdVpnService（bootstrap 包），其余平台能力在此实现。
- * 内部模式不开 TUN：mixed 入站 + 壳子代理指向它（GdVpnApi 同步）。
+ * GD VPN 内核宿主（本体层）：照猫包 v314 SingBox 段移植（Kimura 定：
+ * 猫包在壳子里能运行 VPN 说明他写的对，抄那个）。形态与猫包一致：
+ * 官方 sing-box 二进制云端下载缓存、JSONObject 配置写文件、启动前
+ * `check -c` 校验不过不用、linker64 独立进程 `run -c 配置文件`、
+ * 本地 mixed 代理 + clash_api、被杀自动拉起只有手动停止才停、
+ * 内核日志落盘。进程崩只死子进程不带崩壳子，无 libbox/JNI/TUN。
+ * 差异：下载源按 GD VPN 规矩只走 gh-proxy.org 单源不要兜底（猫包
+ * 还有直连/CNB 镜像）；端口 mixed 2080/clash 9090；三模式全走
+ * mixed 入站，规则/全局靠 route 分流（流量入口壳内 mixed）。
  */
 object GdVpnCore {
     private const val TAG = "GdVpn"
     private val executor = Executors.newSingleThreadExecutor()
-    private var server: CommandServer? = null
-    private var setupDone = false
 
     @Volatile var connected: Boolean = false
         private set
@@ -43,19 +40,23 @@ object GdVpnCore {
         private set
     @Volatile var startedAt: Long = 0
         private set
+    @Volatile var lastExitCode: Int? = null
+        private set
 
-    /** TUN 打开回调：GdVpnService 注册，规则/全局模式才会被调用。 */
-    @Volatile var tunOpener: ((TunOptions) -> Int)? = null
-    @Volatile var protectFd: ((Int) -> Boolean)? = null
-    @Volatile var onStopped: (() -> Unit)? = null
+    private var process: Process? = null
+    @Volatile private var manualStop = true
+    @Volatile private var desiredMode = ""
+    @Volatile private var desiredConfig = ""
+    private var watchdogThread: Thread? = null
+    @Volatile private var watchdogFails = 0
+    @Volatile private var watchdogNextAt = 0L
 
-    // ---------- 核心按需下载 ----------
-    const val CORE_VERSION = "v1.14.11"
-    private val CORE_SHA = mapOf(
-        "arm64-v8a" to ("e58a29941a79c818aca8a24747794b005114f7a3957b4b1282ea460f88c75b16" to
-            "10a98212dbec0f1701c9f29c9d77cd94453fb9459eebeade9226b602a8c4e0b1"),
-        "armeabi-v7a" to ("d7344891545f0482fcaafbf13caf17e66f6a29006ad55aeaf4c0c489b4d63e82" to
-            "67342eedc6d72c1f573ff8da4a2e5bf52df225449051917fabd3e7ca6897f68a"),
+    // ---------- 核心按需下载（照猫包 CLOUD_BIN：官方 1.12.12） ----------
+    const val CORE_VERSION = "1.12.12"
+    // arch -> tar.gz 内 sing-box md5（arm64 为猫包原值，实测一致）
+    private val CORE_MD5 = mapOf(
+        "arm64" to "71dbeab63e136150ac57415439093ea0",
+        "arm" to "8f0faa44e098a21f3cb7b0346bf15f68",
     )
     @Volatile var coreReady: Boolean = false
         private set
@@ -65,16 +66,19 @@ object GdVpnCore {
         private set
     @Volatile var coreError: String = ""
         private set
-    @Volatile private var coreLoaded: Boolean = false
 
-    private fun coreAbi(): String =
-        Build.SUPPORTED_ABIS.firstOrNull { it in CORE_SHA } ?: "arm64-v8a"
+    private fun coreArch(): String =
+        if (Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }) "arm64" else "arm"
 
-    private fun coreFile(context: Context): File =
-        File(context.filesDir, "gdvpn-core/$CORE_VERSION/libbox.so")
+    private fun workDir(context: Context): File =
+        File(context.filesDir, "gdvpn").apply { mkdirs() }
 
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
+    private fun binFile(context: Context): File = File(workDir(context), "sing-box")
+    private fun configFile(context: Context): File = File(workDir(context), "config.json")
+    fun kernelLogFile(context: Context): File = File(workDir(context), "kernel.log")
+
+    private fun md5(file: File): String {
+        val digest = MessageDigest.getInstance("MD5")
         file.inputStream().use { input ->
             val buffer = ByteArray(1 shl 20)
             while (true) {
@@ -86,54 +90,46 @@ object GdVpnCore {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** 已缓存且校验对 = ready（不重复下载）。 */
+    /** 已缓存且 md5 对 = ready（不重复下载，照猫包 findExistingBinary）。 */
     fun refreshCoreReady(context: Context): Boolean {
         if (coreReady) return true
-        val file = coreFile(context)
-        val expected = CORE_SHA[coreAbi()]?.second
-        coreReady = file.isFile && expected != null &&
-            runCatching { sha256(file) == expected }.getOrDefault(false)
+        val file = binFile(context)
+        val expected = CORE_MD5[coreArch()]
+        coreReady = file.isFile && file.length() > 1_000_000 && expected != null &&
+            runCatching { md5(file) == expected }.getOrDefault(false)
         return coreReady
     }
 
-    /**
-     * 确保核心已下载校验并加载。callback(error)，error=null 就绪。
-     * 下载源咱们市场仓公开直链；校验失败不加载、删坏文件可重试。
-     */
+    /** 确保核心已下载校验。callback(error)，error=null 就绪。 */
     fun ensureCore(context: Context, callback: (String?) -> Unit) {
         val appContext = context.applicationContext
         executor.execute {
             try {
-                if (!refreshCoreReady(appContext)) {
-                    downloadCore(appContext)
-                }
-                loadCore(appContext)
+                if (!refreshCoreReady(appContext)) downloadCore(appContext)
                 coreError = ""
                 callback(null)
             } catch (e: Throwable) {
                 coreDownloading = false
                 coreError = e.message ?: e.toString()
-                runCatching { log("核心下载/加载失败：$coreError") }
+                runCatching { log("核心下载失败：$coreError") }
                 runCatching { callback(coreError) }
             }
         }
     }
 
     private fun downloadCore(context: Context) {
-        val abi = coreAbi()
-        val (zipSha, soSha) = CORE_SHA[abi]
-            ?: throw IllegalStateException("不支持的架构 $abi")
-        // Kimura 23:34 定：只用猫源同款代理头一个源，不直连兜底。
-        // 钉 commit：代理对 main 路径缓存了旧 404，钉版实测 206。
-        val url = "https://gh-proxy.org/https://raw.githubusercontent.com/" +
-            "fiihxrt/Koreplay/62a33f08534df37791274ea33ea36d7a06493a59/" +
-            "plugins-dist/libbox-$CORE_VERSION-$abi.zip"
-        val dir = coreFile(context).parentFile.apply { mkdirs() }
-        val zipFile = File(dir, "libbox.zip.tmp")
-        val soTmp = File(dir, "libbox.so.tmp")
+        val arch = coreArch()
+        val expectedMd5 = CORE_MD5[arch]
+            ?: throw IllegalStateException("不支持的架构 $arch")
+        // Kimura 定：只用 gh-proxy.org 一个源，不直连不兜底。
+        val url = "https://gh-proxy.org/https://github.com/SagerNet/sing-box/" +
+            "releases/download/v$CORE_VERSION/sing-box-$CORE_VERSION-android-$arch.tar.gz"
+        val dir = workDir(context)
+        val tarFile = File(dir, "sing-box.tar.gz.tmp")
+        val binTmp = File(dir, "sing-box.tmp")
         coreDownloading = true
         coreProgress = 0
-        log("首次使用，下载 sing-box 核心（$abi，约 27MB）…")
+        log("首次使用，下载 sing-box 核心 v$CORE_VERSION（$arch，约 15MB）…")
         try {
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = 15000
@@ -145,7 +141,7 @@ object GdVpnCore {
             val total = conn.contentLengthLong
             var done = 0L
             conn.inputStream.use { input ->
-                zipFile.outputStream().use { output ->
+                tarFile.outputStream().use { output ->
                     val buffer = ByteArray(1 shl 16)
                     while (true) {
                         val read = input.read(buffer)
@@ -156,38 +152,35 @@ object GdVpnCore {
                     }
                 }
             }
-            if (sha256(zipFile) != zipSha) {
-                zipFile.delete()
-                throw IllegalStateException("核心下载校验失败，已删除坏文件，请重试")
+            if (!extractTarGz(tarFile, "sing-box", binTmp)) {
+                throw IllegalStateException("核心解压失败，请重试")
             }
-            var extracted = false
-            ZipInputStream(zipFile.inputStream()).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    if (entry.name == "libbox.so") {
-                        soTmp.outputStream().use { zip.copyTo(it) }
-                        extracted = true
-                    }
-                    entry = zip.nextEntry
-                }
+            tarFile.delete()
+            val head = ByteArray(4)
+            binTmp.inputStream().use { it.read(head) }
+            if (binTmp.length() < 1_000_000 || head[0] != 0x7f.toByte() ||
+                head[1] != 'E'.code.toByte()
+            ) {
+                binTmp.delete()
+                throw IllegalStateException("下载内容不是 sing-box 二进制，请重试")
             }
-            zipFile.delete()
-            if (!extracted || sha256(soTmp) != soSha) {
-                soTmp.delete()
-                throw IllegalStateException("核心解压校验失败，请重试")
+            if (md5(binTmp) != expectedMd5) {
+                binTmp.delete()
+                throw IllegalStateException("核心 md5 校验失败，已删除坏文件，请重试")
             }
-            val target = coreFile(context)
+            val target = binFile(context)
             if (target.exists()) target.delete()
-            if (!soTmp.renameTo(target)) {
-                soTmp.copyTo(target, overwrite = true)
-                soTmp.delete()
+            if (!binTmp.renameTo(target)) {
+                binTmp.copyTo(target, overwrite = true)
+                binTmp.delete()
             }
+            target.setExecutable(true, false)
             coreReady = true
             coreProgress = 100
-            log("sing-box 核心下载完成并校验通过")
+            log("sing-box 核心 v$CORE_VERSION 下载完成并校验通过")
         } catch (e: Throwable) {
-            zipFile.delete()
-            soTmp.delete()
+            tarFile.delete()
+            binTmp.delete()
             throw if (e is IllegalStateException) e
             else IllegalStateException("核心下载失败（${e.message ?: e}），检查网络后重试")
         } finally {
@@ -195,21 +188,50 @@ object GdVpnCore {
         }
     }
 
-    private fun loadCore(context: Context) {
-        if (coreLoaded) return
-        if (!refreshCoreReady(context)) {
-            throw IllegalStateException("sing-box 核心未下载")
+    /** 照猫包 extractTarGz：tar 512 字节头逐项找目标文件。 */
+    private fun extractTarGz(tarGz: File, wantedName: String, dest: File): Boolean {
+        GZIPInputStream(tarGz.inputStream().buffered()).use { input ->
+            val header = ByteArray(512)
+            while (true) {
+                var read = 0
+                while (read < 512) {
+                    val n = input.read(header, read, 512 - read)
+                    if (n < 0) return false
+                    read += n
+                }
+                if (header.all { it == 0.toByte() }) return false
+                val name = String(header, 0, 100, Charsets.UTF_8).trim('\u0000', ' ')
+                val sizeText = String(header, 124, 12, Charsets.UTF_8).trim('\u0000', ' ')
+                val size = sizeText.toLongOrNull(8) ?: 0L
+                val padded = ((size + 511) / 512) * 512
+                if (name == wantedName || name.endsWith("/$wantedName")) {
+                    dest.outputStream().use { output ->
+                        var remaining = size
+                        val buffer = ByteArray(1 shl 16)
+                        while (remaining > 0) {
+                            val n = input.read(
+                                buffer, 0,
+                                minOf(buffer.size.toLong(), remaining).toInt(),
+                            )
+                            if (n < 0) break
+                            output.write(buffer, 0, n)
+                            remaining -= n
+                        }
+                    }
+                    return dest.length() == size
+                }
+                var skip = padded
+                val buffer = ByteArray(1 shl 16)
+                while (skip > 0) {
+                    val n = input.read(buffer, 0, minOf(buffer.size.toLong(), skip).toInt())
+                    if (n < 0) return false
+                    skip -= n
+                }
+            }
         }
-        // 必须经 bootstrap 加载器 System.load：本类在 sealed core，
-        // 在这里 load 库登记在 core 加载器名下，libbox 类（应用加载器）
-        // 的 native 方法 ART 找不到符号，Go 回调里 SIGABRT（真机实锤
-        // setMetered）。加载器内含全 setter 探针，关联不对当场抛错。
-        com.github.tvbox.osc.mobile.bootstrap.GdVpnCoreLoader.load(
-            context, coreFile(context).absolutePath,
-        )
-        coreLoaded = true
     }
 
+    // ---------- 日志 ----------
     private val logLock = Any()
     private val memoryLogs = mutableListOf<String>()
 
@@ -230,64 +252,166 @@ object GdVpnCore {
         memoryLogs.toList()
     }
 
-    private fun ensureSetup(context: Context) {
-        if (setupDone) return
-        loadCore(context)
-        val base = File(context.filesDir, "gdvpn").apply { mkdirs() }
-        val working = File(base, "working").apply { mkdirs() }
-        val options = SetupOptions().apply {
-            basePath = base.absolutePath
-            workingPath = working.absolutePath
-            tempPath = context.cacheDir.absolutePath
-            fixAndroidStack = true
-            logMaxLines = 300
-            crashReportSource = "GDVPN"
-            appVersion = "1.0.0"
-            appMarketingVersion = "GD VPN"
+    // ---------- 进程管理（照猫包 startKernelInner / runCheckGate） ----------
+    private fun linkerPath(): String =
+        if (coreArch() == "arm64") "/apex/com.android.runtime/bin/linker64"
+        else "/apex/com.android.runtime/bin/linker"
+
+    private fun runOnce(context: Context, args: List<String>, timeoutMs: Long): Pair<Int, String> {
+        val command = listOf(linkerPath(), binFile(context).absolutePath) + args
+        val proc = ProcessBuilder(command)
+            .directory(workDir(context))
+            .redirectErrorStream(true)
+            .start()
+        val output = StringBuilder()
+        val reader = Thread {
+            runCatching {
+                proc.inputStream.bufferedReader().forEachLine { line ->
+                    synchronized(output) { output.append(line).append('\n') }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        val finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+        if (!finished) {
+            proc.destroyForcibly()
+            return -1 to synchronized(output) { output.toString() }
         }
-        Libbox.setup(options)
-        setupDone = true
-        log("sing-box libbox ${Libbox.version()} 内核就绪")
+        reader.join(1000)
+        return proc.exitValue() to synchronized(output) { output.toString() }
     }
 
-    fun checkConfig(context: Context, config: String) {
-        ensureSetup(context)
-        Libbox.checkConfig(config)
+    /**
+     * 照猫包 runCheckGate + 兼容降级：check 不过先剥
+     * route.rule_set/default_domain_resolver 及引用 rule_set 的
+     * 规则再 check，仍不过不用。返回可用配置，null 表示失败。
+     */
+    private fun checkGate(context: Context, config: String): Pair<String?, String> {
+        val tmp = File(workDir(context), "config_check.json")
+        fun checkOnce(cfg: String): Pair<Int, String> {
+            tmp.writeText(cfg)
+            return runOnce(context, listOf("check", "-c", tmp.absolutePath), 30000)
+        }
+        var (code, out) = checkOnce(config)
+        log("sing-box check code=$code" + if (code == 0) "" else " out=${out.takeLast(300)}")
+        if (code == 0) { tmp.delete(); return config to "" }
+        val compat = compatConfig(config)
+        if (compat != null && compat != config) {
+            val retry = checkOnce(compat)
+            code = retry.first; out = retry.second
+            log("sing-box check 兼容降级 code=$code" +
+                if (code == 0) "" else " out=${out.takeLast(300)}")
+            if (code == 0) { tmp.delete(); return compat to "" }
+        }
+        tmp.delete()
+        return null to out.takeLast(300)
     }
 
-    /** 启动/重载内核。回调在后台线程，error=null 表示成功。 */
+    /** 兼容降级配置：剥 remote rule_set 及引用它的规则。 */
+    private fun compatConfig(config: String): String? = runCatching {
+        val json = JSONObject(config)
+        json.optJSONObject("route")?.apply {
+            remove("rule_set")
+            remove("default_domain_resolver")
+            optJSONArray("rules")?.let { rules ->
+                val kept = JSONArray()
+                for (i in 0 until rules.length()) {
+                    val rule = rules.optJSONObject(i) ?: continue
+                    if (!rule.has("rule_set")) kept.put(rule)
+                }
+                put("rules", kept)
+            }
+        }
+        json.optJSONObject("dns")?.remove("rules")
+        json.toString()
+    }.getOrNull()?.takeIf { it != config }
+
+    private fun portOpen(port: Int, timeoutMs: Int = 600): Boolean = runCatching {
+        Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), timeoutMs) }
+        true
+    }.getOrDefault(false)
+
+    /** 启动/重载内核进程。回调在后台线程，error=null 表示成功。 */
     fun start(context: Context, config: String, mode: String, callback: (String?) -> Unit) {
         val appContext = context.applicationContext
         executor.execute {
             try {
-                // 回调对象全在 bootstrap（应用加载器），sealed core 只
-                // 经普通 lambda 回日志/TUN/protect，Go 不见 sealed 类。
-                com.github.tvbox.osc.mobile.bootstrap.GdVpnPlatformHooks.logFn = { log(it) }
-                com.github.tvbox.osc.mobile.bootstrap.GdVpnPlatformHooks.tunOpener = tunOpener
-                com.github.tvbox.osc.mobile.bootstrap.GdVpnPlatformHooks.protectFd = protectFd
-                com.github.tvbox.osc.mobile.bootstrap.GdVpnPlatformHooks.onServiceStop = {
+                if (!refreshCoreReady(appContext)) {
+                    throw IllegalStateException("sing-box 核心未下载")
+                }
+                val (checked, checkError) = checkGate(appContext, config)
+                if (checked == null) {
+                    throw IllegalStateException("sing-box check 未通过（配置错误）：$checkError")
+                }
+                stopProcessLocked()
+                // remote rule_set 首次下载失败内核直接 FATAL（本地
+                // sing-box 1.12.12 实测）；照猫包兼容降级：首起失败
+                // 剥 rule_set 再起一次，国内分流退化为网盘/私网直连。
+                var effective = checked
+                var lastError = ""
+                var ready = false
+                for (attempt in 0..1) {
+                    configFile(appContext).writeText(effective)
+                    val logFile = kernelLogFile(appContext)
+                    if (logFile.isFile && logFile.length() > 2 * 1024 * 1024) {
+                        runCatching { logFile.writeText("") }
+                    }
+                    logFile.appendText(
+                        "\n[gdvpn] kernel spawn ${Date()} mode=$mode attempt=$attempt\n",
+                    )
+                    val command = listOf(
+                        linkerPath(), binFile(appContext).absolutePath,
+                        "run", "-c", configFile(appContext).absolutePath,
+                    )
+                    log("kernel spawn ${command.joinToString(" ")}")
+                    val proc = ProcessBuilder(command)
+                        .directory(workDir(appContext))
+                        .redirectErrorStream(true)
+                        .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
+                        .start()
+                    process = proc
+                    val deadline = System.currentTimeMillis() + 15000
+                    ready = false
+                    while (System.currentTimeMillis() < deadline) {
+                        if (!proc.isAlive) break
+                        if (portOpen(GdVpnConfig.MIXED_PORT) &&
+                            portOpen(GdVpnConfig.CLASH_PORT)
+                        ) {
+                            ready = true
+                            break
+                        }
+                        Thread.sleep(300)
+                    }
+                    if (ready) break
+                    val exit = if (proc.isAlive) null else proc.exitValue()
+                    lastExitCode = exit
+                    if (proc.isAlive) proc.destroyForcibly()
+                    process = null
+                    val tail = runCatching { logFile.readText().takeLast(500) }
+                        .getOrDefault("")
+                    lastError = "sing-box 内核启动失败" +
+                        (exit?.let { "（退出码 $it）" } ?: "（端口未就绪）") +
+                        "，日志尾：$tail"
+                    val compat = if (attempt == 0) compatConfig(effective) else null
+                    if (compat == null) break
+                    log("内核首起失败，兼容降级剥 rule_set 重试：$lastError")
+                    effective = compat
+                }
+                if (!ready) {
                     connected = false
-                    onStopped?.invoke()
+                    throw IllegalStateException(lastError)
                 }
-                ensureSetup(appContext)
-                Libbox.checkConfig(config)
-                val commandServer = server ?: Libbox.newCommandServer(
-                    com.github.tvbox.osc.mobile.bootstrap.GdVpnCommandHandler,
-                    com.github.tvbox.osc.mobile.bootstrap.GdVpnPlatform(appContext),
-                ).also {
-                    it.start()
-                    server = it
-                }
-                commandServer.startOrReloadService(config, OverrideOptions())
+                manualStop = false
+                desiredMode = mode
+                desiredConfig = effective
                 connected = true
                 connectedMode = mode
                 startedAt = System.currentTimeMillis()
-                log("连接成功（${modeName(mode)}模式）")
+                watchdogFails = 0
+                watchdogNextAt = 0
+                startWatchdog(appContext)
+                log("连接成功（${modeName(mode)}模式，mixed 127.0.0.1:${GdVpnConfig.MIXED_PORT}）")
                 callback(null)
             } catch (e: Throwable) {
-                // libbox 是 gomobile native 库：UnsatisfiedLinkError /
-                // AbstractMethodError 等 Error 不在 Exception 范围，
-                // 不抓会直接杀进程（真机配订阅后闪退实锤链）。
                 connected = false
                 runCatching { log("连接失败：${e.message ?: e.toString()}") }
                 runCatching { callback(e.message ?: e.toString()) }
@@ -295,9 +419,24 @@ object GdVpnCore {
         }
     }
 
+    private fun stopProcessLocked() {
+        val proc = process ?: return
+        process = null
+        runCatching {
+            proc.destroy()
+            if (!proc.waitFor(5, TimeUnit.SECONDS)) {
+                proc.destroyForcibly()
+                proc.waitFor(3, TimeUnit.SECONDS)
+            }
+            lastExitCode = runCatching { proc.exitValue() }.getOrNull()
+        }
+    }
+
+    /** 手动停止：保活不再拉起（照猫包 manualStop）。 */
     fun stop(callback: (() -> Unit)? = null) {
         executor.execute {
-            runCatching { server?.closeService() }
+            manualStop = true
+            stopProcessLocked()
             connected = false
             connectedMode = ""
             runCatching { log("已断开连接") }
@@ -305,10 +444,58 @@ object GdVpnCore {
         }
     }
 
+    /** 照猫包 watchdogTick：被杀自动拉起，退避重试，手动停才停。 */
+    private fun startWatchdog(context: Context) {
+        if (watchdogThread?.isAlive == true) return
+        watchdogThread = Thread {
+            while (true) {
+                try {
+                    Thread.sleep(15000)
+                    if (manualStop || desiredConfig.isBlank()) continue
+                    if (portOpen(GdVpnConfig.MIXED_PORT, 400)) {
+                        if (watchdogFails > 0) log("watchdog: mixed 端口恢复")
+                        watchdogFails = 0
+                        watchdogNextAt = 0
+                        if (!connected) connected = true
+                        continue
+                    }
+                    val now = System.currentTimeMillis()
+                    if (now < watchdogNextAt) continue
+                    connected = false
+                    log("watchdog 拉起：mixed ${GdVpnConfig.MIXED_PORT} 未监听（内核被杀或退出）")
+                    val latch = CountDownLatch(1)
+                    var error: String? = null
+                    start(context, desiredConfig, desiredMode) {
+                        error = it
+                        latch.countDown()
+                    }
+                    latch.await(60, TimeUnit.SECONDS)
+                    if (error == null) {
+                        watchdogFails = 0
+                        watchdogNextAt = 0
+                        log("watchdog 拉起成功")
+                    } else {
+                        watchdogFails++
+                        val delay = minOf(
+                            5 * 60 * 1000L,
+                            15000L shl minOf(watchdogFails - 1, 5),
+                        )
+                        watchdogNextAt = System.currentTimeMillis() + delay
+                        log("watchdog 拉起失败：$error，${delay / 1000}s 后重试")
+                    }
+                } catch (e: InterruptedException) {
+                    return@Thread
+                } catch (e: Throwable) {
+                    runCatching { log("watchdog 异常：${e.message}") }
+                }
+            }
+        }.apply { isDaemon = true; name = "gdvpn-watchdog"; start() }
+        log("watchdog started interval=15000ms manualStop=$manualStop")
+    }
+
     fun modeName(mode: String): String = when (mode) {
         GdVpnConfig.MODE_INTERNAL -> "内部"
         GdVpnConfig.MODE_GLOBAL -> "全局"
         else -> "规则"
     }
-
 }

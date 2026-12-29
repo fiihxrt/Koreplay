@@ -2,16 +2,13 @@ package com.github.tvbox.osc.mobile.gdvpn
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
 import com.github.tvbox.osc.bean.ProxyRule
-import com.github.tvbox.osc.mobile.bootstrap.GdVpnService
 import com.github.tvbox.osc.util.OkGoHelper
 import com.google.gson.Gson
 import org.json.JSONArray
@@ -25,7 +22,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
@@ -40,7 +36,6 @@ object GdVpnApi {
     const val REQUEST_CODE = 0x7672
     private val executor = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val pendingAuth = ConcurrentHashMap<Int, (Boolean) -> Unit>()
     private var activeRule: ProxyRule? = null
     @Volatile private var trafficUp: Long = 0
     @Volatile private var trafficDown: Long = 0
@@ -363,37 +358,23 @@ object GdVpnApi {
             callback(error)
         }
         val startCore = {
-            val exclude = mutableListOf<String>()
-            val excludeApps = settings.optJSONArray("excludeApps") ?: JSONArray()
-            for (i in 0 until excludeApps.length()) {
-                val app = excludeApps.optJSONObject(i) ?: continue
-                if (app.optBoolean("on")) exclude.add(app.optString("pkg"))
-            }
             val config = GdVpnConfig.build(
                 nodes,
                 settings.optString("selectedNode"),
                 mode,
-                exclude,
                 settings.optBoolean("autoFastest", false),
             )
             val context = activity?.applicationContext ?: appContext
             if (context == null) {
                 finishConnect("壳子还没就绪")
             } else {
-                // 崩溃捕获：连接前落 attempt 标记（脱敏），进程死在
-                // 连接期时下次启动靠它对齐 ApplicationExitInfo 报告。
                 GdVpnCrashLog.markAttempt(
                     context, mode, settings.optString("selectedNode"), config,
                 )
-                if (mode != GdVpnConfig.MODE_INTERNAL) {
-                    GdVpnService.start(context)
-                }
                 GdVpnCore.start(context, config, mode) { error ->
                     if (error == null) {
                         applyInternalProxy(mode)
                         trafficUp = 0; trafficDown = 0
-                    } else if (mode != GdVpnConfig.MODE_INTERNAL) {
-                        GdVpnService.stop(context)
                     }
                     finishConnect(error)
                 }
@@ -411,18 +392,7 @@ object GdVpnApi {
                 return@ensureCore
             }
             try {
-            if (mode == GdVpnConfig.MODE_INTERNAL) {
                 startCore()
-            } else {
-                requestVpnAuth(activity) { granted ->
-                    if (granted) {
-                        runCatching { startCore() }
-                            .onFailure { finishConnect(it.message ?: it.toString()) }
-                    } else {
-                        finishConnect("没有 VPN 授权")
-                    }
-                }
-            }
             } catch (e: Throwable) {
                 GdVpnCore.log("连接失败：${e.message ?: e.toString()}")
                 finishConnect(e.message ?: e.toString())
@@ -432,15 +402,12 @@ object GdVpnApi {
 
     fun disconnect(callback: (() -> Unit)? = null) {
         removeInternalProxy()
-        GdVpnCore.stop {
-            GdVpnService.instance?.shutdown()
-            callback?.invoke()
-        }
+        GdVpnCore.stop { callback?.invoke() }
     }
 
     fun disconnectFromNotification() {
         removeInternalProxy()
-        GdVpnCore.stop { GdVpnService.instance?.shutdown() }
+        GdVpnCore.stop()
     }
 
     private fun reloadIfConnected(callback: ((String?) -> Unit)?) {
@@ -453,40 +420,15 @@ object GdVpnApi {
 
     @Volatile var appContext: Context? = null
 
-    private fun requestVpnAuth(activity: Activity?, callback: (Boolean) -> Unit) {
-        val context = activity ?: appContext
-        if (context == null) {
-            callback(false)
-            return
-        }
-        val intent: Intent? = VpnService.prepare(context)
-        if (intent == null) {
-            callback(true)
-            return
-        }
-        if (activity == null) {
-            GdVpnCore.log("需要 VPN 授权，请打开 GD VPN 点连接")
-            callback(false)
-            return
-        }
-        pendingAuth[REQUEST_CODE] = callback
-        activity.startActivityForResult(intent, REQUEST_CODE)
-    }
-
-    fun onActivityResult(requestCode: Int, resultCode: Int): Boolean {
-        val callback = pendingAuth.remove(requestCode) ?: return false
-        callback(resultCode == Activity.RESULT_OK)
-        return true
-    }
+    /** 无 TUN 后不再需要 VPN 授权，保留入口兼容 MainActivity 调用。 */
+    fun onActivityResult(requestCode: Int, resultCode: Int): Boolean = false
 
     // ---------- 内部模式代理同步 ----------
     @Synchronized
     private fun applyInternalProxy(mode: String) {
         removeInternalProxyLocked()
-        if (mode != GdVpnConfig.MODE_INTERNAL) {
-            clearWebViewProxy()
-            return
-        }
+        // 三模式流量入口都是壳内 mixed，壳子代理同步一致，
+        // 分流差异在 sing-box route（见 GdVpnConfig）。
         val proxyCat = GdVpnStore.settingBool("proxyCatSource", false)
         // 壳子 OkHttp：国内网盘直链直连，其余走代理；猫源默认直连，
         // 规则里网盘域名负向先行，猫源本地服务 127.0.0.1 天然不进。
@@ -592,7 +534,7 @@ object GdVpnApi {
             excludeApps.put(JSONObject().put("pkg", pkg).put("app", appName).put("on", on))
         }
         GdVpnStore.putSetting("excludeApps", excludeApps)
-        GdVpnCore.log("排除名单：$appName ${if (on) "已加入" else "已移除"}")
+        GdVpnCore.log("排除名单：$appName ${if (on) "已加入" else "已移除"}（猫包路线无 TUN，名单暂不生效）")
         reloadIfConnected(null)
     }
 
@@ -608,9 +550,7 @@ object GdVpnApi {
             val ip = runCatching {
                 var conn = URL("https://api.ipify.org").openConnection() as HttpURLConnection
                 conn.connectTimeout = 8000; conn.readTimeout = 8000
-                if (GdVpnCore.connected &&
-                    GdVpnCore.connectedMode == GdVpnConfig.MODE_INTERNAL
-                ) {
+                if (GdVpnCore.connected) {
                     conn = URL("https://api.ipify.org").openConnection(
                         java.net.Proxy(
                             java.net.Proxy.Type.HTTP,
@@ -642,10 +582,7 @@ object GdVpnApi {
     private fun httpLatency(url: String): Long? = runCatching {
         val started = System.currentTimeMillis()
         var conn = URL(url).openConnection() as HttpURLConnection
-        if (GdVpnCore.connected &&
-            GdVpnCore.connectedMode == GdVpnConfig.MODE_INTERNAL &&
-            !url.contains("baidu")
-        ) {
+        if (GdVpnCore.connected && !url.contains("baidu")) {
             conn = URL(url).openConnection(
                 java.net.Proxy(
                     java.net.Proxy.Type.HTTP,
@@ -722,11 +659,8 @@ object GdVpnApi {
                 if (fresh.optBoolean("autoConnect", false) &&
                     GdVpnStore.currentSub() != null && !GdVpnCore.connected
                 ) {
-                    // 规则/全局模式无授权时不弹系统框，等用户进插件点连接
                     val mode = fresh.optString("mode", GdVpnConfig.MODE_INTERNAL)
-                    if (mode == GdVpnConfig.MODE_INTERNAL ||
-                        VpnService.prepare(context) == null
-                    ) {
+                    run {
                         GdVpnCore.log("开机自动连接（${GdVpnCore.modeName(mode)}模式）")
                         connect(null) { error ->
                             if (error != null) {

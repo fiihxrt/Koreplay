@@ -11,7 +11,7 @@ import com.github.tvbox.osc.mobile.extension.SettingsEntry
 
 /**
  * GD VPN：Kimura 2026-12-28 定版效果页转插件，UI 一模一样、横屏适配。
- * 内核在本体（sing-box libbox + VpnService），插件只做 UI。
+ * 内核在本体（sing-box 独立进程，照猫包路线），插件只做 UI。
  * 打开插件藏壳子底部导航（hideShellNavigation，Kimura 19:34 定：
  * 「打开壳子的下面记得藏」），插件自己的底栏铺满到底部，退出恢复。
  */

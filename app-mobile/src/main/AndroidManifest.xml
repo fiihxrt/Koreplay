@@ -188,19 +188,6 @@
                 android:value="VPN tunnel for VPM module traffic" />
         </service>
 
-        <!-- GD VPN 系统 VPN 服务：规则/全局模式 TUN，内部模式不启动 -->
-        <service
-            android:name=".bootstrap.GdVpnService"
-            android:exported="false"
-            android:foregroundServiceType="systemExempted|specialUse"
-            android:permission="android.permission.BIND_VPN_SERVICE">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="VPN tunnel for GD VPN proxy modes" />
-        </service>
 
         <!-- DLNA 投屏用的 UPnP 服务（core 里的实现） -->
         <service
