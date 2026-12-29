@@ -140,7 +140,7 @@ internal object StationMusicJs {
     }
     if (key.indexOf("pl:") === 0) {
       var pl = favPlaylists().filter(function (x) { return "pl:" + x.key === key; })[0];
-      if (pl) openDetail(pl.sourceKey, pl.sourceName, pl.vodId, pl.title, pl.cover);
+      if (pl) { closePlayer(); openDetail(pl.sourceKey, pl.sourceName, pl.vodId, pl.title, pl.cover); }
       return;
     }
     if (key.indexOf("aqpl:") === 0) {
@@ -593,13 +593,14 @@ internal object StationMusicJs {
       if (b) b.style.display = station ? "flex" : "none";
     });
   }
+  var favListAt = 0;
   ["click", "touchend"].forEach(function (type) {
     document.addEventListener(type, function (e) {
       if (!isStation(curSong())) return;
       if (e.target.closest && e.target.closest("#npQueue")) {
         e.stopPropagation();
         e.preventDefault();
-        if (type === "click") openFavList();
+        if (Date.now() - favListAt > 500) { favListAt = Date.now(); openFavList(); }
       }
     }, true);
   });
