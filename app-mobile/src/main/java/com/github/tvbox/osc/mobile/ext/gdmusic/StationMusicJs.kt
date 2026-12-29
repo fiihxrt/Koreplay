@@ -191,30 +191,114 @@ internal object StationMusicJs {
     }, 250);
   }
 
-  /* ---------- 歌曲列表（歌单/专辑详情） ---------- */
+  /* ---------- 歌曲列表（歌单/专辑详情，照 GD音乐原生详情页） ---------- */
+  function cleanSong(raw) {
+    var name = String(raw || "").trim();
+    var artist = "";
+    var m = name.match(/^(.+?)\s*《([^》]+)》\s*(?:\[[^\]]*\])?\s*$/);
+    if (m) { artist = m[1].trim(); name = m[2].trim(); }
+    name = name.replace(/\s*\[(?:Mp3|Flac|Lrc|Mp3_Lrc|MP3)[^\]]*\]\s*$/i, "").trim();
+    return { name: name || String(raw || ""), artist: artist };
+  }
+  function cleanTitle(raw, artist) {
+    var t = String(raw || "")
+      .replace(/\s*\[(?:Mp3|Flac|Lrc|Mp3_Lrc|MP3)[^\]]*\]\s*$/i, "")
+      .replace(/\s*(歌单歌曲列表|歌曲列表|歌单列表)\s*$/, "")
+      .trim();
+    var a = String(artist || "").trim();
+    if (a && t.indexOf(a) === 0) {
+      var rest = t.slice(a.length).trim();
+      if (rest && rest.indexOf(a) >= 0) t = rest;
+    }
+    return t;
+  }
+  function fmtDur(x) {
+    var v = x && (x.duration || x.dur || x.time || x.length);
+    var sec = Number(v) || 0;
+    if (sec > 10000) sec = Math.round(sec / 1000);
+    if (!sec || sec < 0) return "";
+    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  var HEART_SVG = '<svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>';
   function songOf(x) {
+    var clean = cleanSong(x.name);
     return {
       id: "js|" + detail.key + "|" + x.id,
       songmid: "js|" + detail.key + "|" + x.id,
-      name: x.name, artist: detail.artist || "",
+      name: clean.name, artist: clean.artist || detail.artist || "",
       album: detail.title || "", cover: detail.cover || "", pic: detail.cover || "",
+      duration: x.duration || x.dur || 0,
       source: "pan", _jsKey: detail.key, _jsSong: x.id,
       _jsAlbum: detail.title || "", _jsVodId: detail.vodId,
       _pan: {
         fileId: "js|" + detail.key + "|" + x.id, gcid: "", ext: ".mp3",
-        fileName: x.name
+        fileName: clean.name
       }
     };
   }
   function ensureDetailBox() {
     if (detailBox) return detailBox;
+    if (!document.getElementById("gdJsDetailStyle")) {
+      var st = document.createElement("style");
+      st.id = "gdJsDetailStyle";
+      st.textContent =
+        "#gdJsDetail{position:fixed;inset:0;z-index:56;display:none;flex-direction:column;" +
+        "background:#16130f;color:#fff;overflow:hidden}" +
+        "#gdJsDetail .gdjs-amb{position:absolute;inset:0;overflow:hidden;z-index:0}" +
+        "#gdJsDetail .gdjs-amb img{width:100%;height:100%;object-fit:cover;" +
+        "filter:blur(64px) brightness(.52) saturate(1.15);transform:scale(1.45)}" +
+        "#gdJsDetail .gdjs-amb::after{content:'';position:absolute;inset:0;" +
+        "background:linear-gradient(180deg,rgba(0,0,0,.18),rgba(10,8,6,.55) 55%,rgba(10,8,6,.88))}" +
+        "#gdJsDetail .detail-scroll{position:relative;z-index:1;background:transparent}" +
+        "#gdJsDetail .detail-top-title{opacity:0;color:#fff}" +
+        "#gdJsDetail.scrolled .detail-top-title{opacity:1}" +
+        "#gdJsDetail .detail-play-all{min-width:0;flex:1;max-width:520px;padding:0 24px}" +
+        "#gdJsDetail .ch-tabs{display:flex;gap:8px;overflow-x:auto;padding:6px 20px 2px;position:relative;z-index:1}" +
+        "#gdJsDetail .ch-tab{flex-shrink:0;border:1px solid rgba(255,255,255,.28);background:transparent;" +
+        "color:rgba(255,255,255,.85);border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer}" +
+        "#gdJsDetail .ch-tab.on{background:#fa2d48;border-color:#fa2d48;color:#fff}" +
+        "@media (orientation:landscape),(min-width:700px){" +
+        "#gdJsDetail .detail-song-list{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;padding:4px 14px 8px}" +
+        "#gdJsDetail .detail-hero,#gdJsDetail .detail-hero-body{min-height:min(72vh,380px)}}";
+      document.head.appendChild(st);
+    }
     detailBox = document.createElement("div");
     detailBox.id = "gdJsDetail";
-    detailBox.style.cssText =
-      "position:fixed;inset:0;z-index:56;display:none;flex-direction:column;" +
-      "background:var(--bg);color:var(--label)";
     document.body.appendChild(detailBox);
     return detailBox;
+  }
+  function detailHeroHtml(title, sub, cover, actionsHtml) {
+    return '<div class="gdjs-amb">' +
+      (cover ? '<img src="' + esc(cover) + '" referrerpolicy="no-referrer" alt="" ' +
+        'onerror="this.style.display=\'none\'" />' : "") + "</div>" +
+      '<div class="detail-topbar">' +
+      '<button type="button" class="detail-back" id="gdJsDetailBack" aria-label="返回">' +
+      '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>' +
+      '<div class="detail-top-title">' + esc(title) + "</div></div>" +
+      '<div class="detail-scroll" id="gdJsDetailScroll">' +
+      '<div class="detail-hero">' +
+      '<div class="detail-hero-bg">' +
+      (cover ? '<img src="' + esc(cover) + '" referrerpolicy="no-referrer" alt="" ' +
+        'onerror="this.style.display=\'none\'" />' : "") + "</div>" +
+      '<div class="detail-hero-veil"></div>' +
+      '<div class="detail-hero-body">' +
+      '<div class="detail-title">' + esc(title) + "</div>" +
+      (sub ? '<div class="detail-sub">' + esc(sub) + "</div>" : "") +
+      (actionsHtml || "") +
+      "</div></div>";
+  }
+  function bindDetailChrome() {
+    var back = document.getElementById("gdJsDetailBack");
+    if (back) back.addEventListener("click", closeDetail);
+    var scroll = document.getElementById("gdJsDetailScroll");
+    if (scroll) {
+      scroll.addEventListener("scroll", function () {
+        if (detailBox) {
+          detailBox.classList.toggle("scrolled", scroll.scrollTop > 320);
+        }
+      }, { passive: true });
+    }
   }
   function closeDetail() {
     detailOpen = false;
@@ -223,24 +307,19 @@ internal object StationMusicJs {
   function openDetail(key, sourceName, vodId, name, pic) {
     var box = ensureDetailBox();
     detailOpen = true;
+    box.classList.remove("scrolled");
     box.style.display = "flex";
-    box.innerHTML =
-      '<div class="detail-topbar" style="display:flex;align-items:center;gap:8px;' +
-      'padding:calc(8px + var(--safe-t)) 16px 8px">' +
-      '<button type="button" class="detail-back" id="gdJsDetailBack" aria-label="返回">' +
-      '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>' +
-      '<div class="detail-top-title" style="opacity:1">' + esc(name || "") + "</div></div>" +
-      '<div class="detail-scroll" style="flex:1;overflow-y:auto;' +
-      'padding:0 16px calc(var(--nav) + var(--mini) + var(--safe-b) + 28px)">' +
-      '<div class="empty">加载中…</div></div>';
-    document.getElementById("gdJsDetailBack").addEventListener("click", closeDetail);
+    box.innerHTML = detailHeroHtml(cleanTitle(name || ""), "", pic || "", "") +
+      '<div class="detail-load-tip">加载中…</div></div>';
+    bindDetailChrome();
     get("/Music/jsdetail?key=" + encodeURIComponent(key) +
       "&id=" + encodeURIComponent(vodId))
       .then(function (d) {
         if (!detailOpen) return;
         detail = {
           key: key, sourceName: sourceName || key, vodId: vodId,
-          title: d.title || name || "", cover: d.cover || pic || "",
+          title: cleanTitle(d.title || name || "", d.artist || ""),
+          cover: d.cover || pic || "",
           artist: d.artist || "", lines: d.lines || [], lineIdx: 0,
           kind: d.artist ? "专辑" : "歌单"
         };
@@ -248,38 +327,46 @@ internal object StationMusicJs {
       })
       .catch(function (e) {
         if (!detailOpen) return;
-        box.querySelector(".detail-scroll").innerHTML =
-          '<div class="empty">详情加载失败：' + esc(e.message) + "</div>";
+        var tip = box.querySelector(".detail-load-tip");
+        if (tip) tip.textContent = "详情加载失败：" + e.message;
       });
   }
   function renderDetail() {
     if (!detail || !detailBox) return;
-    var line = detail.lines[detail.lineIdx];
-    var songs = line.songs.map(songOf);
+    var line = detail.lines[detail.lineIdx] || { songs: [] };
+    var songs = (line.songs || []).map(songOf);
     var liked = isFavPlaylist(detail.key, detail.vodId);
-    var scroll = detailBox.querySelector(".detail-scroll");
+    var oldScroll = document.getElementById("gdJsDetailScroll");
+    var keepTop = oldScroll ? oldScroll.scrollTop : 0;
+    var sub = [detail.kind, detail.artist, "共 " + songs.length + " 首"]
+      .filter(Boolean).join(" · ");
+    var actions =
+      '<div class="detail-actions">' +
+      '<button type="button" class="detail-like-btn' + (liked ? " on" : "") +
+      '" id="gdJsFavPl" aria-label="喜欢">' + HEART_SVG + "</button>" +
+      '<button type="button" class="detail-play-all" id="gdJsPlayAll">' +
+      '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>播放全部</button>' +
+      '<button type="button" class="detail-shuffle-btn" id="gdJsShuffle" aria-label="随机播放">' +
+      '<svg viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20L21 3"/>' +
+      '<path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg></button></div>';
     var lineTabs = "";
     if (detail.lines.length > 1) {
-      lineTabs = '<div class="ch-tabs" style="overflow-x:auto;max-width:100%">' +
+      lineTabs = '<div class="ch-tabs">' +
         detail.lines.map(function (l, i) {
           return '<button type="button" class="ch-tab' + (i === detail.lineIdx ? " on" : "") +
             '" data-gdline="' + i + '">' + esc(l.flag || ("线路" + (i + 1))) + "</button>";
         }).join("") + "</div>";
     }
-    scroll.innerHTML =
-      '<div class="sec"><div class="sec-head">' +
-      '<div class="sec-title">' + esc(detail.title) + "</div>" +
-      '<button class="sec-link" id="gdJsPlayAll">播放全部</button></div>' +
-      '<div class="empty" style="padding:4px 0;text-align:left">' +
-      esc([detail.kind, detail.artist, songs.length + "首"].filter(Boolean).join(" · ")) +
-      "</div>" +
-      '<button type="button" id="gdJsFavPl" style="display:inline-flex;align-items:center;gap:6px;' +
-      'border:none;border-radius:999px;padding:8px 16px;margin:6px 0 10px;cursor:pointer;' +
-      'font-size:14px;font-weight:600;background:' + (liked ? "#fa2d48" : "var(--fill)") +
-      ';color:' + (liked ? "#fff" : "var(--label)") + '">' +
-      (liked ? "♥ 已喜欢" : "♡ 喜欢") + "</button>" +
-      lineTabs + '<div id="gdJsSongs"></div></div>';
-    scroll.querySelectorAll("[data-gdline]").forEach(function (b) {
+    detailBox.innerHTML =
+      detailHeroHtml(detail.title, sub, detail.cover, actions) +
+      lineTabs + '<div class="detail-song-list" id="gdJsSongs"></div></div>';
+    bindDetailChrome();
+    var scroll = document.getElementById("gdJsDetailScroll");
+    if (scroll && keepTop) {
+      scroll.scrollTop = keepTop;
+      detailBox.classList.toggle("scrolled", keepTop > 320);
+    }
+    detailBox.querySelectorAll("[data-gdline]").forEach(function (b) {
       b.addEventListener("click", function () {
         detail.lineIdx = Number(b.dataset.gdline) || 0;
         renderDetail();
@@ -293,33 +380,35 @@ internal object StationMusicJs {
     document.getElementById("gdJsPlayAll").addEventListener("click", function () {
       if (songs.length) playSongs(songs[0], songs);
     });
+    document.getElementById("gdJsShuffle").addEventListener("click", function () {
+      if (!songs.length) return;
+      var shuffled = songs.slice().sort(function () { return Math.random() - 0.5; });
+      playSongs(shuffled[0], shuffled);
+    });
     var listEl = document.getElementById("gdJsSongs");
     if (!songs.length) {
-      listEl.innerHTML = '<div class="empty">该条目无歌曲</div>';
+      listEl.innerHTML = '<div class="detail-load-tip" style="padding:40px 12px">暂无歌曲</div>';
       return;
     }
-    songs.forEach(function (song, i) {
+    songs.forEach(function (song) {
       var el = document.createElement("div");
-      el.className = "song";
+      el.className = "detail-song-row";
       el.innerHTML =
-        '<img class="song-art" alt="" referrerpolicy="no-referrer" />' +
-        '<div class="song-meta"><div class="song-name"></div>' +
-        '<div class="song-sub"><span class="song-src"></span>' +
-        '<span class="song-sub-text"></span></div></div>' +
-        '<div class="song-side"><span class="song-dur">' + (i + 1) + "</span>" +
-        '<button type="button" class="gdJsSongFav" aria-label="喜欢" ' +
-        'style="border:none;background:none;font-size:18px;cursor:pointer;padding:4px 2px;' +
-        'color:' + (isFavSong(song) ? "#fa2d48" : "var(--label-3)") + '">' +
-        (isFavSong(song) ? "♥" : "♡") + "</button></div>";
-      var img = el.querySelector(".song-art");
+        '<img class="detail-song-art" alt="" referrerpolicy="no-referrer" loading="lazy" />' +
+        '<div class="detail-song-meta"><div class="detail-song-name"></div>' +
+        '<div class="detail-song-sub"></div></div>' +
+        '<div class="detail-song-side"><span class="detail-song-dur">' +
+        esc(fmtDur(song)) + "</span>" +
+        '<button type="button" class="detail-song-like' +
+        (isFavSong(song) ? " on" : "") + '" aria-label="喜欢">' +
+        HEART_SVG + "</button></div>";
+      var img = el.querySelector(".detail-song-art");
       img.onerror = function () { img.style.visibility = "hidden"; };
       if (song.cover) img.src = song.cover; else img.style.visibility = "hidden";
-      el.querySelector(".song-name").textContent = song.name;
-      el.querySelector(".song-src").textContent = detail.kind;
-      el.querySelector(".song-sub-text").textContent =
-        [song.artist, song.album].filter(Boolean).join(" · ");
+      el.querySelector(".detail-song-name").textContent = song.name;
+      el.querySelector(".detail-song-sub").textContent = song.artist || "";
       el.addEventListener("click", function () { playSongs(song, songs); });
-      el.querySelector(".gdJsSongFav").addEventListener("click", function (e) {
+      el.querySelector(".detail-song-like").addEventListener("click", function (e) {
         e.stopPropagation();
         var now = toggleFavSong(song);
         toast(now ? "已收藏到音架" : "已取消收藏");
