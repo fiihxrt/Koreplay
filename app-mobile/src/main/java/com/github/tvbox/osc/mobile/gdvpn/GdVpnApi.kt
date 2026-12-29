@@ -37,6 +37,7 @@ object GdVpnApi {
     private val executor = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeRule: ProxyRule? = null
+    @Volatile private var proxyOk: Boolean = false
     @Volatile private var trafficUp: Long = 0
     @Volatile private var trafficDown: Long = 0
 
@@ -78,6 +79,7 @@ object GdVpnApi {
                 .put("progress", GdVpnCore.coreProgress)
                 .put("error", GdVpnCore.coreError))
             .put("connected", GdVpnCore.connected)
+            .put("proxyOk", proxyOk)
             .put("mode", settings.optString("mode", GdVpnConfig.MODE_INTERNAL))
             .put("selectedNode", settings.optString("selectedNode"))
             .put("startedAt", GdVpnCore.startedAt)
@@ -463,12 +465,28 @@ object GdVpnApi {
                     context, mode, settings.optString("selectedNode"), config,
                 )
                 GdVpnCore.start(context, config, mode) { error ->
-                    if (error == null) {
-                        applyInternalProxy(mode)
-                        trafficUp = 0; trafficDown = 0
-                        startTrafficPoller()
+                    if (error != null) {
+                        finishConnect(error)
+                        return@start
                     }
-                    finishConnect(error)
+                    trafficUp = 0; trafficDown = 0
+                    startTrafficPoller()
+                    // fail-open：挂壳内代理前经 mixed 真发请求验证节点
+                    // 流量走通，不通不挂死代理（真机假连接拖死账号
+                    // 登录 Failed to fetch），壳内保持直连并明确提示
+                    executor.execute {
+                        val ok = probeProxy()
+                        proxyOk = ok
+                        if (ok) {
+                            applyInternalProxy(mode)
+                            GdVpnCore.log("节点流量验证通过，壳内代理已挂载")
+                            finishConnect(null)
+                        } else {
+                            removeInternalProxy()
+                            GdVpnCore.log("节点流量验证失败，壳内流量保持直连（换节点后重连）")
+                            finishConnect("节点流量不通，壳内已保持直连，换节点再试")
+                        }
+                    }
                 }
             }
         }
@@ -496,6 +514,7 @@ object GdVpnApi {
     }
 
     fun disconnect(callback: (() -> Unit)? = null) {
+        proxyOk = false
         removeInternalProxy()
         GdVpnCore.stop { callback?.invoke() }
     }
@@ -693,6 +712,26 @@ object GdVpnApi {
         conn.responseCode
         System.currentTimeMillis() - started
     }.getOrNull()
+
+    /** 经 mixed 真发 HTTPS 请求验证节点流量（generate_204）。 */
+    private fun probeProxy(): Boolean {
+        repeat(2) {
+            val ok = runCatching {
+                val conn = URL("https://www.gstatic.com/generate_204").openConnection(
+                    java.net.Proxy(
+                        java.net.Proxy.Type.HTTP,
+                        InetSocketAddress("127.0.0.1", GdVpnConfig.MIXED_PORT),
+                    ),
+                ) as HttpURLConnection
+                conn.connectTimeout = 6000
+                conn.readTimeout = 6000
+                conn.instanceFollowRedirects = false
+                conn.responseCode in 200..399
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return false
+    }
 
     // 流量统计：clash_api /connections 的 downloadTotal/uploadTotal
     // 是内核累计真值。后台 2 秒轮询更新，stateJson 直接回当前值，

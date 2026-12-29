@@ -5,8 +5,8 @@
     "ui": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.78",
-        "armeabi-v7a": "1.0.78"
+        "arm64-v8a": "1.0.79",
+        "armeabi-v7a": "1.0.79"
       }
     },
     "java": {
@@ -56,8 +56,8 @@
   "extensions": {
     "zhuiju": {
       "versions": {
-        "arm64-v8a": "1.0.2",
-        "armeabi-v7a": "1.0.2"
+        "arm64-v8a": "1.0.3",
+        "armeabi-v7a": "1.0.3"
       }
     },
     "demo": {
@@ -68,8 +68,8 @@
     },
     "nodeprojects": {
       "versions": {
-        "arm64-v8a": "1.0.1",
-        "armeabi-v7a": "1.0.1"
+        "arm64-v8a": "1.0.2",
+        "armeabi-v7a": "1.0.2"
       }
     },
     "gdmusic": {
