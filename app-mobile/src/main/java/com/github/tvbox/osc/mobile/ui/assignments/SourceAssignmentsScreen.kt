@@ -79,17 +79,16 @@ import com.github.tvbox.osc.mobile.ui.settings.SettingsTopBar
 import com.github.tvbox.osc.mobile.ui.settings.settingsAccent
 import com.github.tvbox.osc.mobile.ui.settings.settingsGroupItem
 
-/** 特殊源归类页签顺序：短剧/小说/漫画/听书/音乐 */
+/** 特殊源归类页签顺序：短剧/小说/漫画/听书（照原版四类，无音乐） */
 private val AssignmentTabs = listOf(
     AssignmentKind.SHORT,
     AssignmentKind.NOVEL,
     AssignmentKind.COMIC,
     AssignmentKind.AUDIO,
-    AssignmentKind.MUSIC,
 )
 
 /**
- * 设置 → 特殊源归类：页签切换短剧/小说/漫画/听书/音乐，列表按分类分开；
+ * 设置 → 特殊源归类：页签切换短剧/小说/漫画/听书，列表按分类分开；
  * 每类照原单类页形态（已归类 N 个源 + 自动归类段 + 手动归类段）。
  * 自动归类只认站源名前缀；手动列表只有无任何前缀的源。
  * 短剧页签经 SourceAssignments 委托 ShortDramaRepository（同一 Hawk key、同一手动数据）。
@@ -100,7 +99,7 @@ fun SpecialSourceAssignmentsScreen(onBack: () -> Unit) {
     SourceAssignmentsTabsScreen(initialKind = AssignmentKind.SHORT, onBack = onBack)
 }
 
-/** 旧五条单类路由保留内部入口：打开统一页并预选对应页签。 */
+/** 旧四条单类路由保留内部入口：打开统一页并预选对应页签。 */
 @Composable
 fun SourceAssignmentsScreen(kind: AssignmentKind, onBack: () -> Unit) {
     SourceAssignmentsTabsScreen(initialKind = kind, onBack = onBack)
@@ -166,7 +165,7 @@ private fun SourceAssignmentsTabsScreen(initialKind: AssignmentKind, onBack: () 
                     searchField(Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(14.dp))
                     AssignmentStats(selected.size, automatic.size, manualCount)
-                    SettingsFootnote("站源名以 " + kind.prefixLabel + " 开头时自动归类" + kind.label + "；无任何前缀（[短]/[说]/[画]/[听]/[书]/[音]）的源可在右边手动加入；只对当前接口生效。")
+                    SettingsFootnote("站源名以 " + kind.prefixLabel + " 开头时自动归类" + kind.label + "；无任何前缀（[短]/[说]/[画]/[听]/[书]）的源可在右边手动加入；只对当前接口生效。")
                     if (visibleAutomatic.isNotEmpty()) {
                         SettingsGroupTitle("自动归类 · ${visibleAutomatic.size}")
                         visibleAutomatic.forEachIndexed { index, source ->
@@ -235,7 +234,7 @@ private fun SourceAssignmentsTabsScreen(initialKind: AssignmentKind, onBack: () 
                 SettingsIntro(
                     "已归类 ${selected.size} 个源（自动 ${automatic.size} · 手动 $manualCount）。" +
                         "站源名以 " + kind.prefixLabel + " 开头时自动归类" + kind.label +
-                        "；无任何前缀（[短]/[说]/[画]/[听]/[书]/[音]）的源可手动加入；只对当前接口生效。",
+                        "；无任何前缀（[短]/[说]/[画]/[听]/[书]）的源可手动加入；只对当前接口生效。",
                 )
             }
             if (visibleAutomatic.isNotEmpty()) {
@@ -280,7 +279,7 @@ private fun SourceAssignmentsTabsScreen(initialKind: AssignmentKind, onBack: () 
 
 /**
  * 分类页签：照详情页 DetailTabRow 写法（等宽挤排全露、文字+指示条区分选中），
- * 选中色用设置页强调色。五类固定，不滑动。
+ * 选中色用设置页强调色。四类固定，不滑动。
  */
 @Composable
 private fun AssignmentKindTabs(

@@ -209,7 +209,7 @@ fun SettingsScreen(
                 SettingsRow(icon = Icons.Rounded.Link, iconColor = SettingsTint.Blue, title = "接口配置", onClick = onEditApi)
                 SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", onClick = onLiveConfig)
                 SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "特殊源归类",
-                    subtitle = "短剧、小说、漫画、听书、音乐", onClick = onSpecialSources)
+                    subtitle = "短剧、小说、漫画、听书", onClick = onSpecialSources)
                 SettingsRow(icon = Icons.Rounded.Movie, iconColor = SettingsTint.Teal, title = "TMDB 配置",
                     value = if (tmdbConfigured) "已配置" else "未配置",
                     onClick = onTmdbConfig,

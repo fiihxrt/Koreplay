@@ -233,7 +233,7 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, SpecialSources, ShortDramaSources, ComicSources, MusicSources, NovelSources, AudioSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, BadgePack, OfflineDownloads, VpmManager, VpmModule, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, SpecialSources, ShortDramaSources, ComicSources, NovelSources, AudioSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, AiSetting, BadgePack, OfflineDownloads, VpmManager, VpmModule, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 /** TMDB 页面栈：Detail 可叠加 Person/Season/新 Detail */
 internal sealed interface TmdbRoute {
@@ -562,7 +562,7 @@ fun MobileRoot() {
     }
 
     val openVodDetail: (VodItem) -> Unit = { item ->
-        // 特殊源归类：短剧/漫画/音乐/小说/听书源点详情直接跳对应 GD 插件
+        // 特殊源归类：短剧/漫画/小说/听书源点详情直接跳对应 GD 插件
         // （写 pending 直达条目），没归类保持影视详情原样；插件没装时不拦截、走原详情。
         val assignedKind = com.github.tvbox.osc.mobile.data.assignments.SourceAssignments
             .kindOf(item.sourceKey)
@@ -1002,7 +1002,7 @@ fun MobileRoot() {
             page == Page.TmdbConfig || page == Page.TmdbSourceMatch || page == Page.ApiList ||
                 page == Page.LiveConfig ||
                 page == Page.Extension ||
-                page == Page.WallpaperSetting || page == Page.SpecialSources || page == Page.ShortDramaSources || page == Page.ComicSources || page == Page.MusicSources || page == Page.NovelSources || page == Page.AudioSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
+                page == Page.WallpaperSetting || page == Page.SpecialSources || page == Page.ShortDramaSources || page == Page.ComicSources || page == Page.NovelSources || page == Page.AudioSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
                 page == Page.Changelog || page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync || page == Page.AiSetting || page == Page.BadgePack ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
@@ -1785,7 +1785,7 @@ fun MobileRoot() {
                 else ExtensionPageHost(extension, close)
             }
 
-            // 特殊源归类统一页（短剧/小说/漫画/听书/音乐页签）；下面旧五条单类路由保留内部，
+            // 特殊源归类统一页（短剧/小说/漫画/听书页签）；下面旧四条单类路由保留内部，
             // 打开同一统一页并预选对应页签，设置页只出「特殊源归类」一条。
             Page.SpecialSources -> WallpaperBackground(Modifier.fillMaxSize()) {
                 com.github.tvbox.osc.mobile.ui.assignments.SpecialSourceAssignmentsScreen(onBack = {
@@ -1807,16 +1807,6 @@ fun MobileRoot() {
             Page.ComicSources -> WallpaperBackground(Modifier.fillMaxSize()) {
                 com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
                     kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.COMIC,
-                    onBack = {
-                        navForward = false
-                        page = Page.Tabs
-                    },
-                )
-            }
-
-            Page.MusicSources -> WallpaperBackground(Modifier.fillMaxSize()) {
-                com.github.tvbox.osc.mobile.ui.assignments.SourceAssignmentsScreen(
-                    kind = com.github.tvbox.osc.mobile.data.assignments.AssignmentKind.MUSIC,
                     onBack = {
                         navForward = false
                         page = Page.Tabs

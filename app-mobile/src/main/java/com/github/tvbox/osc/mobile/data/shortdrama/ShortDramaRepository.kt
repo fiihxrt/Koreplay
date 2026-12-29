@@ -65,7 +65,7 @@ object ShortDramaRepository {
         )
     fun isManual(source: SourceBean): Boolean = Hawk.get(scoped("assignments"), arrayListOf<String>()).contains(source.key)
 
-    /** 有其它前缀（[说]/[画]/[听]/[书]/[音]）的源即使旧版本存了手动记录也不算短剧源。 */
+    /** 有其它前缀（[说]/[画]/[听]/[书]）的源即使旧版本存了手动记录也不算短剧源。 */
     fun isShortDramaSource(source: SourceBean): Boolean =
         isAutomatic(source) ||
             (!com.github.tvbox.osc.mobile.data.assignments.SourceAssignments.hasAnyPrefix(source) && isManual(source))
@@ -80,7 +80,7 @@ object ShortDramaRepository {
         _sourceRevision.update { it + 1 }
     }
     fun setManual(source: SourceBean, enabled: Boolean) {
-        // 只有无任何前缀的源可手动加入；有前缀（含 [短] 本身与其它四类）拒绝加入，
+        // 只有无任何前缀的源可手动加入；有前缀（含 [短] 本身与其它三类）拒绝加入，
         // 移出不拒绝，方便清掉旧版本误存记录。
         if (enabled &&
             com.github.tvbox.osc.mobile.data.assignments.SourceAssignments.hasAnyPrefix(source)

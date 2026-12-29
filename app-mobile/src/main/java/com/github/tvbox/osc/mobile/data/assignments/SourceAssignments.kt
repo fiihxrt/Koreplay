@@ -12,10 +12,11 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 
 /**
- * 特殊源归类（短剧/小说/漫画/听书/音乐）：自动归类只认站源名前缀，
+ * 特殊源归类（短剧/小说/漫画/听书）：自动归类只认站源名前缀，
  * 旧的 category/genre 声明与「名称任意位置含标记」规则一律作废。
  *
- * 前缀表（Kimura 定版）：[短]短剧、[说]小说、[画]漫画、[听]/[书]听书、[音]音乐。
+ * 前缀表（Kimura 定版）：[短]短剧、[说]小说、[画]漫画、[听]/[书]听书。
+ * 音乐不归类（2026-12-29 Kimura 令去掉音乐页签，照原版四类），[音] 源按普通源处理。
  * 注意 [书] 是听书不是小说（喜马拉雅类），小说只认 [说]。
  *
  * 无任何前缀的源才可手动勾选加入某一类；有前缀的源只归它前缀那一类，
@@ -38,8 +39,6 @@ enum class AssignmentKind(
 ) {
     COMIC("漫画", "comic", setOf("[画]"),
         "gdcomic_pending", "gdcomic.page"),
-    MUSIC("音乐", "music", setOf("[音]"),
-        "gdmusic_pending", "gdmusic.page"),
     NOVEL("小说", "novel", setOf("[说]"),
         "gdnovel_pending", "gdnovel.page"),
     AUDIO("听书", "audiobook", setOf("[听]", "[书]"),
@@ -86,9 +85,9 @@ object SourceAssignments {
         isAutomatic(kind, source) || (!hasAnyPrefix(source) && isManual(kind, source))
 
     /**
-     * 详情拦截判定：sourceKey 对应源被归类为短剧/漫画/音乐/小说/听书时返回该 kind，否则 null。
+     * 详情拦截判定：sourceKey 对应源被归类为短剧/漫画/小说/听书时返回该 kind，否则 null。
      *
-     * 五类都拦截：GD刷刷（gdshua.page）已接 pending 消费
+     * 四类都拦截：GD刷刷（gdshua.page）已接 pending 消费
      * （ext/gdshua /api/pending 读 Hawk gdshua_pending，JSON 同 putPending），
      * 点 [短]/手动短剧源条目写 pending 后跳 GD刷刷直达该剧；
      * 原生短剧页（Tab.ShortDrama）自己的详情链不经 openVodDetail，不受影响。
@@ -133,7 +132,7 @@ object SourceAssignments {
 
     /**
      * 归类源详情跳转：把待打开的条目写进 Hawk，插件打开时读走（读后清）。
-     * GD刷刷/GD漫画/GD音乐/GD小说/GD听书插件消费同一 key（本地服务 /api/pending 或 Hawk 直读）。
+     * GD刷刷/GD漫画/GD小说/GD听书插件消费同一 key（本地服务 /api/pending 或 Hawk 直读）。
      */
     fun putPending(kind: AssignmentKind, sourceKey: String, vodId: String, name: String, pic: String) {
         val json = JSONObject()
