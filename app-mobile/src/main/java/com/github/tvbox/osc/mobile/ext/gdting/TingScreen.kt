@@ -71,6 +71,10 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 保留的 WebView 回调重绑到当前组合，避免切回后历史回调失效（照 GD音乐）。
     SideEffect {
         GdTingKeepAlive.onHistoryChanged = { canGoBack = it }
+        // 保活 WebView 的 GdShelf 桥在首次加载时绑定，页面不重载就换不了
+        // 闭包；回调必须经 holder 转发到当前组合，否则离开插件再回来点
+        // 书架，回调落到已销毁的旧组合，原生大书架不弹、只剩页面内嵌卡。
+        GdTingKeepAlive.onShelfShow = { shelfItems = it }
     }
     // 听书源归类跳转：壳子写 Hawk gdting_pending，进插件后页面读走并直达
     // GD听书播放界面（详情取集后直接播第一集/pending 指定集，不经影视
@@ -103,7 +107,7 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 GdTingKeepAlive.retained?.let { old ->
                     (old.parent as? android.view.ViewGroup)?.removeView(old)
                     webView = old
-                    old.addJavascriptInterface(GdShelfBridge { shelfItems = it }, "GdShelf")
+                    old.addJavascriptInterface(GdShelfBridge { GdTingKeepAlive.onShelfShow?.invoke(it) }, "GdShelf")
                     canGoBack = old.canGoBack()
                     old.onResume()
                     old.requestLayout()
@@ -113,7 +117,7 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 createTingWebView(ctx) { GdTingKeepAlive.onHistoryChanged?.invoke(it) }
                     .also { view ->
                         webView = view
-                    view.addJavascriptInterface(GdShelfBridge { shelfItems = it }, "GdShelf")
+                    view.addJavascriptInterface(GdShelfBridge { GdTingKeepAlive.onShelfShow?.invoke(it) }, "GdShelf")
                         GdTingKeepAlive.attach(ctx.applicationContext, view)
                         view.loadUrl("http://127.0.0.1:$port/Ting/")
                     }
@@ -211,7 +215,7 @@ private fun createTingWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.9"
+private const val PLUGIN_CACHE_VERSION = "1.0.10"
 
 private object TingWebServer {
     @Volatile private var port = 0
@@ -625,6 +629,7 @@ private object TingWebServer {
  */
 object GdTingKeepAlive {
     @Volatile var onHistoryChanged: ((Boolean) -> Unit)? = null
+    @Volatile var onShelfShow: ((List<GdShelfItem>) -> Unit)? = null
     @Volatile var retained: WebView? = null
         private set
     private var appContext: Context? = null

@@ -86,20 +86,20 @@
     },
     "gdcomic": {
       "versions": {
-        "arm64-v8a": "1.0.12",
-        "armeabi-v7a": "1.0.12"
+        "arm64-v8a": "1.0.13",
+        "armeabi-v7a": "1.0.13"
       }
     },
     "gdnovel": {
       "versions": {
-        "arm64-v8a": "1.0.7",
-        "armeabi-v7a": "1.0.7"
+        "arm64-v8a": "1.0.8",
+        "armeabi-v7a": "1.0.8"
       }
     },
     "gdting": {
       "versions": {
-        "arm64-v8a": "1.0.9",
-        "armeabi-v7a": "1.0.9"
+        "arm64-v8a": "1.0.10",
+        "armeabi-v7a": "1.0.10"
       }
     },
     "gdshua": {
