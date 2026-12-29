@@ -200,6 +200,12 @@ internal object StationMusicJs {
     name = name.replace(/\s*\[(?:Mp3|Flac|Lrc|Mp3_Lrc|MP3)[^\]]*\]\s*$/i, "").trim();
     return { name: name || raw, artist: artist };
   }
+  function cleanTitle(raw) {
+    return String(raw || "")
+      .replace(/\s*\[(?:Mp3|Flac|Lrc|Mp3_Lrc|MP3)[^\]]*\]\s*$/i, "")
+      .replace(/\s*(歌单歌曲列表|歌曲列表|歌单列表)\s*$/, "")
+      .trim();
+  }
   function songOf(x) {
     var clean = cleanSong(x.name);
     return {
@@ -238,7 +244,7 @@ internal object StationMusicJs {
       'padding:calc(8px + var(--safe-t)) 16px 8px">' +
       '<button type="button" class="detail-back" id="gdJsDetailBack" aria-label="返回">' +
       '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>' +
-      '<div class="detail-top-title" style="opacity:1;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(name || "") + "</div></div>" +
+      '<div class="detail-top-title" style="opacity:1;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(cleanTitle(name || "")) + "</div></div>" +
       '<div class="detail-scroll" style="flex:1;overflow-y:auto;' +
       'padding:0 16px calc(var(--nav) + var(--mini) + var(--safe-b) + 28px)">' +
       '<div class="empty">加载中…</div></div>';
@@ -249,7 +255,7 @@ internal object StationMusicJs {
         if (!detailOpen) return;
         detail = {
           key: key, sourceName: sourceName || key, vodId: vodId,
-          title: d.title || name || "", cover: d.cover || pic || "",
+          title: cleanTitle(d.title || name || ""), cover: absCover(d.cover || pic || ""),
           artist: d.artist || "", lines: d.lines || [], lineIdx: 0,
           kind: d.artist ? "专辑" : "歌单"
         };
