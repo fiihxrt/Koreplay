@@ -186,6 +186,8 @@ object GdVpnCrashLog {
                         appendLine(lastAttempt(context))
                         appendLine("--- tombstone / trace (Abort message 在此段首部) ---")
                         appendLine(trace.ifBlank { "（系统未提供 trace）" })
+                        appendLine("--- libbox CrashReport (Go panic 尾段, 已脱敏) ---")
+                        appendLine(crashReportTail(context))
                         appendLine("--- logcat 相关段 ---")
                         appendLine(logcatSection(attemptAt))
                         appendLine("--- 运行日志尾段 ---")
@@ -238,6 +240,29 @@ object GdVpnCrashLog {
             }
             .ifBlank { "（空）" }
     }.getOrDefault("（列目录失败）")
+
+    /**
+     * libbox Setup 把 Go stderr 重定向到 working/CrashReport-<source>.log，
+     * Go panic 的完整 traceback 在那里，tombstone protobuf 只是乱码。
+     * 取尾段并脱敏 uuid/IPv4 再进报告。
+     */
+    private fun crashReportTail(context: Context): String = runCatching {
+        val working = File(context.filesDir, "gdvpn/working")
+        val candidates = working.listFiles { f ->
+            f.isFile && (f.name.startsWith("CrashReport-") || f.name.endsWith(".log"))
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+        val file = candidates.firstOrNull()
+            ?: return@runCatching "（无 CrashReport 文件）"
+        val text = file.readText()
+        val tail = text.lineSequence().toList().takeLast(200).joinToString("\n")
+        tail
+            .replace(
+                Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"),
+                "<uuid>",
+            )
+            .replace(Regex("\\b\\d{1,3}(\\.\\d{1,3}){3}\\b"), "<ip>")
+            .ifBlank { "（CrashReport 为空）" }
+    }.getOrElse { "（CrashReport 读取失败：${it.message}）" }
 
     // ---------- 报告读写 ----------
     private fun writeReport(context: Context, kind: String, text: String) {

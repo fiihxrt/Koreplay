@@ -73,8 +73,12 @@ object GdVpnConfig {
             .put("servers", JSONArray()
                 .put(JSONObject().put("type", "https").put("tag", "remote")
                     .put("server", "dns.google").put("detour", final))
+                // local 不带 detour：detour 到空 direct 出站 sing-box
+                // 1.14 启动直接报错 "detour to an empty direct outbound
+                // makes no sense"（本地 sing-box run 实测 FATAL），
+                // 默认直连就是 direct 语义。
                 .put(JSONObject().put("type", "udp").put("tag", "local")
-                    .put("server", "223.5.5.5").put("detour", "direct")))
+                    .put("server", "223.5.5.5")))
             .put("rules", dnsRules)
             .put("final", "remote")
             .put("strategy", "prefer_ipv4")
