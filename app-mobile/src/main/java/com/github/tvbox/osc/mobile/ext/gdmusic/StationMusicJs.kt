@@ -192,17 +192,26 @@ internal object StationMusicJs {
   }
 
   /* ---------- 歌曲列表（歌单/专辑详情） ---------- */
+  function cleanSong(raw) {
+    var name = String(raw || "").trim();
+    var artist = "";
+    var m = name.match(/^(.+?)\s*《([^》]+)》\s*(?:\[[^\]]*\])?\s*$/);
+    if (m) { artist = m[1].trim(); name = m[2].trim(); }
+    name = name.replace(/\s*\[(?:Mp3|Flac|Lrc|Mp3_Lrc|MP3)[^\]]*\]\s*$/i, "").trim();
+    return { name: name || raw, artist: artist };
+  }
   function songOf(x) {
+    var clean = cleanSong(x.name);
     return {
       id: "js|" + detail.key + "|" + x.id,
       songmid: "js|" + detail.key + "|" + x.id,
-      name: x.name, artist: detail.artist || "",
+      name: clean.name, artist: clean.artist || detail.artist || "",
       album: detail.title || "", cover: detail.cover || "", pic: detail.cover || "",
       source: "pan", _jsKey: detail.key, _jsSong: x.id,
       _jsAlbum: detail.title || "", _jsVodId: detail.vodId,
       _pan: {
         fileId: "js|" + detail.key + "|" + x.id, gcid: "", ext: ".mp3",
-        fileName: x.name
+        fileName: clean.name
       }
     };
   }
@@ -229,7 +238,7 @@ internal object StationMusicJs {
       'padding:calc(8px + var(--safe-t)) 16px 8px">' +
       '<button type="button" class="detail-back" id="gdJsDetailBack" aria-label="返回">' +
       '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>' +
-      '<div class="detail-top-title" style="opacity:1">' + esc(name || "") + "</div></div>" +
+      '<div class="detail-top-title" style="opacity:1;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(name || "") + "</div></div>" +
       '<div class="detail-scroll" style="flex:1;overflow-y:auto;' +
       'padding:0 16px calc(var(--nav) + var(--mini) + var(--safe-b) + 28px)">' +
       '<div class="empty">加载中…</div></div>';
@@ -268,8 +277,8 @@ internal object StationMusicJs {
     }
     scroll.innerHTML =
       '<div class="sec"><div class="sec-head">' +
-      '<div class="sec-title">' + esc(detail.title) + "</div>" +
-      '<button class="sec-link" id="gdJsPlayAll">播放全部</button></div>' +
+      '<div class="sec-title" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(detail.title) + "</div>" +
+      '<button class="sec-link" id="gdJsPlayAll" style="flex:none;white-space:nowrap">播放全部</button></div>' +
       '<div class="empty" style="padding:4px 0;text-align:left">' +
       esc([detail.kind, detail.artist, songs.length + "首"].filter(Boolean).join(" · ")) +
       "</div>" +
@@ -549,7 +558,7 @@ internal object StationMusicJs {
     var np = document.getElementById("np");
     if (!np || document.getElementById("gdJsShelfBtn")) return;
     var base =
-      "position:absolute;top:calc(12px + var(--safe-t));width:34px;height:34px;" +
+      "position:absolute;top:calc(30px + var(--safe-t));width:34px;height:34px;" +
       "border:none;border-radius:50%;display:none;align-items:center;justify-content:center;" +
       "background:rgba(255,255,255,.55);backdrop-filter:blur(12px);cursor:pointer;z-index:5;" +
       "color:#fa2d48;padding:0";
@@ -588,6 +597,17 @@ internal object StationMusicJs {
   function syncPlayerButtons() {
     ensurePlayerButtons();
     var station = isStation(curSong());
+    var np = document.getElementById("np");
+    if (np) np.classList.toggle("gdjs-station", station);
+    if (!document.getElementById("gdJsStationStyle")) {
+      var st = document.createElement("style");
+      st.id = "gdJsStationStyle";
+      st.textContent =
+        "#np.gdjs-station{padding-top:calc(26px + var(--safe-t))}" +
+        "#np.gdjs-station .np-info{padding-left:96px;padding-right:96px;box-sizing:border-box}" +
+        "#np.gdjs-station .np-title,#np.gdjs-station .np-artist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}";
+      document.head.appendChild(st);
+    }
     ["gdJsShelfBtn", "gdJsMenuBtn"].forEach(function (id) {
       var b = document.getElementById(id);
       if (b) b.style.display = station ? "flex" : "none";
