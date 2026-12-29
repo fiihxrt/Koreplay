@@ -317,10 +317,9 @@ internal object StationMusicJs {
       var el = document.createElement("div");
       el.className = "song";
       el.innerHTML =
-        '<img class="song-art" alt="" referrerpolicy="no-referrer" />' +
+        '<img class="song-art" alt="" referrerpolicy="no-referrer" style="border-radius:10px" />' +
         '<div class="song-meta"><div class="song-name"></div>' +
-        '<div class="song-sub"><span class="song-src"></span>' +
-        '<span class="song-sub-text"></span></div></div>' +
+        '<div class="song-sub"><span class="song-sub-text"></span></div></div>' +
         '<div class="song-side"><span class="song-dur">' + (i + 1) + "</span>" +
         '<button type="button" class="gdJsSongFav" aria-label="喜欢" ' +
         'style="border:none;background:none;font-size:18px;cursor:pointer;padding:4px 2px;' +
@@ -330,9 +329,7 @@ internal object StationMusicJs {
       img.onerror = function () { img.style.visibility = "hidden"; };
       if (song.cover) img.src = song.cover; else img.style.visibility = "hidden";
       el.querySelector(".song-name").textContent = song.name;
-      el.querySelector(".song-src").textContent = detail.kind;
-      el.querySelector(".song-sub-text").textContent =
-        [song.artist, song.album].filter(Boolean).join(" · ");
+      el.querySelector(".song-sub-text").textContent = song.artist || "";
       el.addEventListener("click", function () { playSongs(song, songs); });
       el.querySelector(".gdJsSongFav").addEventListener("click", function (e) {
         e.stopPropagation();
