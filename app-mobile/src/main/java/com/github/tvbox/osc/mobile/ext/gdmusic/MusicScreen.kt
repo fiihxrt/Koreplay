@@ -535,18 +535,7 @@ private object AmWebServer {
             }
             val length = headers["content-length"]?.toIntOrNull() ?: 0
             val body = if (length > 0) readExact(input, length) else ByteArray(0)
-            val out = BufferedOutputStream(s.getOutputStream())
-            try {
-                route(out, method, rawPath, headers, body)
-            } catch (e: Exception) {
-                // 异常不许直接断连（页面只看到 Failed to fetch 无原因）：
-                // 回 JSON 中文错误，fetch 能拿到 error 文案。
-                runCatching {
-                    val json = JSONObject().put("ok", false)
-                        .put("error", e.message ?: "站源请求失败，请重试")
-                    respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
-                }
-            }
+            route(BufferedOutputStream(s.getOutputStream()), method, rawPath, headers, body)
         }
     }
 
@@ -692,9 +681,8 @@ private object AmWebServer {
     private fun queryOf(rawPath: String): Map<String, String> =
         rawPath.substringAfter('?', "").split('&').filter { it.contains('=') }
             .associate {
-                // vodId 可能含裸 % 等非法转义，decode 抛错会断连报 Failed to fetch
-                fun dec(v: String) = runCatching { URLDecoder.decode(v, "UTF-8") }.getOrDefault(v)
-                dec(it.substringBefore('=')) to dec(it.substringAfter('='))
+                URLDecoder.decode(it.substringBefore('='), "UTF-8") to
+                    URLDecoder.decode(it.substringAfter('='), "UTF-8")
             }
 
     private fun jsJson(out: OutputStream, block: () -> org.json.JSONObject) {

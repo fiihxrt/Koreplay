@@ -20,21 +20,9 @@ internal object StationMusicJs {
   var playCache = {}; /* songId -> {url,lyric,qualities,headers} */
   var lyricSongId = "", lyricLines = null, lyricObserver = null;
 
-  function get(u, attempt) {
-    attempt = attempt || 0;
-    return fetch(location.origin + u).then(function (r) { return r.json(); })
-      .then(function (j) { if (!j.ok) throw new Error(j.error || "请求失败"); return j.data; })
-      .catch(function (e) {
-        // 本地服务瞬时断连重试两次，不裸报 Failed to fetch
-        if (attempt < 2 && /Failed to fetch|NetworkError|Load failed/i.test(e.message || "")) {
-          return new Promise(function (res) { setTimeout(res, 600); })
-            .then(function () { return get(u, attempt + 1); });
-        }
-        if (/Failed to fetch|NetworkError|Load failed/i.test(e.message || "")) {
-          throw new Error("本地服务没响应，请返回重试");
-        }
-        throw e;
-      });
+  function get(u) {
+    return fetch(u).then(function (r) { return r.json(); })
+      .then(function (j) { if (!j.ok) throw new Error(j.error || "请求失败"); return j.data; });
   }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>\"]/g, function (c) {

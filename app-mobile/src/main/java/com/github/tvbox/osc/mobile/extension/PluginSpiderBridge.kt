@@ -53,21 +53,12 @@ object PluginSpiderBridge {
      * 确保当前接口的站点表已加载（进插件列源、切源请求前调用）。
      * 已加载直接返回；未选接口抛中文提示；加载失败抛中文原因。
      */
-    /** 旧插件编译期签名保留（无参），新调用走带 sourceKey 版。 */
-    fun ensureInterfaceLoaded() = ensureInterfaceLoaded("")
-
-    fun ensureInterfaceLoaded(sourceKey: String) {
+    fun ensureInterfaceLoaded() {
         val url = apiUrl()
         if (url.isEmpty()) throw noInterface()
         if (ApiConfig.get().sourceBeanList.isNotEmpty()
-            && (ApiConfig.get().loadedConfigUrl == url
-                || (sourceKey.isNotEmpty() && ApiConfig.get().getSource(sourceKey) != null))
+            && ApiConfig.get().loadedConfigUrl == url
         ) {
-            // 源已在当前站点表里（用户刚从该源分类点进来）绝不重载配置：
-            // parseJson 会 clearSpiderCache 清掉 py/js/jar 已加载 spider，
-            // 重载后千千类源重新 init 失败报未加载、爱听类详情拖到 fetch 断。
-            // loadedConfigUrl 与 Hawk 地址写法不一致（尾斜杠/本机地址）时
-            // 此前每调一次桥就重载一次，是 [音] 详情双失败根因。
             // 站点表确实是当前接口的才算已加载；切接口后残留的旧表
             // （如 Py 切到本机 http t4.json）必须重载，不能拿旧源糊弄。
             // Node 接口 Worker 可能没起：请求时 callSpider 会自拉，不预热。
@@ -131,7 +122,7 @@ object PluginSpiderBridge {
 
     /** 当前接口里取源；不在（换了接口/源已删）给明确中文提示。 */
     fun sourceOrThrow(sourceKey: String): SourceBean {
-        ensureInterfaceLoaded(sourceKey)
+        ensureInterfaceLoaded()
         return ApiConfig.get().getSource(sourceKey)
             ?: throw IllegalStateException(
                 "当前接口里没有这个源（可能已切换接口），请在抽屉里重新选择，或切回包含该源的接口",
@@ -206,16 +197,7 @@ object PluginSpiderBridge {
 
     /** type=3 按 api 后缀分派 py/js/jar，与影视详情同一条 getCSP 路。 */
     private fun spiderCall(source: SourceBean, method: String, body: JSONObject): String {
-        var spider = ApiConfig.get().getCSP(source)
-        if (spider == null || spider is SpiderNull) {
-            // jar 类源主 jar 可能还没加载（进插件时站点表已在、ensure 早退
-            // 没走 loadJar）：补加载主 jar 后重试一次，不直接报未加载。
-            val mainJar = ApiConfig.get().spider.orEmpty()
-            if (mainJar.isNotEmpty()) {
-                loadJarBlocking(mainJar)
-                spider = ApiConfig.get().getCSP(source)
-            }
-        }
+        val spider = ApiConfig.get().getCSP(source)
         if (spider == null || spider is SpiderNull) {
             throw IllegalStateException(
                 "「${source.name}」未加载成功（Py/JS/Jar 运行时或源文件问题），请到接口配置里刷新接口后重试",
