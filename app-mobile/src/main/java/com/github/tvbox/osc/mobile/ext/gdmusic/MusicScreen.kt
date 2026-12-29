@@ -91,6 +91,14 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 改为轮询页面真实层级状态决定 BackHandler 是否启用。
     var layerOpen by remember { mutableStateOf(false) }
     var shelfItems by remember { mutableStateOf<List<GdShelfItem>?>(null) }
+    // [音] pending 直达遮盖：pending 是异步 fetch，主页会先渲染闪一下。
+    // 入口有 pending 就先盖住 WebView，详情层打开（__gdJsLayer=1）才揭开；
+    // 6 秒没打开（取详情失败）也揭开，不把用户锁在遮盖里。
+    var pendingCover by remember {
+        mutableStateOf(
+            runCatching { Hawk.get("gdmusic_pending", "") }.getOrDefault("").isNotEmpty(),
+        )
+    }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -112,6 +120,17 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     LaunchedEffect(webView) {
         val view = webView ?: return@LaunchedEffect
         view.evaluateJavascript("window.__gdJsCheckPending&&__gdJsCheckPending()", null)
+        if (pendingCover) {
+            var waited = 0
+            while (pendingCover && waited < 6000) {
+                view.evaluateJavascript("window.__gdJsLayer?__gdJsLayer():'0'") { raw ->
+                    if (raw?.contains("1") == true) pendingCover = false
+                }
+                delay(120)
+                waited += 120
+            }
+            pendingCover = false
+        }
     }
     LaunchedEffect(webView) {
         val view = webView ?: return@LaunchedEffect
@@ -193,6 +212,12 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 }
             },
         )
+        if (pendingCover) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color(0xFFF4F4F6)),
+            )
+        }
         // 音架：照听书唱片架一模一样，歌曲/歌单/专辑收藏
         shelfItems?.let { items ->
             GdBookshelfScreen(
