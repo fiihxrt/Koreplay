@@ -86,14 +86,14 @@
     },
     "gdcomic": {
       "versions": {
-        "arm64-v8a": "1.0.15",
-        "armeabi-v7a": "1.0.15"
+        "arm64-v8a": "1.0.16",
+        "armeabi-v7a": "1.0.16"
       }
     },
     "gdnovel": {
       "versions": {
-        "arm64-v8a": "1.0.10",
-        "armeabi-v7a": "1.0.10"
+        "arm64-v8a": "1.0.11",
+        "armeabi-v7a": "1.0.11"
       }
     },
     "gdting": {
