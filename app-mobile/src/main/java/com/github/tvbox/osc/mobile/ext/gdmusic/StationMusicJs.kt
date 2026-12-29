@@ -758,34 +758,48 @@ internal object StationMusicJs {
           if (lyricSongId !== cur.id) return;
           lyricLines = parseLrc(p && p.lyric || "");
           renderLyric();
+          if (window.__gdJsApplyLyric) window.__gdJsApplyLyric();
         })
         .catch(function () {
           if (lyricSongId === cur.id) { lyricLines = []; renderLyric(); }
         });
     }, 800);
     var audio = document.getElementById("audio");
-    if (audio) {
-      audio.addEventListener("timeupdate", function () {
-        if (!lyricSongId || !lyricLines || !lyricLines.length) return;
-        var box2 = document.getElementById("npLyrics");
-        if (!box2) return;
-        var t = audio.currentTime || 0, curI = -1;
-        lyricLines.forEach(function (line, i) { if (line.t <= t) curI = i; });
-        box2.querySelectorAll("[data-gdt]").forEach(function (el, i) {
-          el.classList.toggle("ly-cur", i === curI);
-          el.classList.toggle("ly-on", i === curI);
-        });
-        var curEl = box2.querySelectorAll("[data-gdt]")[curI];
+    var lastLyI = -2;
+    function applyLyric() {
+      if (!lyricSongId || !lyricLines || !lyricLines.length || !audio) return;
+      var box2 = document.getElementById("npLyrics");
+      if (!box2) return;
+      var t = audio.currentTime || 0, curI = -1;
+      lyricLines.forEach(function (line, i) { if (line.t <= t) curI = i; });
+      var els = box2.querySelectorAll("[data-gdt]");
+      els.forEach(function (el, i) {
+        el.classList.toggle("on", i === curI);
+        el.classList.toggle("near", Math.abs(i - curI) === 1);
+        el.classList.toggle("sung", curI >= 0 && i < curI);
+        if (i === curI) {
+          var nextT = lyricLines[i + 1] ? lyricLines[i + 1].t : t + 4;
+          var prog = nextT > lyricLines[i].t
+            ? Math.min(1, Math.max(0, (t - lyricLines[i].t) / (nextT - lyricLines[i].t)))
+            : 1;
+          el.style.setProperty("--ly-prog", String(prog));
+        }
+      });
+      if (curI !== lastLyI) {
+        lastLyI = curI;
+        var curEl = els[curI];
         if (curEl && document.getElementById("np").classList.contains("open")) {
           curEl.scrollIntoView({ block: "center", behavior: "smooth" });
         }
-        var miniCur = document.getElementById("miniLyCur");
-        var miniNext = document.getElementById("miniLyNext");
-        if (miniCur) miniCur.textContent = curI >= 0 ? lyricLines[curI].text : "";
-        if (miniNext) miniNext.textContent =
-          lyricLines[curI + 1] ? lyricLines[curI + 1].text : "";
-      });
+      }
+      var miniCur = document.getElementById("miniLyCur");
+      var miniNext = document.getElementById("miniLyNext");
+      if (miniCur) miniCur.textContent = curI >= 0 ? lyricLines[curI].text : "";
+      if (miniNext) miniNext.textContent =
+        lyricLines[curI + 1] ? lyricLines[curI + 1].text : "";
     }
+    window.__gdJsApplyLyric = applyLyric;
+    if (audio) audio.addEventListener("timeupdate", applyLyric);
   }
 
   /* ---------- 返回逐级 ---------- */
