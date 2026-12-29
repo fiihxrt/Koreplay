@@ -33,7 +33,7 @@
     },
     "host": {
       "version": "1.0.76",
-      "scopeHash": "0d87464f78207c930ffdf4c3c3982434faff95377e037a1ff81c03ee3173b043",
+      "scopeHash": "e2483a39b409e87a5250e475d88ab46e7fe5cf0eb0b6c8754c8007659f11384c",
       "files": 101
     },
     "huijing": {
@@ -48,17 +48,17 @@
     },
     "nodeprojects": {
       "version": "1.0.5",
-      "scopeHash": "d0e01dece5215dc11d1fa3a5a90bdaf6e2d7b200b0fc930a2ecf82c33c3aec2e",
+      "scopeHash": "4ba064998d2655995b51c7789b9678f046b3a14d964e27901edf15ea136abab6",
       "files": 27
     },
     "ui": {
       "version": "1.0.82",
-      "scopeHash": "7d488cf964f1c6985065fb6b083bea8fe93760265edb1f4de563cfa89b39c44f",
+      "scopeHash": "6596423d56f3783fa6fbdf524dbfdc852fecaa284127bb4502ecc8c005d81037",
       "files": 390
     },
     "zhuiju": {
       "version": "1.0.5",
-      "scopeHash": "1cdd377749147f3a7431de8c89ae7d0b7644c50ccb25d9793178fdfe95371470",
+      "scopeHash": "b12053ab1d6b0b420373411aa977cec22bfe27ea5632b6781853780fe302168a",
       "files": 40
     }
   },
