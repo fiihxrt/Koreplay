@@ -152,7 +152,7 @@ private class Album3DScratch {
  */
 @Composable
 fun GdAlbumShelf(
-    items: List<GdShelfItem>,
+    rawItems: List<GdShelfItem>,
     allCount: Int,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -166,6 +166,7 @@ fun GdAlbumShelf(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val items = remember(rawItems) { rawItems.map { it.copy(title = cleanShelfTitle(it.title)) } }
 
     // 滚动游标（同步直写 120Hz 零延迟，松手走平滑惯性衰减与边界回弹）
     var scrollIndex by remember {
@@ -904,16 +905,18 @@ private fun renderSpineBitmap(cover: Bitmap, title: String, author: String, spin
 
     val cleanAuthor = cleanShelfAuthor(author, title)
     val gap = if (cleanAuthor.isEmpty()) 0f else 18f
-    val totalWidth = titlePaint.measureText(title) + gap +
-        if (cleanAuthor.isEmpty()) 0f else authorPaint.measureText(cleanAuthor)
-    if (totalWidth > maxTextLen && totalWidth > 0f) {
-        val scale = maxTextLen / totalWidth
-        titlePaint.textSize *= scale
-        authorPaint.textSize *= scale
+    val authorWidth = if (cleanAuthor.isEmpty()) 0f else authorPaint.measureText(cleanAuthor)
+    var spineTitle = title
+    if (titlePaint.measureText(spineTitle) + gap + authorWidth > maxTextLen) {
+        while (spineTitle.isNotEmpty() &&
+            titlePaint.measureText(spineTitle + "…") + gap + authorWidth > maxTextLen) {
+            spineTitle = spineTitle.dropLast(1)
+        }
+        spineTitle += "…"
     }
-    canvas.drawText(title, 0f, baselineY, titlePaint)
+    canvas.drawText(spineTitle, 0f, baselineY, titlePaint)
     if (cleanAuthor.isNotEmpty()) {
-        val xAfter = titlePaint.measureText(title) + gap
+        val xAfter = titlePaint.measureText(spineTitle) + gap
         canvas.drawText(cleanAuthor, xAfter, baselineY, authorPaint)
     }
     canvas.restore()

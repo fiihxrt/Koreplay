@@ -128,6 +128,8 @@ enum class GdShelfDomain(val label: String, val countTitle: String, val openLabe
 /** 书名显示净化：只去广告/营销后缀/站源名类杂质，作者章节简介原样不动。 */
 internal fun cleanShelfTitle(raw: String): String {
     var clean = raw.trim()
+    // 《雪中悍刀行》电视剧在线全文免费阅读完整版 -> 雪中悍刀行
+    Regex("^《([^》]{1,40})》").find(clean)?.let { clean = it.groupValues[1].trim() }
     clean = clean.replace(Regex("^【[^】]*(免费|全本|完结|连载|更新|最新章节)[^】]*】"), "").trim()
     clean = clean.replace(Regex("^\\[[^\\]]*(免费|全本|完结|连载|更新)[^\\]]*\\]"), "").trim()
     val marketing = listOf("多人有声剧", "有声剧", "都市修真", "玄幻小说", "最新章节", "全文阅读", "免费阅读", "在线阅读")
@@ -138,6 +140,10 @@ internal fun cleanShelfTitle(raw: String): String {
             if (marketing.any { tail.contains(it) }) clean = clean.substring(0, idx).trim()
         }
     }
+    // 无分隔符营销尾巴：电视剧/在线/全文/免费/阅读/完整版/全集/完结版等连缀后缀
+    clean = clean.replace(
+        Regex("(电视剧|电视|在线|全文|免费|阅读|完整版|全集|完结版|最新章节|小说|漫画版|有声剧|广播剧|TXT|txt|下载|无弹窗|笔趣阁)+$"), ""
+    ).trim()
     val sourceNames = listOf("神漫画", "鸭鸭漫画", "笔趣阁", "明智屋", "顶点小说", "努努书坊", "笔下文学", "喜马拉雅")
     for (name in sourceNames) {
         clean = clean.removeSuffix("·$name").removeSuffix("-$name").removeSuffix(" $name").trim()
@@ -194,9 +200,10 @@ fun GdBookshelfScreen(
     var gallery by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
-    val shown = remember(items, query) {
-        if (query.isBlank()) items
-        else items.filter { it.title.contains(query, true) || cleanShelfAuthor(it.author, it.title).contains(query, true) }
+    val cleaned = remember(items) { items.map { it.copy(title = cleanShelfTitle(it.title)) } }
+    val shown = remember(cleaned, query) {
+        if (query.isBlank()) cleaned
+        else cleaned.filter { it.title.contains(query, true) || cleanShelfAuthor(it.author, it.title).contains(query, true) }
     }
     BackHandler { onBack() }
     if (domain == GdShelfDomain.Audio) {
@@ -905,7 +912,7 @@ private fun hitTestBook(point: Offset, rects: List<BookHitRect>): Int {
 
 private suspend fun buildBookTextures(context: Context, item: GdShelfItem): BookTextures =
     withContext(Dispatchers.IO) {
-        val title = item.title.ifBlank { "无题" }
+        val title = cleanShelfTitle(item.title).ifBlank { "无题" }
         var loaded: Bitmap? = null
         if (item.cover.isNotBlank()) {
             val req = picSampleRequest(context, item.cover, 512)
@@ -976,7 +983,7 @@ private fun spineBitmap(title: String, author: String, bindingArgb: Int, key: St
     when (styleIdx) {
         0 -> {
             val slipW = w * 0.64f
-            val chars = verticalChars(title)
+            val chars = spineTitleChars(title)
             val slipH = (chars.size * 34f + 40f).coerceIn(136f, h * 0.56f)
             paperSlip(canvas, (w - slipW) * 0.5f, 44f, slipW, slipH, chars, serifBold)
             verticalAuthor(canvas, author, w * 0.5f, h - 102f, ink and 0xAAFFFFFF.toInt(), serif)
@@ -985,7 +992,7 @@ private fun spineBitmap(title: String, author: String, bindingArgb: Int, key: St
         1 -> {
             bindingRule(canvas, w, 28f, rule); bindingRule(canvas, w, 36f, rule)
             bindingRule(canvas, w, h - 34f, rule)
-            val chars = verticalChars(title)
+            val chars = spineTitleChars(title)
             val step = minOf(34f, 300f / chars.size.coerceAtLeast(1))
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = serifBold; textSize = step * 0.8f; color = ink; textAlign = Paint.Align.CENTER
@@ -1000,7 +1007,7 @@ private fun spineBitmap(title: String, author: String, bindingArgb: Int, key: St
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bindingArgb })
             canvas.drawLine(0f, bandTop, w.toFloat(), bandTop,
                 Paint().apply { color = 0x33000000; strokeWidth = 1.5f })
-            val chars = verticalChars(title)
+            val chars = spineTitleChars(title)
             val step = minOf(35f, 290f / chars.size.coerceAtLeast(1))
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = serifBold; textSize = step * 0.78f; color = 0xEA221912.toInt(); textAlign = Paint.Align.CENTER
@@ -1015,7 +1022,7 @@ private fun spineBitmap(title: String, author: String, bindingArgb: Int, key: St
             canvas.drawLine(0f, 34f, w.toFloat(), 34f, stitch)
             canvas.drawLine(0f, h - 38f, w.toFloat(), h - 38f, stitch)
             val slipW = w * 0.58f
-            val chars = verticalChars(title)
+            val chars = spineTitleChars(title)
             val slipH = (chars.size * 33f + 36f).coerceIn(130f, h * 0.54f)
             paperSlip(canvas, (w - slipW) * 0.5f, 64f, slipW, slipH, chars, serifBold)
             verticalAuthor(canvas, author, w * 0.5f, h - 108f, withAlpha(ink, 0.72f), serif)
@@ -1097,7 +1104,7 @@ private fun defaultTextures(item: GdShelfItem): BookTextures = synchronized(fall
     fallbackCache.getOrPut(item.key) {
         if (fallbackCache.size > 32) fallbackCache.clear()
         val color = bindingSwatches[abs(item.key.hashCode()) % bindingSwatches.size]
-        val title = item.title.ifBlank { "无题" }
+        val title = cleanShelfTitle(item.title).ifBlank { "无题" }
         BookTextures(fallbackCover(title, cleanShelfAuthor(item.author, title), color), spineBitmap(title, cleanShelfAuthor(item.author, title), color, item.key))
     }
 }
@@ -1114,6 +1121,12 @@ private fun verticalChars(text: String): List<String> {
     val clean = text.trim().replace(Regex("\\s+"), "")
     if (clean.isEmpty()) return listOf("无", "题")
     return clean.map { it.toString() }
+}
+
+/** 书脊长名按之前形态截断省略号，字号保持好看不缩太小。 */
+private fun spineTitleChars(title: String): List<String> {
+    val chars = verticalChars(title)
+    return if (chars.size > 9) chars.take(8) + "…" else chars
 }
 
 private fun isLightArgb(argb: Int): Boolean {

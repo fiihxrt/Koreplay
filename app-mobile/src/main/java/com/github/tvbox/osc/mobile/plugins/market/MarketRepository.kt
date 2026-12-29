@@ -72,7 +72,9 @@ internal class MarketRepository(private val context: Context) {
     }
 
     suspend fun loadCatalog(source: String, prefix: String): MarketCatalog {
-        val raw = network.text(marketDownloadAddress(source, prefix), MAX_CATALOG_BYTES)
+        val address = marketDownloadAddress(source, prefix)
+        val bust = address + (if (address.contains('?')) "&" else "?") + "_t=" + System.currentTimeMillis()
+        val raw = network.text(bust, MAX_CATALOG_BYTES)
         val catalog = parseMarketCatalog(raw, source)
         synchronized(cacheLock) { if (source == sourceUrl && prefix == proxyPrefix) {
             cache.parentFile?.mkdirs()
@@ -275,7 +277,7 @@ internal class MarketNetwork(private val calls: Call.Factory = OkHttpClient.Buil
         val completed = CompletableDeferred<Unit>()
         try {
             return suspendCancellableCoroutine { continuation ->
-                val call = calls.newCall(Request.Builder().url(url).header("Accept", "application/json, application/octet-stream, */*").build())
+                val call = calls.newCall(Request.Builder().url(url).header("Accept", "application/json, application/octet-stream, */*").header("Cache-Control", "no-cache").header("Pragma", "no-cache").build())
                 // SSLSocket.close() 不能在主线程执行（会触发 NetworkOnMainThreadException 导致取消失败），转后台线程取消连接
                 continuation.invokeOnCancellation {
                     marketCancelExecutor.execute { runCatching { call.cancel() } }
