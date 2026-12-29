@@ -87,7 +87,7 @@ fun ComicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 createComicWebView(ctx) { canGoBack = it }.also { view ->
                     webView = view
                     view.addJavascriptInterface(GdShelfBridge { shelfItems = it }, "GdShelf")
-                    view.loadUrl("http://127.0.0.1:$port/Comic/")
+                    view.loadUrl("http://127.0.0.1:$port/Comic/?v=" + PLUGIN_CACHE_VERSION)
                 }
             },
         )
@@ -182,7 +182,7 @@ private fun createComicWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.13"
+private const val PLUGIN_CACHE_VERSION = "1.0.18"
 
 private object ComicWebServer {
     @Volatile private var port = 0

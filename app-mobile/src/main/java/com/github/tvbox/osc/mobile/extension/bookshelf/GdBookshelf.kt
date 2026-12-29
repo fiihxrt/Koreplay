@@ -163,6 +163,11 @@ internal fun cleanShelfAuthor(author: String, title: String = ""): String {
     )
     if (clean in placeholders || clean in sourceNames) return ""
     if (title.isNotBlank() && clean == title.trim()) return ""
+    // 听书侧脊不要长作者串：制作方/出品方/多方拼接不是干净作者，没干净作者就不显。
+    val makerWords = listOf("文化", "传媒", "工作室", "出品", "制作", "网络", "科技", "有限", "公司", "平台", "音频", "演播", "主播", "声娱", "听书", "FM", "CV")
+    if (clean.contains('&') || clean.contains('＆') || clean.contains('/') || clean.contains('、')) return ""
+    if (makerWords.any { clean.contains(it) }) return ""
+    if (clean.length > 10) return ""
     return clean
 }
 
