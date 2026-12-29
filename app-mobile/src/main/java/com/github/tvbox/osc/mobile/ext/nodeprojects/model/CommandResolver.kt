@@ -83,7 +83,23 @@ object CommandResolver {
         val root = File(project.directory).canonicalFile
         val config = project.config
         val cwd = validateConfiguration(root, config)
-        val environment = config.env.toMutableMap().apply { config.port?.let { put("PORT", it.toString()) } }
+        val environment = config.env.toMutableMap().apply {
+            config.port?.let { put("PORT", it.toString()) }
+            // Per-slot proxy: GD VPN mixed or a custom http proxy. Localhost,
+            // private ranges and domestic pan drives bypass in service-proxy.
+            val proxy = when (config.proxy.trim()) {
+                "" -> null
+                "gdvpn" -> com.github.tvbox.osc.mobile.gdvpn.GdVpnApi.mixedProxyIfConnected()
+                else -> config.proxy.trim()
+            }
+            if (proxy != null) {
+                put("GD_SERVICE_PROXY", proxy)
+                put("GD_PROXY_BYPASS", com.github.tvbox.osc.mobile.gdvpn.GdVpnApi.panDirectBypass())
+                put("HTTP_PROXY", proxy); put("HTTPS_PROXY", proxy)
+                put("http_proxy", proxy); put("https_proxy", proxy)
+                put("NO_PROXY", "localhost,127.0.0.1,::1")
+            }
+        }
         val info = project.packageInfo
         require(info.parseError == null) { info.parseError ?: "package.json 无效" }
         val explicitEntry = config.entry?.takeIf(String::isNotBlank)

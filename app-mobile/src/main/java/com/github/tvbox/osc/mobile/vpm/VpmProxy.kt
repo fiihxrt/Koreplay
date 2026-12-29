@@ -73,11 +73,15 @@ object VpmProxy {
             .map { it.lowercase().removePrefix("*.") }
             .filter { it.isNotBlank() }
         // 全部域名走代理，排除后缀直连：用负向先行正则匹配 host
+        // localhost/私网必须绕过代理（猫源 Node 本地服务不进代理）
+        val localBypass = "localhost|127\\.\\d+\\.\\d+\\.\\d+|10\\.\\d+\\.\\d+\\.\\d+" +
+            "|192\\.168\\.\\d+\\.\\d+|172\\.(1[6-9]|2\\d|3[01])\\.\\d+\\.\\d+" +
+            "|169\\.254\\.\\d+\\.\\d+|::1"
         val hostRule = if (excluded.isEmpty()) {
-            ".*"
+            "^(?!($localBypass)$).*"
         } else {
             val alternation = excluded.joinToString("|") { Regex.escape(it) }
-            "^(?!.*\\.($alternation)$|($alternation)$).*"
+            "^(?!($localBypass)$)(?!.*\\.($alternation)$|($alternation)$).*"
         }
         val rule = gson.fromJson(
             gson.toJson(

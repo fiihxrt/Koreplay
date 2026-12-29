@@ -89,6 +89,7 @@ object NodeServiceManager {
         managerDir = dir
         copyAssetIfChanged(context, "nodejs/service_manager.cjs", File(dir, "service_manager.cjs"))
         copyAssetIfChanged(context, "nodejs/worker_entry.cjs", File(dir, "worker_entry.cjs"))
+        copyAssetIfChanged(context, "nodejs/service-proxy.cjs", File(dir, "service-proxy.cjs"))
         val alreadyRunning = NodeRuntime.isRunning()
         if (!alreadyRunning) File(dir, "service_manager_port.txt").delete()
 

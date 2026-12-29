@@ -131,6 +131,8 @@ object NodeJsSpiderEngine : NodePlugin {
         var messageServer: MessageServer?,
         var messagePort: Int,
         var queueJob: Job? = null,
+        val portOffset: Int = 0,
+        var lastUsedAt: Long = System.currentTimeMillis(),
         val initializedSources: MutableSet<String> = ConcurrentHashMap.newKeySet(),
         val sourceInitLocks: ConcurrentHashMap<String, Mutex> = ConcurrentHashMap(),
     )
@@ -375,13 +377,11 @@ object NodeJsSpiderEngine : NodePlugin {
     // ── 启动流程 ─────────────────────────────────────────────────────────
     private suspend fun startLocked(context: Context, target: String, forceRefresh: Boolean) {
         val startAt = SystemClock.elapsedRealtime()
-        // Cat packages bind the same fixed ports (main/config/auxiliary), so
-        // two resident workers cannot coexist: the incoming package dies on
-        // EADDRINUSE and the recycle-retry path proved unreliable on device
-        // (switching between two local packages failed until one was
-        // deleted). Fully stop every other worker before starting/reusing
-        // the target; switching back restarts that package cleanly.
-        stopOtherWorkersLocked(target)
+        // Up to 4 cat sources stay resident, each in its own port group
+        // (GD_PORT_OFFSET) and data directory; switching back is instant.
+        // The previous source keeps running while the new one starts, and
+        // stays bound if the new one fails.
+        val previousInstance = runningInstances[configUrl]?.takeIf { it.url != target }
         runningInstances[target]?.let { existing ->
             // The manager may briefly report "starting"/no entry while a
             // resident worker is already listening (especially immediately
@@ -396,6 +396,7 @@ object NodeJsSpiderEngine : NodePlugin {
                 // A temporary /config failure is not a reason to kill a live
                 // package; its last successful config can still restore sites.
                 if (latestConfig != null) existing.config = latestConfig
+                existing.lastUsedAt = System.currentTimeMillis()
                 bindActive(existing)
                 val count = applyConfigJson(existing.config.toString())
                 val elapsed = SystemClock.elapsedRealtime() - startAt
@@ -448,15 +449,20 @@ object NodeJsSpiderEngine : NodePlugin {
             }
             mark("manager")
 
-            val env = buildMap {
+            var portOffset = allocatePortOffsetLocked(target)
+            fun buildEnv(offset: Int) = buildMap {
                 startedMessageServer?.let { put("T4_DART_MESSAGE_PORT", it.listeningPort.toString()) }
                 put("NODE_ENV", "production")
                 put("NODE_PATH", dir.absolutePath)
                 put("T4_STARTUP_CACHE_TTL_MS", if (forceRefresh) "0" else
                     (NodeJsApiStore.cacheDurationMinutes(target) * 60_000L).toString())
-                // The package owns its listening port; other instances are left untouched
-                // unless startup confirms a port conflict and enters the retry path.
+                put("GD_PORT_OFFSET", offset.toString())
+                com.github.tvbox.osc.mobile.gdvpn.GdVpnApi.nodeServiceProxy()?.let { proxy ->
+                    put("GD_SERVICE_PROXY", proxy)
+                    put("GD_PROXY_BYPASS", com.github.tvbox.osc.mobile.gdvpn.GdVpnApi.panDirectBypass())
+                }
             }
+            var env = buildEnv(portOffset)
             // Resident workers of other interfaces share the package's fixed
             // ports. On a confirmed conflict, recycle them and retry a few
             // times, waiting for the ports to actually free up between
@@ -489,21 +495,18 @@ object NodeJsSpiderEngine : NodePlugin {
                     runCatching { NodeServiceManager.stopService(targetServiceId) }
                         .onFailure { Log.w(TAG, "stop failed node worker before port retry: ${it.message}") }
                     runCatching { NodeServiceManager.waitForWorkerStop(targetServiceId) }
-                    stopOtherWorkersLocked(target)
+                    // Resident sources are never stopped for a switch; move
+                    // the incoming package to another free port group.
+                    val nextOffset = freePortOffset(target, exclude = portOffset)
+                    if (nextOffset == null) break
+                    portOffset = nextOffset
+                    env = buildEnv(portOffset)
                     setState(
                         NodePhase.Starting,
-                        step = "端口被占用，正在回收旧 Node 服务并重试（第${attempt + 1}次）...",
+                        step = "端口被占用，换独立端口组重试（第${attempt + 1}次）...",
                         url = target,
                     )
-                    stillOccupied = waitPortsFree(portsToFree, if (attempt == 0) 5_000L else 3_000L)
-                    if (stillOccupied.isNotEmpty()) {
-                        Log.w(TAG, "ports still occupied after recycling: $stillOccupied, killing package child processes")
-                        killPackageChildProcesses()
-                        stillOccupied = waitPortsFree(stillOccupied.toSet(), 3_000L)
-                        if (stillOccupied.isNotEmpty()) {
-                            Log.w(TAG, "ports still occupied after killing child processes: $stillOccupied")
-                        }
-                    }
+                    stillOccupied = emptyList()
                     delay(500L * (attempt + 1))
                 }
             }
@@ -517,9 +520,10 @@ object NodeJsSpiderEngine : NodePlugin {
 
             if (NodeJsApiStore.activeUrl() != target) throw NodeSpiderException("接口已切换")
 
-            val count = applyConfigJson(readyPair.second.toString())
+            val configText = rewriteLocalPorts(readyPair.second.toString(), portOffset)
+            val count = applyConfigJson(configText)
             mark("merge")
-            NodeRuntimeFiles.writeConfigCache(dir, readyPair.second.toString())
+            NodeRuntimeFiles.writeConfigCache(dir, configText)
             mark("cache")
             NodeProfileStore.snapshotDatabase(context, target, dir)
             mark("snapshot")
@@ -528,9 +532,10 @@ object NodeJsSpiderEngine : NodePlugin {
                 dir = dir,
                 serviceId = targetServiceId,
                 port = readyPair.first,
-                config = readyPair.second,
+                config = JsonParser.parseString(configText).asJsonObject,
                 messageServer = startedMessageServer,
                 messagePort = startedMessageServer?.listeningPort ?: 0,
+                portOffset = portOffset,
             )
             instance.queueJob = startQueuePolling(context, target, dir)
             runningInstances[target] = instance
@@ -555,7 +560,9 @@ object NodeJsSpiderEngine : NodePlugin {
                 runCatching { startedMessageServer?.stop() }
                 profileSnapshotJobs.remove(target)?.cancelAndJoin()
                 runningInstances.remove(target)
-                if (configUrl == target) clearActiveBinding()
+                if (previousInstance != null && runningInstances[previousInstance.url] === previousInstance) {
+                    bindActive(previousInstance)
+                } else if (configUrl == target) clearActiveBinding()
             }
             File(dir, "server_port.txt").delete()
             setState(
@@ -675,6 +682,28 @@ object NodeJsSpiderEngine : NodePlugin {
             builder.append("\nNode 运行时已退出，请重启应用")
         }
         return builder.toString()
+    }
+
+    private val residentOffsets = listOf(0, 1000, 2000, 3000)
+
+    private fun freePortOffset(target: String, exclude: Int? = null): Int? {
+        val used = runningInstances.values.filter { it.url != target }.map { it.portOffset }.toSet()
+        return residentOffsets.firstOrNull { it !in used && it != exclude }
+    }
+
+    /** 4 resident slots; starting a 5th evicts the least recently used non-current source. */
+    private suspend fun allocatePortOffsetLocked(target: String): Int {
+        freePortOffset(target)?.let { return it }
+        val evict = runningInstances.values
+            .filter { it.url != target && it.url != configUrl }
+            .minByOrNull { it.lastUsedAt }
+            ?: runningInstances.values.filter { it.url != target }.minByOrNull { it.lastUsedAt }
+        if (evict != null) {
+            Log.i(TAG, "resident slots full, evicting offset=${evict.portOffset}")
+            stopInstanceLocked(evict.url)
+            return evict.portOffset
+        }
+        return 0
     }
 
     /** 停止本地登记和管理器中除目标接口外的所有 Worker。 */
@@ -887,7 +916,8 @@ object NodeJsSpiderEngine : NodePlugin {
         val sanitized = args.filterValues { it != null }
         val body = if (sanitized.isEmpty()) "{}" else gson.toJson(sanitized)
         val startedAt = SystemClock.elapsedRealtime()
-        val text = postJson("$base$apiPath/$method", body, spiderClient)
+        val rawText = postJson("$base$apiPath/$method", body, spiderClient)
+        val text = rewriteLocalPorts(rawText, instance.portOffset)
         val elapsed = SystemClock.elapsedRealtime() - startedAt
         if (elapsed > 2000) Log.i(TAG, "slow call $cleanKey/$method ${elapsed}ms")
         val parsed = runCatching { JsonParser.parseString(text) }.getOrNull()
@@ -896,6 +926,18 @@ object NodeJsSpiderEngine : NodePlugin {
             parsed.isJsonObject -> parsed.asJsonObject
             else -> JsonObject().apply { add("data", parsed) }
         }
+    }
+
+    /** Package-returned local URLs carry original fixed ports; point them at this service's group. */
+    private fun rewriteLocalPorts(text: String, offset: Int): String {
+        if (offset <= 0 || !text.contains("127.0.0.1:")) return text
+        var result = text
+        for (port in listOf(36987, 14789, 9999, 1999, 18888, 1344, 8888, 9978)) {
+            result = result.replace("127.0.0.1:$port/", "127.0.0.1:${port + offset}/")
+                .replace("127.0.0.1:$port\"", "127.0.0.1:${port + offset}\"")
+                .replace("127.0.0.1:$port?", "127.0.0.1:${port + offset}?")
+        }
+        return result
     }
 
     private suspend fun postJson(url: String, body: String, client: OkHttpClient): String {

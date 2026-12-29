@@ -23,7 +23,9 @@ data class ProjectConfig(
     val autoRestart: Boolean = false,
     val autoInstall: Boolean = false,
     val autoStart: Boolean = false,
-    val ignoreScripts: Boolean = false
+    val ignoreScripts: Boolean = false,
+    /** 每槽代理："" 直连 / "gdvpn" GD VPN mixed / 自定义 http://host:port */
+    val proxy: String = ""
 )
 
 data class PackageInfo(

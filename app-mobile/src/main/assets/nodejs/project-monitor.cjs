@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const net = require('node:net');
 process.env.PATH = require('./project-exec-compat.cjs').prepareBins(process.env.PATH);
+try { require('./service-proxy.cjs'); } catch (_) {}
 const file = process.env.KOREPLAY_TASK_CONTROL;
 function event(value) {
   if (!file) return;

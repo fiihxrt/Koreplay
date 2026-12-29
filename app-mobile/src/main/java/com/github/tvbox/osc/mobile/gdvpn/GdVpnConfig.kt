@@ -19,12 +19,12 @@ object GdVpnConfig {
     const val MIXED_PORT = 2080
     const val CLASH_PORT = 9090
 
-    /** 国内网盘直链域名后缀：规则/内部模式强制直连。 */
+    /** 国内网盘直链域名后缀：规则/内部模式强制直连。PikPak 是国外盘不在名单，走节点（猫包 v331 spider 经 mixed 2080 出网）。 */
     val PAN_DIRECT = listOf(
         "baidu.com", "bdstatic.com", "quark.cn", "uc.cn", "guangyapan.com",
         "aliyundrive.com", "alipan.com", "115.com", "123pan.com", "xunlei.com",
         "thundercdn.com", "cloud.189.cn", "189.cn", "caiyun.139.com", "139.com",
-        "weiyun.com", "lanzou.com", "mypikpak.com", "pikpak.com",
+        "weiyun.com", "lanzou.com",
     )
 
     /**

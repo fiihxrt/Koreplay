@@ -1,12 +1,12 @@
 {
   "hostApi": 1,
-  "hostVersion": "1.0.74",
+  "hostVersion": "1.0.76",
   "plugins": {
     "ui": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.80",
-        "armeabi-v7a": "1.0.80"
+        "arm64-v8a": "1.0.82",
+        "armeabi-v7a": "1.0.82"
       }
     },
     "java": {
@@ -26,8 +26,8 @@
     "node": {
       "api": 1,
       "versions": {
-        "arm64-v8a": "1.0.2",
-        "armeabi-v7a": "1.0.2"
+        "arm64-v8a": "1.0.3",
+        "armeabi-v7a": "1.0.3"
       }
     },
     "quickjs": {
@@ -56,8 +56,8 @@
   "extensions": {
     "zhuiju": {
       "versions": {
-        "arm64-v8a": "1.0.4",
-        "armeabi-v7a": "1.0.4"
+        "arm64-v8a": "1.0.5",
+        "armeabi-v7a": "1.0.5"
       }
     },
     "demo": {
@@ -68,8 +68,8 @@
     },
     "nodeprojects": {
       "versions": {
-        "arm64-v8a": "1.0.3",
-        "armeabi-v7a": "1.0.3"
+        "arm64-v8a": "1.0.5",
+        "armeabi-v7a": "1.0.5"
       }
     },
     "gdmusic": {
@@ -110,8 +110,8 @@
     },
     "gdvpn": {
       "versions": {
-        "arm64-v8a": "1.0.8",
-        "armeabi-v7a": "1.0.8"
+        "arm64-v8a": "1.0.9",
+        "armeabi-v7a": "1.0.9"
       }
     }
   }

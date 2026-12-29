@@ -37,6 +37,18 @@ if (env && typeof env === 'object') {
 // a stray host value can never send settings to another directory.
 process.env.NODE_PATH = workingDir;
 
+// Independent port group per resident cat source: GD_PORT_OFFSET shifts the
+// package's fixed ports (main/config/music/iptv/...) so up to 4 packages run
+// side by side without EADDRINUSE. Slot 0 keeps the original ports.
+const portOffset = Number.parseInt(process.env.GD_PORT_OFFSET || '0', 10) || 0;
+const FIXED_PORTS = new Set([36987, 14789, 9999, 1999, 18888, 1344, 8888, 9978, 57575]);
+function shiftedPort(port) {
+  return portOffset > 0 && FIXED_PORTS.has(port) ? port + portOffset : port;
+}
+
+// Per-service proxy (GD VPN mixed / custom). No-op when unset.
+try { require('./service-proxy.cjs'); } catch (error) { log(`service proxy failed: ${error.message}`); }
+
 try {
   process.chdir(workingDir);
   log(`cwd ${process.cwd()}`);
@@ -163,7 +175,7 @@ let listenErrorTimer = null;
 let firstListenError = null;
 let lastObservedListenPort = 0;
 const observedPorts = new Set();
-const ignoredPorts = new Set([57575]);
+const ignoredPorts = new Set([57575, 57575 + portOffset]);
 
 function recordObservedPort(port, source) {
   if (!Number.isInteger(port) || port <= 0) return;
@@ -211,7 +223,9 @@ function tryReportPortFromFile(source) {
     if (!fs.existsSync(portFilePath)) return false;
     const port = Number(fs.readFileSync(portFilePath, 'utf8').trim());
     if (Number.isInteger(port) && port > 0) {
-      finalizePort(port, source);
+      // The package writes its original fixed port; the listener actually
+      // sits on the shifted port of this service's port group.
+      finalizePort(shiftedPort(port), source);
       return true;
     }
   } catch (_) {}
@@ -222,6 +236,12 @@ function tryReportPortFromFile(source) {
 // server_port.txt itself; auxiliary listeners only win if nothing else shows up.
 const originalListen = net.Server.prototype.listen;
 net.Server.prototype.listen = function patchedListen(...args) {
+  if (portOffset > 0) {
+    if (typeof args[0] === 'number') args[0] = shiftedPort(args[0]);
+    else if (args[0] && typeof args[0] === 'object' && typeof args[0].port === 'number') {
+      args[0] = { ...args[0], port: shiftedPort(args[0].port) };
+    }
+  }
   const result = originalListen.apply(this, args);
   this.once('error', (error) => {
     if (portReported) return;
@@ -271,6 +291,26 @@ net.Server.prototype.listen = function patchedListen(...args) {
   });
   return result;
 };
+
+// The package also dials its own fixed ports (config/music/auxiliary) over
+// 127.0.0.1; send those to this service's shifted group, never to another
+// resident package. External and non-fixed local ports are untouched.
+if (portOffset > 0) {
+  const originalConnect = net.Socket.prototype.connect;
+  net.Socket.prototype.connect = function patchedConnect(...args) {
+    const first = args[0];
+    if (first && typeof first === 'object' && typeof first.port === 'number') {
+      const host = String(first.host || first.hostname || '');
+      if ((host === '127.0.0.1' || host === 'localhost' || host === '::1') && FIXED_PORTS.has(first.port)) {
+        args[0] = { ...first, port: first.port + portOffset };
+      }
+    } else if (typeof first === 'number' && FIXED_PORTS.has(first)) {
+      const host = typeof args[1] === 'string' ? args[1] : '';
+      if (host === '127.0.0.1' || host === 'localhost' || host === '::1') args[0] = first + portOffset;
+    }
+    return originalConnect.apply(this, args);
+  };
+}
 
 // 50ms is enough: the file is written synchronously at listening.
 portFilePollTimer = setInterval(() => tryReportPortFromFile('port-file'), 50);

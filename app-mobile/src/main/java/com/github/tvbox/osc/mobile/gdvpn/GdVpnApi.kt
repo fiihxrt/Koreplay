@@ -108,6 +108,22 @@ object GdVpnApi {
             .toString()
     }
 
+    /**
+     * Node 服务（猫源 worker / 项目任务槽）出网代理：GD VPN 已连接、节点
+     * 验证通过且「猫源站源走代理」开时返回 mixed 地址，否则 null（直连）。
+     * localhost/私网/国内网盘绕过由 service-proxy.cjs 按 PAN_DIRECT 执行。
+     */
+    fun nodeServiceProxy(): String? =
+        if (GdVpnCore.connected && proxyOk && GdVpnStore.settingBool("proxyCatSource", false)) {
+            "http://127.0.0.1:${GdVpnConfig.MIXED_PORT}"
+        } else null
+
+    /** 任务槽显式选 GD VPN 时用：已连接且节点通就给 mixed，不受猫源开关限制。 */
+    fun mixedProxyIfConnected(): String? =
+        if (GdVpnCore.connected && proxyOk) "http://127.0.0.1:${GdVpnConfig.MIXED_PORT}" else null
+
+    fun panDirectBypass(): String = GdVpnConfig.PAN_DIRECT.joinToString(",")
+
     fun notificationText(): String {
         val settings = GdVpnStore.settings()
         val node = settings.optString("selectedNode")
@@ -560,10 +576,15 @@ object GdVpnApi {
         // 分流差异在 sing-box route（见 GdVpnConfig）。
         val proxyCat = GdVpnStore.settingBool("proxyCatSource", false)
         // 壳子 OkHttp：国内网盘直链直连，其余走代理；猫源默认直连，
-        // 规则里网盘域名负向先行，猫源本地服务 127.0.0.1 天然不进。
+        // 规则里网盘域名+localhost/私网负向先行，猫源本地服务不进代理。
         val excluded = GdVpnConfig.PAN_DIRECT
         val alternation = excluded.joinToString("|") { Regex.escape(it) }
-        val hostRule = "^(?!.*\\.($alternation)$|($alternation)$).*"
+        // localhost/私网必须绕过代理：猫源 Node 本地服务 127.0.0.1:36987/14789
+        // 被挂 mixed 会连接失败、接口被判停止（真机实锤）。
+        val localBypass = "localhost|127\\.\\d+\\.\\d+\\.\\d+|10\\.\\d+\\.\\d+\\.\\d+" +
+            "|192\\.168\\.\\d+\\.\\d+|172\\.(1[6-9]|2\\d|3[01])\\.\\d+\\.\\d+" +
+            "|169\\.254\\.\\d+\\.\\d+|::1"
+        val hostRule = "^(?!($localBypass)$)(?!.*\\.($alternation)$|($alternation)$).*"
         val rule = Gson().fromJson(
             Gson().toJson(
                 mapOf(
@@ -580,7 +601,8 @@ object GdVpnApi {
         mainHandler.post {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
                 val bypass = GdVpnConfig.PAN_DIRECT.map { "*.$it" } +
-                    listOf("127.0.0.1", "localhost")
+                    listOf("127.0.0.1", "localhost", "10.*", "192.168.*", "169.254.*") +
+                    (16..31).map { "172.$it.*" }
                 val config = ProxyConfig.Builder()
                     .addProxyRule("127.0.0.1:${GdVpnConfig.MIXED_PORT}")
                     .apply { bypass.forEach { addBypassRule(it) } }

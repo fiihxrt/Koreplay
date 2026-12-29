@@ -50,6 +50,7 @@ private data class FormState(
     val autoInstall: Boolean,
     val autoStart: Boolean,
     val ignoreScripts: Boolean,
+    val proxy: String,
 ) {
     companion object {
         fun from(config: ProjectConfig) = FormState(
@@ -65,6 +66,7 @@ private data class FormState(
             autoInstall = config.autoInstall,
             autoStart = config.autoStart,
             ignoreScripts = config.ignoreScripts,
+            proxy = config.proxy,
         )
     }
 
@@ -93,6 +95,7 @@ private data class FormState(
             autoInstall = autoInstall,
             autoStart = autoStart,
             ignoreScripts = ignoreScripts,
+            proxy = proxy.trim(),
         )
     }
 }
@@ -144,6 +147,30 @@ internal fun ProjectConfigForm(project: ProjectRecord, actions: NodeProjectsActi
                     FormField(
                         "检测端口", form.port, { v -> edit { it.copy(port = v) } }, placeholder = "留空自动检测",
                         keyboardType = KeyboardType.Number, mono = true,
+                    )
+                }
+            }
+            GroupTitle("代理")
+            Panel {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Segmented(
+                        listOf("" to "直连", "gdvpn" to "GD VPN", "custom" to "自定义"),
+                        when (form.proxy) { "" -> ""; "gdvpn" -> "gdvpn"; else -> "custom" },
+                        onSelect = { mode ->
+                            edit { it.copy(proxy = when (mode) {
+                                "" -> ""; "gdvpn" -> "gdvpn"
+                                else -> if (it.proxy.isBlank() || it.proxy == "gdvpn") "http://127.0.0.1:2080" else it.proxy
+                            }) }
+                        },
+                    )
+                    if (form.proxy.isNotBlank() && form.proxy != "gdvpn") FormField(
+                        "代理地址", form.proxy, { v -> edit { it.copy(proxy = v) } },
+                        placeholder = "http://127.0.0.1:2080", mono = true,
+                        hint = "localhost 与国内网盘直连绕过，其余经代理出网",
+                    )
+                    if (form.proxy == "gdvpn") Text(
+                        "经 GD VPN mixed 出网（需先连接 GD VPN）；localhost 与国内网盘直连绕过",
+                        fontSize = 12.sp, color = subtle(),
                     )
                 }
             }

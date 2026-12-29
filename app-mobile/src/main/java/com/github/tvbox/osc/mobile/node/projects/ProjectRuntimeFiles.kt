@@ -46,6 +46,7 @@ internal object ProjectRuntimeFiles {
         val monitor = File(root, "project-monitor.cjs")
         writeIfChanged(monitor, context.assets.open("nodejs/project-monitor.cjs").use { it.readBytes() })
         writeIfChanged(File(root, "project-exec-compat.cjs"), context.assets.open("nodejs/project-exec-compat.cjs").use { it.readBytes() })
+        writeIfChanged(File(root, "service-proxy.cjs"), context.assets.open("nodejs/service-proxy.cjs").use { it.readBytes() })
         val shellAdapter = File(root, "project-shell.cjs")
         writeIfChanged(shellAdapter, context.assets.open("nodejs/project-shell.cjs").use { it.readBytes() })
         val shell = File(bin, "npm-shell")
