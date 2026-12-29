@@ -338,10 +338,11 @@ object GdVpnCore {
                 if (!refreshCoreReady(appContext)) {
                     throw IllegalStateException("sing-box 核心未下载")
                 }
-                val (checked, checkError) = checkGate(appContext, config)
-                if (checked == null) {
-                    throw IllegalStateException("sing-box check 未通过（配置错误）：$checkError")
-                }
+                val (checkedRaw, checkError) = checkGate(appContext, config)
+                val checked = checkedRaw
+                    ?: throw IllegalStateException(
+                        "sing-box check 未通过（配置错误）：$checkError",
+                    )
                 stopProcessLocked()
                 // remote rule_set 首次下载失败内核直接 FATAL（本地
                 // sing-box 1.12.12 实测）；照猫包兼容降级：首起失败
