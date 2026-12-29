@@ -386,6 +386,9 @@ def main():
     ap.add_argument("--plugins-dir")
     ap.add_argument("--previous-host")
     ap.add_argument("--previous-host-version")
+    ap.add_argument("--source-only", action="store_true",
+                    help="只跑源码门禁, 不自动加载仓库里旧 catalog (构建前用; "
+                         "旧 catalog minHost 对新本体必误报, catalog 门禁在生成后跑)")
     ap.add_argument("--update-baseline", action="store_true",
                     help="把基线推进到当前树+catalog (发布成功后跑)")
     args = ap.parse_args()
@@ -400,7 +403,7 @@ def main():
     dist = args.dist
     if args.catalog:
         catalog = json.load(open(args.catalog))
-    elif os.path.isfile(os.path.join(root, "plugins-dist/catalog.json")):
+    elif not args.source_only and os.path.isfile(os.path.join(root, "plugins-dist/catalog.json")):
         catalog = json.load(open(os.path.join(root, "plugins-dist/catalog.json")))
         dist = dist or os.path.join(root, "plugins-dist")
 
