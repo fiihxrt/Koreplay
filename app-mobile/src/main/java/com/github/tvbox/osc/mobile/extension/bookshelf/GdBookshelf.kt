@@ -154,7 +154,17 @@ fun GdBookshelfScreen(
         else items.filter { it.title.contains(query, true) || it.author.contains(query, true) }
     }
     BackHandler { onBack() }
-    if (gallery) {
+    if (domain == GdShelfDomain.Audio) {
+        // 听书照上游 ReadingShelfScreen 分派：专辑唱片架（GdAlbumShelf），
+        // 画廊同套深色展厅；小说/漫画保持木书架不动。
+        if (gallery) {
+            GdAlbumGallery(shown, items.size, query, { query = it }, editing,
+                { editing = !editing }, { gallery = false }, onBack, onOpen, onRemove)
+        } else {
+            GdAlbumShelf(shown, items.size, query, { query = it }, editing,
+                { editing = !editing }, { gallery = true }, onBack, onOpen, onRemove)
+        }
+    } else if (gallery) {
         GdShelfGallery(domain, shown, items.size, query, { query = it }, editing,
             { editing = !editing }, { gallery = false }, onBack, onOpen, onRemove)
     } else {
