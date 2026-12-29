@@ -27,26 +27,43 @@ object GdVpnConfig {
         "weiyun.com", "lanzou.com", "mypikpak.com", "pikpak.com",
     )
 
-    private fun ruleSets(final: String): JSONArray = JSONArray()
-        .put(JSONObject().put("type", "remote").put("tag", "geoip-cn")
-            .put("format", "binary")
-            .put("url", "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs")
-            .put("download_detour", final).put("update_interval", "1d"))
-        .put(JSONObject().put("type", "remote").put("tag", "geosite-cn")
-            .put("format", "binary")
-            .put("url", "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs")
-            .put("download_detour", final).put("update_interval", "1d"))
+    /**
+     * 本地规则集（真机实锤 remote 经节点下 raw.githubusercontent
+     * 403、从未缓存、每次首起降级）：.srs 由 GdVpnCore 经
+     * gh-proxy.org 下载缓存到 files/gdvpn/rules/，配置只引用本地
+     * 文件，内核启动不再联网下规则集。缓存缺失时不带 rule_set
+     * 直接起（网盘/私网直连仍在），不走首起失败降级重试。
+     */
+    private fun ruleSets(ruleSetDir: String): JSONArray = JSONArray()
+        .put(JSONObject().put("type", "local").put("tag", "geoip-cn")
+            .put("format", "binary").put("path", "$ruleSetDir/geoip-cn.srs"))
+        .put(JSONObject().put("type", "local").put("tag", "geosite-cn")
+            .put("format", "binary").put("path", "$ruleSetDir/geosite-cn.srs"))
 
     fun build(
         nodes: JSONArray,
         selectedTag: String,
         mode: String,
         autoFastest: Boolean,
+        ruleSetDir: String? = null,
     ): String {
         val tags = mutableListOf<String>()
         val outbounds = JSONArray()
         for (i in 0 until nodes.length()) {
             val node = JSONObject(nodes.getJSONObject(i).toString())
+            // 存量订阅节点 ws Host 头曾被解析吞掉：配置生成时用
+            // tls.server_name 补回，不用用户重新更新订阅才生效
+            val transport = node.optJSONObject("transport")
+            if (transport?.optString("type") == "ws") {
+                val headers = transport.optJSONObject("headers") ?: JSONObject()
+                if (!headers.has("Host") && !headers.has("host")) {
+                    val sni = node.optJSONObject("tls")?.optString("server_name")
+                    if (!sni.isNullOrBlank()) {
+                        headers.put("Host", sni)
+                        transport.put("headers", headers)
+                    }
+                }
+            }
             tags.add(node.optString("tag"))
             outbounds.put(node)
         }
@@ -67,7 +84,7 @@ object GdVpnConfig {
         }
 
         val dnsRules = JSONArray()
-        if (mode != MODE_GLOBAL) {
+        if (mode != MODE_GLOBAL && ruleSetDir != null) {
             dnsRules.put(JSONObject().put("rule_set", "geosite-cn").put("server", "local"))
         }
         val dns = JSONObject()
@@ -105,10 +122,12 @@ object GdVpnConfig {
                 rules.put(JSONObject().put("domain_suffix", JSONArray(PAN_DIRECT))
                     .put("outbound", "direct"))
                 rules.put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
-                rules.put(JSONObject()
-                    .put("rule_set", JSONArray(listOf("geoip-cn", "geosite-cn")))
-                    .put("outbound", "direct"))
-                route.put("rule_set", ruleSets(final))
+                if (ruleSetDir != null) {
+                    rules.put(JSONObject()
+                        .put("rule_set", JSONArray(listOf("geoip-cn", "geosite-cn")))
+                        .put("outbound", "direct"))
+                    route.put("rule_set", ruleSets(ruleSetDir))
+                }
             }
         }
 

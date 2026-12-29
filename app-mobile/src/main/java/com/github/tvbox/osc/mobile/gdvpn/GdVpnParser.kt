@@ -88,18 +88,25 @@ object GdVpnParser {
         return out
     }
 
+    /**
+     * Clash YAML proxies 子集：缩进栈解析嵌套 map（ws-opts.headers.Host
+     * 三层嵌套必须保住——旧版只认一层，Host 头被吞，CF ws 节点
+     * path 对但 Host 缺失，代理流量全死，真机实锤）。
+     */
     private fun parseClash(text: String): List<MutableMap<String, Any>> {
         val nodes = mutableListOf<MutableMap<String, Any>>()
         var inProxies = false
         var cur: MutableMap<String, Any>? = null
-        var curKey: String? = null
+        // (缩进, map) 栈：当前行挂到缩进比它小的最近一层
+        val stack = mutableListOf<Pair<Int, MutableMap<String, Any>>>()
         fun flush() {
             cur?.let { nodes.add(it) }
-            cur = null; curKey = null
+            cur = null
+            stack.clear()
         }
         for (raw in text.lines()) {
             if (raw.isBlank() || raw.trimStart().startsWith("#")) continue
-            val indent = raw.length - raw.trimStart().length
+            var indent = raw.length - raw.trimStart().length
             var line = raw.trim()
             if (indent == 0) {
                 flush()
@@ -110,30 +117,28 @@ object GdVpnParser {
             if (line.startsWith("- ")) {
                 flush()
                 cur = mutableMapOf()
+                stack.add(indent to cur!!)
                 line = line.substring(2).trim()
+                indent += 2
                 if (line.startsWith("{")) {
                     cur = parseFlow(line); flush(); continue
                 }
                 if (line.isEmpty()) continue
             }
-            val node = cur ?: continue
-            val m = Regex("^([\\w-]+):\\s*(.*)$").find(line)
-            if (m != null && (curKey == null || indent <= 4)) {
-                val k = m.groupValues[1]
-                val v = m.groupValues[2].trim()
-                when {
-                    v.isEmpty() -> { node[k] = mutableMapOf<String, Any>(); curKey = k }
-                    v.startsWith("{") -> { node[k] = parseFlow(v); curKey = null }
-                    else -> { node[k] = scalar(v); curKey = null }
-                }
-            } else if (curKey != null) {
-                @Suppress("UNCHECKED_CAST")
-                val sub = node[curKey] as? MutableMap<String, Any>
-                val m2 = Regex("^([\\w-]+):\\s*(.*)$").find(line)
-                if (sub != null && m2 != null) {
-                    val v = m2.groupValues[2].trim()
-                    sub[m2.groupValues[1]] = if (v.startsWith("{")) parseFlow(v) else scalar(v)
-                }
+            if (cur == null) continue
+            val m = Regex("^([\\w-]+):\\s*(.*)$").find(line) ?: continue
+            val k = m.groupValues[1]
+            val v = m.groupValues[2].trim()
+            while (stack.isNotEmpty() && stack.last().first >= indent) {
+                stack.removeAt(stack.lastIndex)
+            }
+            val parent = stack.lastOrNull()?.second ?: cur!!
+            if (v.isEmpty()) {
+                val child = mutableMapOf<String, Any>()
+                parent[k] = child
+                stack.add(indent to child)
+            } else {
+                parent[k] = if (v.startsWith("{")) parseFlow(v) else scalar(v)
             }
         }
         flush()
@@ -223,11 +228,16 @@ object GdVpnParser {
                 val tr = JSONObject().put("type", "ws")
                     .put("path", ws["path"]?.toString() ?: "/")
                 val headers = ws["headers"] as? Map<String, Any>
-                if (!headers.isNullOrEmpty()) {
-                    val h = JSONObject()
-                    headers.forEach { (k, v) -> h.put(k, v.toString()) }
-                    tr.put("headers", h)
+                val h = JSONObject()
+                headers?.forEach { (k, v) -> h.put(k, v.toString()) }
+                // CF ws 节点靠 Host 头路由，订阅没写 headers 时用
+                // servername/sni 兜底，缺了代理流量全死（真机实锤）
+                if (!h.has("Host") && !h.has("host")) {
+                    val host = p["servername"]?.toString()
+                        ?: p["sni"]?.toString() ?: ws["Host"]?.toString()
+                    if (!host.isNullOrBlank()) h.put("Host", host)
                 }
+                if (h.length() > 0) tr.put("headers", h)
                 o.put("transport", tr)
             }
             "grpc" -> {

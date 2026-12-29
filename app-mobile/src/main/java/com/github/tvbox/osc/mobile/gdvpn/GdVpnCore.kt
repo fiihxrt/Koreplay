@@ -188,6 +188,69 @@ object GdVpnCore {
         }
     }
 
+    // ---------- 规则集本地缓存（gh-proxy.org 单源，照核心下载规矩） ----------
+    private val RULE_SETS = listOf(
+        "geoip-cn.srs" to
+            "https://gh-proxy.org/https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
+        "geosite-cn.srs" to
+            "https://gh-proxy.org/https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs",
+    )
+    private const val RULE_SET_MAX_AGE_MS = 7L * 24 * 3600 * 1000
+
+    private fun ruleSetDir(context: Context): File =
+        File(workDir(context), "rules").apply { mkdirs() }
+
+    private fun ruleSetOk(file: File): Boolean {
+        if (!file.isFile || file.length() < 10_000) return false
+        val head = ByteArray(4)
+        return runCatching {
+            file.inputStream().use { it.read(head) }
+            head[0] == 'S'.code.toByte() && head[1] == 'R'.code.toByte() &&
+                head[2] == 'S'.code.toByte()
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 确保 geoip-cn/geosite-cn .srs 已缓存本地。缺失或超 7 天经
+     * gh-proxy.org 下载（校验 SRS 头+大小，原子替换）；下载失败
+     * 有旧缓存用旧缓存，没有返回 null（配置不带 rule_set 直接起，
+     * 不再首起 403 降级刷屏）。callback 在后台线程。
+     */
+    fun ensureRuleSets(context: Context, callback: (String?) -> Unit) {
+        val appContext = context.applicationContext
+        executor.execute {
+            val dir = ruleSetDir(appContext)
+            var allOk = true
+            for ((name, url) in RULE_SETS) {
+                val target = File(dir, name)
+                val fresh = ruleSetOk(target) &&
+                    System.currentTimeMillis() - target.lastModified() < RULE_SET_MAX_AGE_MS
+                if (fresh) continue
+                val tmp = File(dir, "$name.tmp")
+                val downloaded = runCatching {
+                    val conn = URL(url).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 10000
+                    conn.readTimeout = 30000
+                    conn.instanceFollowRedirects = true
+                    check(conn.responseCode == 200) { "HTTP ${conn.responseCode}" }
+                    conn.inputStream.use { input ->
+                        tmp.outputStream().use { input.copyTo(it) }
+                    }
+                    check(ruleSetOk(tmp)) { "规则集校验失败" }
+                    if (target.exists()) target.delete()
+                    check(tmp.renameTo(target)) { "规则集落盘失败" }
+                    log("规则集 $name 已缓存本地（${target.length() / 1024}KB）")
+                }.onFailure {
+                    tmp.delete()
+                    log("规则集 $name 下载失败（${it.message}），" +
+                        if (ruleSetOk(target)) "用旧缓存" else "本次不带规则集启动")
+                }.isSuccess
+                if (!downloaded && !ruleSetOk(target)) allOk = false
+            }
+            callback(if (allOk) dir.absolutePath else null)
+        }
+    }
+
     /** 照猫包 extractTarGz：tar 512 字节头逐项找目标文件。 */
     private fun extractTarGz(tarGz: File, wantedName: String, dest: File): Boolean {
         GZIPInputStream(tarGz.inputStream().buffered()).use { input ->
@@ -335,6 +398,14 @@ object GdVpnCore {
         val appContext = context.applicationContext
         executor.execute {
             try {
+                // 去重：已连接且同模式同配置、进程活着端口通，不重复
+                // spawn（真机日志连接/模式切换重复起两次）。
+                if (connected && connectedMode == mode && desiredConfig == config &&
+                    process?.isAlive == true && portOpen(GdVpnConfig.MIXED_PORT)
+                ) {
+                    callback(null)
+                    return@execute
+                }
                 if (!refreshCoreReady(appContext)) {
                     throw IllegalStateException("sing-box 核心未下载")
                 }
@@ -394,7 +465,7 @@ object GdVpnCore {
                         "，日志尾：$tail"
                     val compat = if (attempt == 0) compatConfig(effective) else null
                     if (compat == null) break
-                    log("内核首起失败，兼容降级剥 rule_set 重试：$lastError")
+                    log("内核首起失败，兼容降级剥 rule_set 重试（详情见 kernel.log）")
                     effective = compat
                 }
                 if (!ready) {

@@ -114,8 +114,7 @@ object GdVpnApi {
     fun importSub(url: String, callback: (String?) -> Unit) {
         executor.execute {
             try {
-                val (content, traffic) = fetchSub(url)
-                val nodes = GdVpnParser.parse(content)
+                val (nodes, traffic) = fetchAndParse(url)
                 if (nodes.isEmpty()) throw IllegalStateException("订阅里没解析到节点")
                 val subs = GdVpnStore.subs()
                 val name = subNameFromUrl(url, subs.length())
@@ -153,8 +152,7 @@ object GdVpnApi {
                     if (sub.optString("id") == id) target = sub
                 }
                 val sub = target ?: throw IllegalStateException("订阅不存在")
-                val (content, traffic) = fetchSub(sub.optString("url"))
-                val nodes = GdVpnParser.parse(content)
+                val (nodes, traffic) = fetchAndParse(sub.optString("url"))
                 if (nodes.isEmpty()) throw IllegalStateException("订阅里没解析到节点")
                 sub.put("nodes", GdVpnParser.nodesToJson(nodes))
                     .put("updatedAt", System.currentTimeMillis())
@@ -232,11 +230,32 @@ object GdVpnApi {
         return if (host.isBlank()) "订阅 ${index + 1}" else host
     }
 
-    private fun fetchSub(url: String): Pair<String, JSONObject?> {
+    /**
+     * 照猫包下载顺序：UA sing-box/1.0 先行拿 sing-box JSON
+     * （outbound 原样保留，ws Host/path 不经 YAML 转换），解析
+     * 不出再 clash.meta 拿 Clash YAML。
+     */
+    private fun fetchAndParse(url: String): Pair<List<JSONObject>, JSONObject?> {
+        var lastError: Throwable? = null
+        for (ua in listOf("sing-box/1.0", "clash.meta")) {
+            try {
+                val (content, traffic) = fetchSub(url, ua)
+                val nodes = GdVpnParser.parse(content)
+                if (nodes.isNotEmpty()) return nodes to traffic
+            } catch (e: Throwable) {
+                lastError = e
+            }
+        }
+        throw IllegalStateException(
+            "订阅里没解析到节点" + (lastError?.let { "（${it.message}）" } ?: ""),
+        )
+    }
+
+    private fun fetchSub(url: String, ua: String): Pair<String, JSONObject?> {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 15000
         connection.readTimeout = 30000
-        connection.setRequestProperty("User-Agent", "clash.meta")
+        connection.setRequestProperty("User-Agent", ua)
         connection.instanceFollowRedirects = true
         val traffic = GdVpnParser.trafficFromHeader(
             connection.getHeaderField("subscription-userinfo"),
@@ -272,7 +291,12 @@ object GdVpnApi {
         }
     }
 
-    /** TCP 连接延迟测速（真实连节点 server:port），结果存 Hawk。 */
+    /**
+     * 节点测速（照猫包 clash_api delay）：已连接走内核
+     * /proxies/{tag}/delay 经节点真测 generate_204；未连接 TCP
+     * 直连 server:port（nanoTime 计时、两次取小、<5ms 视为本地
+     * 拦截假数丢弃不显示，真机曾出 1ms）。结果存 Hawk。
+     */
     fun speedTest(callback: (String?) -> Unit) {
         executor.execute {
             val nodes = GdVpnStore.currentSub()?.optJSONArray("nodes") ?: JSONArray()
@@ -282,9 +306,13 @@ object GdVpnApi {
             for (i in 0 until nodes.length()) {
                 val node = nodes.optJSONObject(i) ?: continue
                 futures.add(pool.submit {
-                    val ms = tcpLatency(
-                        node.optString("server"), node.optInt("server_port"),
-                    )
+                    val ms = if (GdVpnCore.connected) {
+                        clashDelay(node.optString("tag"))
+                    } else {
+                        tcpLatency(
+                            node.optString("server"), node.optInt("server_port"),
+                        )
+                    }
                     synchronized(speeds) {
                         if (ms != null) speeds.put(node.optString("tag"), ms)
                     }
@@ -308,27 +336,61 @@ object GdVpnApi {
         }
     }
 
+    private fun clashDelay(tag: String): Int? {
+        if (tag.isBlank()) return null
+        return runCatching {
+            val encoded = java.net.URLEncoder.encode(tag, "UTF-8")
+            val conn = URL(
+                "http://127.0.0.1:${GdVpnConfig.CLASH_PORT}/proxies/$encoded/delay" +
+                    "?url=https://www.gstatic.com/generate_204&timeout=5000",
+            ).openConnection() as HttpURLConnection
+            conn.connectTimeout = 6000
+            conn.readTimeout = 6000
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader().use(BufferedReader::readText)
+            JSONObject(body).optInt("delay", -1).takeIf { it > 0 }
+        }.getOrNull()
+    }
+
     private fun tcpLatency(host: String, port: Int): Int? {
         if (host.isBlank() || port <= 0) return null
-        val started = System.currentTimeMillis()
-        return runCatching {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), 3000)
-            }
-            (System.currentTimeMillis() - started).toInt()
-        }.getOrNull()
+        var best: Int? = null
+        repeat(2) {
+            val started = System.nanoTime()
+            val ms = runCatching {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(host, port), 3000)
+                }
+                ((System.nanoTime() - started) / 1_000_000).toInt()
+            }.getOrNull()
+            if (ms != null && (best == null || ms < best!!)) best = ms
+        }
+        // <5ms 不可能是真实跨网 TCP（本地拦截/假数），丢弃不显示
+        return best?.takeIf { it >= 5 }
     }
 
     // ---------- 启停 / 模式 ----------
     fun setMode(mode: String, activity: Activity?, callback: (String?) -> Unit) {
+        if (GdVpnStore.settings().optString("mode", GdVpnConfig.MODE_INTERNAL) == mode &&
+            GdVpnCore.connectedMode == mode
+        ) {
+            callback(null)
+            return
+        }
         GdVpnStore.putSetting("mode", mode)
         GdVpnCore.log("模式切换 → ${GdVpnCore.modeName(mode)}")
-        if (GdVpnCore.connected) {
+        if (GdVpnCore.connected || connectInFlight) {
             connect(activity, callback)
         } else {
             callback(null)
         }
     }
+
+    // 连接合并：连接进行中重复触发（开机自动连接+手动点、模式
+    // 连切）只排队最新一次，完成后模式对不上再连一次，不重复 spawn。
+    @Volatile private var connectInFlight = false
+    private val connectLock = Any()
+    private var pendingConnect: Pair<Activity?, (String?) -> Unit>? = null
 
     /** 页面打开时预下载核心（首次），进度经 state.core 回页面。 */
     fun ensureCore(callback: (String?) -> Unit) {
@@ -341,6 +403,33 @@ object GdVpnApi {
     }
 
     fun connect(activity: Activity?, callback: (String?) -> Unit) {
+        synchronized(connectLock) {
+            if (connectInFlight) {
+                pendingConnect = activity to callback
+                return
+            }
+            connectInFlight = true
+        }
+        connectInner(activity) { error ->
+            val pending = synchronized(connectLock) {
+                connectInFlight = false
+                pendingConnect.also { pendingConnect = null }
+            }
+            callback(error)
+            // 排队期间模式/状态变了才补连一次，同状态不重复 spawn
+            if (pending != null) {
+                val wantMode = GdVpnStore.settings()
+                    .optString("mode", GdVpnConfig.MODE_INTERNAL)
+                if (!GdVpnCore.connected || GdVpnCore.connectedMode != wantMode) {
+                    connect(pending.first, pending.second)
+                } else {
+                    pending.second(null)
+                }
+            }
+        }
+    }
+
+    private fun connectInner(activity: Activity?, callback: (String?) -> Unit) {
         val settings = GdVpnStore.settings()
         val mode = settings.optString("mode", GdVpnConfig.MODE_INTERNAL)
         val current = GdVpnStore.currentSub()
@@ -357,12 +446,14 @@ object GdVpnApi {
             if (error == null) GdVpnStore.putSetting("connectEverSucceeded", true)
             callback(error)
         }
-        val startCore = {
+        val startCore: (String?) -> Unit = { ruleSetDir ->
             val config = GdVpnConfig.build(
                 nodes,
                 settings.optString("selectedNode"),
                 mode,
                 settings.optBoolean("autoFastest", false),
+                // 全局模式不用规则集；规则/内部用本地缓存，缺失不带
+                if (mode == GdVpnConfig.MODE_GLOBAL) null else ruleSetDir,
             )
             val context = activity?.applicationContext ?: appContext
             if (context == null) {
@@ -375,6 +466,7 @@ object GdVpnApi {
                     if (error == null) {
                         applyInternalProxy(mode)
                         trafficUp = 0; trafficDown = 0
+                        startTrafficPoller()
                     }
                     finishConnect(error)
                 }
@@ -391,11 +483,14 @@ object GdVpnApi {
                 finishConnect(coreError)
                 return@ensureCore
             }
-            try {
-                startCore()
-            } catch (e: Throwable) {
-                GdVpnCore.log("连接失败：${e.message ?: e.toString()}")
-                finishConnect(e.message ?: e.toString())
+            // 规则集先缓存本地（gh-proxy.org），内核只读本地文件
+            GdVpnCore.ensureRuleSets(context0) { ruleSetDir ->
+                try {
+                    startCore(ruleSetDir)
+                } catch (e: Throwable) {
+                    GdVpnCore.log("连接失败：${e.message ?: e.toString()}")
+                    finishConnect(e.message ?: e.toString())
+                }
             }
         }
     }
@@ -489,8 +584,11 @@ object GdVpnApi {
     fun setSetting(key: String, value: Boolean) {
         GdVpnStore.putSetting(key, value)
         GdVpnCore.log("$key → ${if (value) "开" else "关"}")
-        if (key == "autoFastest" || key == "proxyCatSource") {
+        if (key == "autoFastest") {
             reloadIfConnected(null)
+        } else if (key == "proxyCatSource" && GdVpnCore.connected) {
+            // 猫源开关只改壳子代理规则层，不重启内核
+            applyInternalProxy(GdVpnCore.connectedMode)
         }
     }
 
@@ -534,8 +632,8 @@ object GdVpnApi {
             excludeApps.put(JSONObject().put("pkg", pkg).put("app", appName).put("on", on))
         }
         GdVpnStore.putSetting("excludeApps", excludeApps)
-        GdVpnCore.log("排除名单：$appName ${if (on) "已加入" else "已移除"}（猫包路线无 TUN，名单暂不生效）")
-        reloadIfConnected(null)
+        GdVpnCore.log("排除名单：$appName ${if (on) "已加入" else "已移除"}（无系统 VPN，名单暂不生效）")
+        // 名单不生效，不重启内核（真机日志无谓重连一因）
     }
 
     // ---------- 网络检测 ----------
@@ -596,20 +694,41 @@ object GdVpnApi {
         System.currentTimeMillis() - started
     }.getOrNull()
 
-    private fun refreshTraffic() {
+    // 流量统计：clash_api /connections 的 downloadTotal/uploadTotal
+    // 是内核累计真值。后台 2 秒轮询更新，stateJson 直接回当前值，
+    // 不再异步刷新回旧值（真机连上 32 秒显 0KB 的一因）。
+    @Volatile private var trafficThread: Thread? = null
+
+    private fun fetchTrafficOnce() {
         if (!GdVpnCore.connected) return
-        executor.execute {
-            runCatching {
-                val conn = URL(
-                    "http://127.0.0.1:${GdVpnConfig.CLASH_PORT}/connections",
-                ).openConnection() as HttpURLConnection
-                conn.connectTimeout = 2000; conn.readTimeout = 2000
-                val body = conn.inputStream.bufferedReader().use(BufferedReader::readText)
-                val json = JSONObject(body)
-                trafficDown = json.optLong("downloadTotal")
-                trafficUp = json.optLong("uploadTotal")
-            }
+        runCatching {
+            val conn = URL(
+                "http://127.0.0.1:${GdVpnConfig.CLASH_PORT}/connections",
+            ).openConnection() as HttpURLConnection
+            conn.connectTimeout = 1500; conn.readTimeout = 1500
+            val body = conn.inputStream.bufferedReader().use(BufferedReader::readText)
+            val json = JSONObject(body)
+            trafficDown = json.optLong("downloadTotal")
+            trafficUp = json.optLong("uploadTotal")
         }
+    }
+
+    private fun startTrafficPoller() {
+        if (trafficThread?.isAlive == true) return
+        trafficThread = Thread {
+            while (GdVpnCore.connected) {
+                fetchTrafficOnce()
+                try {
+                    Thread.sleep(2000)
+                } catch (e: InterruptedException) {
+                    return@Thread
+                }
+            }
+        }.apply { isDaemon = true; name = "gdvpn-traffic"; start() }
+    }
+
+    private fun refreshTraffic() {
+        if (GdVpnCore.connected) startTrafficPoller()
     }
 
     // ---------- 开机自动连接 / 订阅自动更新 ----------
