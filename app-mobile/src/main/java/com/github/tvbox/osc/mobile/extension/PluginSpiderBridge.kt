@@ -142,6 +142,10 @@ object PluginSpiderBridge {
             when {
                 ApiConfig.isNodeJsSource(source) -> nodeCall(source, method, body)
                 source.type == 3 -> spiderCall(source, method, body)
+                // t4 源（type=4，api 是 http spider 地址，如本机
+                // 127.0.0.1:7788/t4.json 里的源）：照上游原版
+                // SourceViewModel 的 type==4 分支参数走，不自创。
+                source.type == 4 -> t4Call(source, method, body)
                 source.type == 0 || source.type == 1 -> httpCall(source, method, body)
                 else -> throw IllegalStateException(
                     "「${source.name}」是网页入口源，没有分类/章节数据，请在抽屉里切到其它源",
@@ -236,6 +240,99 @@ object PluginSpiderBridge {
         return out
     }
 
+    /**
+     * t4 源（type=4）：参数逐项照上游原版 SourceViewModel type==4 分支——
+     * home: filter=true；category: ac=detail&filter=true&t&pg&ext=base64(筛选或{})；
+     * detail: ac=detail&ids；search: wd&ac=detail&quick；play: play&flag；
+     * 全部带 extend=getFixUrl(source.ext)。extend 编码后 >=1000 改 POST
+     * （原版 home 分支 RemoteTVBox.post 形态）。
+     */
+    private fun t4Call(source: SourceBean, method: String, body: JSONObject): String {
+        val extend = fixExtend(source.ext)
+        val params = LinkedHashMap<String, String>()
+        when (method) {
+            "home", "homeVod" -> params["filter"] = "true"
+            "category" -> {
+                params["ac"] = "detail"
+                params["filter"] = "true"
+                params["t"] = body.optString("id").ifEmpty { body.optString("tid") }
+                params["pg"] = body.optString("pg").ifEmpty { body.optString("page") }.ifEmpty { "1" }
+                val filters = filterMap(body)
+                val extJson = if (filters.isEmpty()) "{}" else JSONObject(filters as Map<*, *>).toString()
+                params["ext"] = Base64.encodeToString(extJson.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            }
+            "detail" -> {
+                params["ac"] = "detail"
+                params["ids"] = body.optString("id")
+            }
+            "search" -> {
+                params["wd"] = body.optString("wd").ifEmpty { body.optString("keyword") }
+                params["ac"] = "detail"
+                params["quick"] = body.optBoolean("quick", false).toString()
+                val pg = body.optString("pg").ifEmpty { body.optString("page") }
+                if (pg.isNotEmpty() && pg != "1") params["pg"] = pg
+            }
+            "play" -> {
+                params["play"] = body.optString("id")
+                params["flag"] = body.optString("flag")
+            }
+            else -> {
+                params["ac"] = method
+                body.keys().forEach { k ->
+                    val v = body.opt(k)
+                    if (v is String && v.isNotEmpty()) params[k] = v
+                }
+            }
+        }
+        if (extend.isNotEmpty()) params["extend"] = extend
+        val usePost = extend.isNotEmpty() &&
+            URLEncoder.encode(extend, "UTF-8").length >= 1000
+        return httpRequest(source, params, usePost)
+    }
+
+    /** 照上游 SourceViewModel.getFixUrlDirect：ext 是 http 地址先取内容。 */
+    private val extendCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun fixExtend(extend: String?): String {
+        val ext = extend.orEmpty()
+        if (ext.isEmpty() || !ext.startsWith("http")) return ext
+        extendCache[ext]?.let { return it }
+        val result = try {
+            if (ext.startsWith("http://127.0.0.1")) {
+                val root = com.github.tvbox.osc.util.FileUtils.getRootPath()
+                var path = ext.replace(Regex("^http.+/file/"), "$root/")
+                path = path.replace("localhost/", "/")
+                val text = com.github.tvbox.osc.util.FileUtils.readFileToString(path, "UTF-8")
+                minifyJson(text)
+            } else {
+                val text = fetchText(ext)
+                if (text.isEmpty()) ext else minifyJson(text).let { if (it.length > 2500) ext else it }
+            }
+        } catch (e: Exception) {
+            return ext
+        }
+        if (result.isNotEmpty()) extendCache[ext] = result
+        return result
+    }
+
+    private fun minifyJson(raw: String): String {
+        val text = raw.trim()
+        return runCatching { JSONObject(text).toString() }
+            .getOrElse { runCatching { JSONArray(text).toString() }.getOrDefault(text) }
+    }
+
+    private fun fetchText(url: String): String {
+        val conn = (if (isLocalHttp(url)) {
+            URL(url).openConnection(java.net.Proxy.NO_PROXY)
+        } else {
+            URL(url).openConnection()
+        }) as HttpURLConnection
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        conn.instanceFollowRedirects = true
+        return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+
     /** 在线 JSON/XML 源（type=0/1）：TVBox ac 参数直连源 api。 */
     private fun httpCall(source: SourceBean, method: String, body: JSONObject): String {
         val params = LinkedHashMap<String, String>()
@@ -281,9 +378,19 @@ object PluginSpiderBridge {
             }
         }
         if (source.ext.isNotBlank()) params["extend"] = source.ext
-        val sep = if (source.api.contains("?")) "&" else "?"
-        val url = source.api + sep + params.entries.joinToString("&") { (k, v) ->
+        return httpRequest(source, params, usePost = false)
+    }
+
+    private fun httpRequest(
+        source: SourceBean,
+        params: LinkedHashMap<String, String>,
+        usePost: Boolean,
+    ): String {
+        val encoded = params.entries.joinToString("&") { (k, v) ->
             "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+        }
+        val url = if (usePost) source.api else {
+            source.api + (if (source.api.contains("?")) "&" else "?") + encoded
         }
         // 本机 http 源（t4 形态 api 在 127.0.0.1）绕开系统代理直连
         val conn = (if (isLocalHttp(url)) {
@@ -294,6 +401,12 @@ object PluginSpiderBridge {
         conn.connectTimeout = 15_000
         conn.readTimeout = 60_000
         conn.instanceFollowRedirects = true
+        if (usePost) {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            conn.outputStream.use { it.write(encoded.toByteArray(Charsets.UTF_8)) }
+        }
         conn.setRequestProperty(
             "User-Agent",
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",

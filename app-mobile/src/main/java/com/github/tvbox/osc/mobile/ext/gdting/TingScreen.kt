@@ -106,6 +106,12 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                 // 播放不断、迷你条还在，不重新加载页面。
                 GdTingKeepAlive.retained?.let { old ->
                     (old.parent as? android.view.ViewGroup)?.removeView(old)
+                    // 保活 WebView 重挂强制铺满：旧 layoutParams 可能残留
+                    // 半高，页面只占上半屏、底栏悬中间下半白。
+                    old.layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
                     webView = old
                     old.addJavascriptInterface(GdShelfBridge { GdTingKeepAlive.onShelfShow?.invoke(it) }, "GdShelf")
                     canGoBack = old.canGoBack()
@@ -121,6 +127,17 @@ fun TingScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                         GdTingKeepAlive.attach(ctx.applicationContext, view)
                         view.loadUrl("http://127.0.0.1:$port/Ting/")
                     }
+            },
+            update = { view ->
+                if (view.layoutParams?.width != android.view.ViewGroup.LayoutParams.MATCH_PARENT ||
+                    view.layoutParams?.height != android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                ) {
+                    view.layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    view.requestLayout()
+                }
             },
         )
         shelfItems?.let { items ->
@@ -215,7 +232,7 @@ private fun createTingWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.10"
+private const val PLUGIN_CACHE_VERSION = "1.0.11"
 
 private object TingWebServer {
     @Volatile private var port = 0
