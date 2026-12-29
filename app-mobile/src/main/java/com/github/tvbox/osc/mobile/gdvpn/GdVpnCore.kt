@@ -224,7 +224,13 @@ object GdVpnCore {
         if (!refreshCoreReady(context)) {
             throw IllegalStateException("sing-box 核心未下载")
         }
-        System.load(coreFile(context).absolutePath)
+        // 必须经 bootstrap 加载器 System.load：本类在 sealed core，
+        // 在这里 load 库登记在 core 加载器名下，libbox 类（应用加载器）
+        // 的 native 方法 ART 找不到符号，Go 回调里 SIGABRT（真机实锤
+        // setMetered）。加载器内含全 setter 探针，关联不对当场抛错。
+        com.github.tvbox.osc.mobile.bootstrap.GdVpnCoreLoader.load(
+            context, coreFile(context).absolutePath,
+        )
         coreLoaded = true
     }
 
@@ -431,6 +437,20 @@ object GdVpnCore {
         override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = stopMonitor()
 
         override fun getInterfaces(): NetworkInterfaceIterator {
+            // Go 回调线程里 native 关联出错会 SIGABRT 整进程（真机实锤）；
+            // 探针已在加载时核过，这里再兜底：出错记日志回空列表，
+            // 内核按无接口处理，不崩壳子。
+            return runCatching { collectInterfaces() }.getOrElse { e ->
+                log("getInterfaces 失败（已兜底回空）：${e.message ?: e}")
+                object : NetworkInterfaceIterator {
+                    override fun hasNext(): Boolean = false
+                    override fun next(): NetworkInterface =
+                        throw NoSuchElementException("no interfaces")
+                }
+            }
+        }
+
+        private fun collectInterfaces(): NetworkInterfaceIterator {
             val result = mutableListOf<NetworkInterface>()
             val javaInterfaces = runCatching {
                 java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
