@@ -180,7 +180,7 @@ private fun createNovelWebView(context: Context, onHistoryChanged: (Boolean) -> 
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.8"
+private const val PLUGIN_CACHE_VERSION = "1.0.13"
 
 private object NovelWebServer {
     @Volatile private var port = 0

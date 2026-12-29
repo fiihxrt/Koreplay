@@ -232,7 +232,7 @@ private fun createTingWebView(context: Context, onHistoryChanged: (Boolean) -> U
         }
     }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.11"
+private const val PLUGIN_CACHE_VERSION = "1.0.15"
 
 private object TingWebServer {
     @Volatile private var port = 0
