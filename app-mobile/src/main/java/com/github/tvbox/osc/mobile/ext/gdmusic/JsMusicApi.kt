@@ -46,17 +46,7 @@ object JsMusicApi {
         if (lines.isEmpty()) throw IllegalStateException("音乐源详情无歌曲")
         return JsAlbum(
             title = title,
-            cover = PluginSpiderBridge.absUrl(sourceKey, vod.optString("vod_pic"))
-                .ifEmpty {
-                    // 相对封面按源 api 域名补全真图，不留空白
-                    val pic = vod.optString("vod_pic").trim()
-                    val api = com.github.tvbox.osc.api.ApiConfig.get()
-                        .getSource(sourceKey)?.api.orEmpty()
-                    val origin = runCatching {
-                        val u = java.net.URI(api); "${u.scheme}://${u.authority}"
-                    }.getOrDefault("")
-                    if (pic.startsWith("/") && origin.isNotEmpty()) origin + pic else pic
-                },
+            cover = PluginSpiderBridge.absUrl(sourceKey, vod.optString("vod_pic")),
             artist = vod.optString("vod_actor").ifEmpty { vod.optString("vod_director") },
             intro = vod.optString("vod_content"),
             lines = lines,

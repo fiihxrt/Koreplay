@@ -111,7 +111,6 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // [音] 站源 pending：保留 WebView 切回时再触发（读后清，不重复消费）
     LaunchedEffect(webView) {
         val view = webView ?: return@LaunchedEffect
-        delay(700)
         view.evaluateJavascript("window.__gdJsCheckPending&&__gdJsCheckPending()", null)
     }
     LaunchedEffect(webView) {

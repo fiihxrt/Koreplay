@@ -226,7 +226,7 @@ internal object StationMusicJs {
     detailBox = document.createElement("div");
     detailBox.id = "gdJsDetail";
     detailBox.style.cssText =
-      "position:fixed;inset:0;z-index:56;display:none;flex-direction:column;" +
+      "position:fixed;inset:0;z-index:96;display:none;flex-direction:column;" +
       "background:var(--bg);color:var(--label)";
     document.body.appendChild(detailBox);
     return detailBox;
@@ -255,7 +255,7 @@ internal object StationMusicJs {
         if (!detailOpen) return;
         detail = {
           key: key, sourceName: sourceName || key, vodId: vodId,
-          title: cleanTitle(d.title || name || ""), cover: absCover(d.cover || pic || ""),
+          title: cleanTitle(d.title || name || ""), cover: d.cover || pic || "",
           artist: d.artist || "", lines: d.lines || [], lineIdx: 0,
           kind: d.artist ? "专辑" : "歌单"
         };
@@ -754,10 +754,14 @@ internal object StationMusicJs {
       }
     }).catch(function () {});
   };
-  setTimeout(function () {
-    watchStation();
+  watchStation();
+  window.__gdJsCheckPending();
+  var pendingTries = 0;
+  var pendingTimer = setInterval(function () {
+    pendingTries++;
+    if (detailOpen || pendingTries > 10) { clearInterval(pendingTimer); return; }
     window.__gdJsCheckPending();
-  }, 800);
+  }, 400);
 })();
 """
 }
