@@ -79,17 +79,16 @@ import com.github.tvbox.osc.mobile.ui.settings.SettingsTopBar
 import com.github.tvbox.osc.mobile.ui.settings.settingsAccent
 import com.github.tvbox.osc.mobile.ui.settings.settingsGroupItem
 
-/** 特殊源归类页签顺序：短剧/小说/漫画/听书/音乐五类 */
+/** 特殊源归类页签顺序：短剧/小说/漫画/听书（照原版四类，无音乐） */
 private val AssignmentTabs = listOf(
     AssignmentKind.SHORT,
     AssignmentKind.NOVEL,
     AssignmentKind.COMIC,
     AssignmentKind.AUDIO,
-    AssignmentKind.MUSIC,
 )
 
 /**
- * 设置 → 特殊源归类：页签切换短剧/小说/漫画/听书/音乐，列表按分类分开；
+ * 设置 → 特殊源归类：页签切换短剧/小说/漫画/听书，列表按分类分开；
  * 每类照原单类页形态（已归类 N 个源 + 自动归类段 + 手动归类段）。
  * 自动归类只认站源名前缀；手动列表只有无任何前缀的源。
  * 短剧页签经 SourceAssignments 委托 ShortDramaRepository（同一 Hawk key、同一手动数据）。

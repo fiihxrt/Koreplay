@@ -192,32 +192,17 @@ internal object StationMusicJs {
   }
 
   /* ---------- 歌曲列表（歌单/专辑详情） ---------- */
-  function cleanSong(raw) {
-    var name = String(raw || "").trim();
-    var artist = "";
-    var m = name.match(/^(.+?)\s*《([^》]+)》\s*(?:\[[^\]]*\])?\s*$/);
-    if (m) { artist = m[1].trim(); name = m[2].trim(); }
-    name = name.replace(/\s*\[(?:Mp3|Flac|Lrc|Mp3_Lrc|MP3)[^\]]*\]\s*$/i, "").trim();
-    return { name: name || raw, artist: artist };
-  }
-  function cleanTitle(raw) {
-    return String(raw || "")
-      .replace(/\s*\[(?:Mp3|Flac|Lrc|Mp3_Lrc|MP3)[^\]]*\]\s*$/i, "")
-      .replace(/\s*(歌单歌曲列表|歌曲列表|歌单列表)\s*$/, "")
-      .trim();
-  }
   function songOf(x) {
-    var clean = cleanSong(x.name);
     return {
       id: "js|" + detail.key + "|" + x.id,
       songmid: "js|" + detail.key + "|" + x.id,
-      name: clean.name, artist: clean.artist || detail.artist || "",
+      name: x.name, artist: detail.artist || "",
       album: detail.title || "", cover: detail.cover || "", pic: detail.cover || "",
       source: "pan", _jsKey: detail.key, _jsSong: x.id,
       _jsAlbum: detail.title || "", _jsVodId: detail.vodId,
       _pan: {
         fileId: "js|" + detail.key + "|" + x.id, gcid: "", ext: ".mp3",
-        fileName: clean.name
+        fileName: x.name
       }
     };
   }
@@ -226,7 +211,7 @@ internal object StationMusicJs {
     detailBox = document.createElement("div");
     detailBox.id = "gdJsDetail";
     detailBox.style.cssText =
-      "position:fixed;inset:0;z-index:96;display:none;flex-direction:column;" +
+      "position:fixed;inset:0;z-index:56;display:none;flex-direction:column;" +
       "background:var(--bg);color:var(--label)";
     document.body.appendChild(detailBox);
     return detailBox;
@@ -244,7 +229,7 @@ internal object StationMusicJs {
       'padding:calc(8px + var(--safe-t)) 16px 8px">' +
       '<button type="button" class="detail-back" id="gdJsDetailBack" aria-label="返回">' +
       '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>' +
-      '<div class="detail-top-title" style="opacity:1;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(cleanTitle(name || "")) + "</div></div>" +
+      '<div class="detail-top-title" style="opacity:1">' + esc(name || "") + "</div></div>" +
       '<div class="detail-scroll" style="flex:1;overflow-y:auto;' +
       'padding:0 16px calc(var(--nav) + var(--mini) + var(--safe-b) + 28px)">' +
       '<div class="empty">加载中…</div></div>';
@@ -255,7 +240,7 @@ internal object StationMusicJs {
         if (!detailOpen) return;
         detail = {
           key: key, sourceName: sourceName || key, vodId: vodId,
-          title: cleanTitle(d.title || name || ""), cover: d.cover || pic || "",
+          title: d.title || name || "", cover: d.cover || pic || "",
           artist: d.artist || "", lines: d.lines || [], lineIdx: 0,
           kind: d.artist ? "专辑" : "歌单"
         };
@@ -281,25 +266,18 @@ internal object StationMusicJs {
             '" data-gdline="' + i + '">' + esc(l.flag || ("线路" + (i + 1))) + "</button>";
         }).join("") + "</div>";
     }
-    var heartSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
     scroll.innerHTML =
-      '<div class="sec">' +
-      (detail.cover ? '<img src="' + esc(detail.cover) + '" referrerpolicy="no-referrer" ' +
-        'style="width:100%;aspect-ratio:3/4;max-height:440px;object-fit:cover;border-radius:18px" ' +
-        'onerror="this.style.display=\'none\'" />' : "") +
-      '<div style="font-size:24px;font-weight:800;margin:14px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
-      esc(detail.title) + "</div>" +
-      '<div style="color:var(--label-2);font-size:14px;margin-bottom:12px">' +
-      esc([detail.kind, detail.artist, "共" + songs.length + "首"].filter(Boolean).join(" · ")) + "</div>" +
-      '<div style="display:flex;gap:10px;margin-bottom:14px">' +
+      '<div class="sec"><div class="sec-head">' +
+      '<div class="sec-title">' + esc(detail.title) + "</div>" +
+      '<button class="sec-link" id="gdJsPlayAll">播放全部</button></div>' +
+      '<div class="empty" style="padding:4px 0;text-align:left">' +
+      esc([detail.kind, detail.artist, songs.length + "首"].filter(Boolean).join(" · ")) +
+      "</div>" +
       '<button type="button" id="gdJsFavPl" style="display:inline-flex;align-items:center;gap:6px;' +
-      'border:none;border-radius:999px;padding:10px 18px;cursor:pointer;font-size:15px;font-weight:600;' +
-      'background:' + (liked ? "#fa2d48" : "var(--fill)") + ';color:' + (liked ? "#fff" : "var(--label)") + '">' +
-      heartSvg + (liked ? " 已喜欢" : " 喜欢") + "</button>" +
-      '<button type="button" id="gdJsPlayAll" style="flex:1;border:none;border-radius:999px;' +
-      'padding:10px 18px;cursor:pointer;font-size:15px;font-weight:700;background:#fa2d48;color:#fff">播放全部</button>' +
-      '<button type="button" id="gdJsShuffle" style="border:none;border-radius:999px;' +
-      'padding:10px 18px;cursor:pointer;font-size:15px;font-weight:600;background:var(--fill);color:var(--label)">随机</button></div>' +
+      'border:none;border-radius:999px;padding:8px 16px;margin:6px 0 10px;cursor:pointer;' +
+      'font-size:14px;font-weight:600;background:' + (liked ? "#fa2d48" : "var(--fill)") +
+      ';color:' + (liked ? "#fff" : "var(--label)") + '">' +
+      (liked ? "♥ 已喜欢" : "♡ 喜欢") + "</button>" +
       lineTabs + '<div id="gdJsSongs"></div></div>';
     scroll.querySelectorAll("[data-gdline]").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -315,11 +293,6 @@ internal object StationMusicJs {
     document.getElementById("gdJsPlayAll").addEventListener("click", function () {
       if (songs.length) playSongs(songs[0], songs);
     });
-    document.getElementById("gdJsShuffle").addEventListener("click", function () {
-      if (!songs.length) return;
-      var shuffled = songs.slice().sort(function () { return Math.random() - 0.5; });
-      playSongs(shuffled[0], shuffled);
-    });
     var listEl = document.getElementById("gdJsSongs");
     if (!songs.length) {
       listEl.innerHTML = '<div class="empty">该条目无歌曲</div>';
@@ -329,19 +302,22 @@ internal object StationMusicJs {
       var el = document.createElement("div");
       el.className = "song";
       el.innerHTML =
-        '<img class="song-art" alt="" referrerpolicy="no-referrer" style="border-radius:10px" />' +
+        '<img class="song-art" alt="" referrerpolicy="no-referrer" />' +
         '<div class="song-meta"><div class="song-name"></div>' +
-        '<div class="song-sub"><span class="song-sub-text"></span></div></div>' +
+        '<div class="song-sub"><span class="song-src"></span>' +
+        '<span class="song-sub-text"></span></div></div>' +
         '<div class="song-side"><span class="song-dur">' + (i + 1) + "</span>" +
         '<button type="button" class="gdJsSongFav" aria-label="喜欢" ' +
         'style="border:none;background:none;font-size:18px;cursor:pointer;padding:4px 2px;' +
         'color:' + (isFavSong(song) ? "#fa2d48" : "var(--label-3)") + '">' +
-        "<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="vertical-align:-3px"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>" + "</button></div>";
+        (isFavSong(song) ? "♥" : "♡") + "</button></div>";
       var img = el.querySelector(".song-art");
       img.onerror = function () { img.style.visibility = "hidden"; };
       if (song.cover) img.src = song.cover; else img.style.visibility = "hidden";
       el.querySelector(".song-name").textContent = song.name;
-      el.querySelector(".song-sub-text").textContent = song.artist || "";
+      el.querySelector(".song-src").textContent = detail.kind;
+      el.querySelector(".song-sub-text").textContent =
+        [song.artist, song.album].filter(Boolean).join(" · ");
       el.addEventListener("click", function () { playSongs(song, songs); });
       el.querySelector(".gdJsSongFav").addEventListener("click", function (e) {
         e.stopPropagation();
@@ -573,7 +549,7 @@ internal object StationMusicJs {
     var np = document.getElementById("np");
     if (!np || document.getElementById("gdJsShelfBtn")) return;
     var base =
-      "position:absolute;top:calc(30px + var(--safe-t));width:34px;height:34px;" +
+      "position:absolute;top:calc(12px + var(--safe-t));width:34px;height:34px;" +
       "border:none;border-radius:50%;display:none;align-items:center;justify-content:center;" +
       "background:rgba(255,255,255,.55);backdrop-filter:blur(12px);cursor:pointer;z-index:5;" +
       "color:#fa2d48;padding:0";
@@ -612,17 +588,6 @@ internal object StationMusicJs {
   function syncPlayerButtons() {
     ensurePlayerButtons();
     var station = isStation(curSong());
-    var np = document.getElementById("np");
-    if (np) np.classList.toggle("gdjs-station", station);
-    if (!document.getElementById("gdJsStationStyle")) {
-      var st = document.createElement("style");
-      st.id = "gdJsStationStyle";
-      st.textContent =
-        "#np.gdjs-station{padding-top:calc(26px + var(--safe-t))}" +
-        "#np.gdjs-station .np-info{padding-left:96px;padding-right:96px;box-sizing:border-box}" +
-        "#np.gdjs-station .np-title,#np.gdjs-station .np-artist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}";
-      document.head.appendChild(st);
-    }
     ["gdJsShelfBtn", "gdJsMenuBtn"].forEach(function (id) {
       var b = document.getElementById(id);
       if (b) b.style.display = station ? "flex" : "none";
@@ -763,14 +728,10 @@ internal object StationMusicJs {
       }
     }).catch(function () {});
   };
-  watchStation();
-  window.__gdJsCheckPending();
-  var pendingTries = 0;
-  var pendingTimer = setInterval(function () {
-    pendingTries++;
-    if (detailOpen || pendingTries > 10) { clearInterval(pendingTimer); return; }
+  setTimeout(function () {
+    watchStation();
     window.__gdJsCheckPending();
-  }, 400);
+  }, 800);
 })();
 """
 }

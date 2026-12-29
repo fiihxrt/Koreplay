@@ -12,11 +12,13 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 
 /**
- * 特殊源归类（短剧/小说/漫画/听书/音乐）：自动归类只认站源名前缀，
+ * 特殊源归类（短剧/小说/漫画/听书）：自动归类只认站源名前缀，
  * 旧的 category/genre 声明与「名称任意位置含标记」规则一律作废。
  *
  * 前缀表（Kimura 定版）：[短]短剧、[说]小说、[画]漫画、[听]/[书]听书。
- * 音乐归类页签保留五类（2026-12-29 Kimura 更正归类留着），[音] 源点条目直达 GD音乐。
+ * 音乐不进归类页签（2026-12-29 Kimura 令照原版四类），但 [音] 源点条目
+ * 仍直达 GD音乐歌曲列表/播放页（isMusicSource/putMusicPending 单独通道，
+ * 不出现在归类页、不可手动归类）。
  * 注意 [书] 是听书不是小说（喜马拉雅类），小说只认 [说]。
  *
  * 无任何前缀的源才可手动勾选加入某一类；有前缀的源只归它前缀那一类，
@@ -45,8 +47,6 @@ enum class AssignmentKind(
         "gdting_pending", "gdting.page"),
     SHORT("短剧", "short_drama", setOf("[短]"),
         "gdshua_pending", "gdshua.page"),
-    MUSIC("音乐", "music", setOf("[音]"),
-        "gdmusic_pending", "gdmusic.page"),
     ;
 
     /** 说明文案用：如听书显示「[听] / [书]」 */
