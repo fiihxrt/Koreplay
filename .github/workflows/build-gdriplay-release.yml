@@ -20,6 +20,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      # 发布门禁 (2026-12-29 Kimura 令): 改代码没升版/缓存版本号没跟/
+      # catalog 防缓存/minHost 名单等逐项查, 不过不构建不发布.
+      - name: Release gate (source)
+        run: |
+          python3 tools/ci/test-gate.py
+          python3 tools/ci/gate.py
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
@@ -234,6 +240,13 @@ jobs:
           print(json.dumps(catalog, ensure_ascii=False, indent=2))
           PY
           sha256sum dist-release/*.apk plugins-dist/*.koreplugin 2>/dev/null | tee dist-release/SHA256SUMS.txt || true
+      # 发布门禁 (catalog): 生成的 catalog 与将发布文件逐一对 size/sha256,
+      # 哈希名/minHost/同版不同字节; 过后把基线推进到本次发布状态,
+      # 随 dist 一起提交, 否则下次同版改代码漏检.
+      - name: Release gate (catalog) and advance baseline
+        run: |
+          python3 tools/ci/gate.py --catalog plugins-dist/catalog.json --dist plugins-dist
+          python3 tools/ci/gate.py --update-baseline --catalog plugins-dist/catalog.json
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
@@ -252,8 +265,10 @@ jobs:
           # retaining files the origin catalog references (CDN-cached old
           # catalog must keep downloading matching hashed files).
           rm -rf /tmp/new-dist && cp -r plugins-dist /tmp/new-dist
+          cp tools/ci/gate-baseline.json /tmp/gate-baseline.json
           git fetch origin main
           git reset --hard origin/main
+          cp /tmp/gate-baseline.json tools/ci/gate-baseline.json
           python3 - <<'PY'
           import json, os, shutil
           try:
@@ -270,7 +285,7 @@ jobs:
                   print('retained previous generation', name)
           PY
           rm -rf plugins-dist && cp -r /tmp/new-dist plugins-dist
-          git add -f plugins-dist
+          git add -f plugins-dist tools/ci/gate-baseline.json
           # Pre-publish self-test: every file the catalog points at must be
           # in the git index (a .gitignore rule once dropped the hashed
           # host APK, publishing a catalog whose host URL 404s).
