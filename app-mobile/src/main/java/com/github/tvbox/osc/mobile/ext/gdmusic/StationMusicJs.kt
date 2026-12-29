@@ -774,22 +774,45 @@ internal object StationMusicJs {
       lyricLines.forEach(function (line, i) { if (line.t <= t) curI = i; });
       var els = box2.querySelectorAll("[data-gdt]");
       els.forEach(function (el, i) {
-        el.classList.toggle("on", i === curI);
-        el.classList.toggle("near", Math.abs(i - curI) === 1);
-        el.classList.toggle("sung", curI >= 0 && i < curI);
-        if (i === curI) {
+        var on = i === curI, sung = curI >= 0 && i < curI;
+        el.classList.toggle("on", on);
+        el.classList.toggle("sung", sung);
+        el.classList.toggle("near", Math.abs(i - curI) === 1 && !on && !sung);
+        try {
+          if (on) {
+            el.style.setProperty("font-size", "26px", "important");
+            el.style.setProperty("font-weight", "800", "important");
+          } else if (sung || Math.abs(i - curI) === 1) {
+            el.style.setProperty("font-size", "18px", "important");
+            el.style.removeProperty("font-weight");
+          } else {
+            el.style.setProperty("font-size", "17px", "important");
+            el.style.removeProperty("font-weight");
+          }
+        } catch (eFs) {}
+        if (on) {
           var nextT = lyricLines[i + 1] ? lyricLines[i + 1].t : t + 4;
           var prog = nextT > lyricLines[i].t
             ? Math.min(1, Math.max(0, (t - lyricLines[i].t) / (nextT - lyricLines[i].t)))
             : 1;
           el.style.setProperty("--ly-prog", String(prog));
+        } else {
+          el.style.setProperty("--ly-prog", sung ? "1" : "0");
         }
       });
       if (curI !== lastLyI) {
         lastLyI = curI;
         var curEl = els[curI];
-        if (curEl && document.getElementById("np").classList.contains("open")) {
-          curEl.scrollIntoView({ block: "center", behavior: "smooth" });
+        var track = box2.querySelector(".np-ly-track");
+        if (curEl && track && document.getElementById("np").classList.contains("open")) {
+          try {
+            box2.scrollTop = 0;
+            void track.offsetHeight;
+            var focusY = (box2.clientHeight || 1) * 0.40;
+            var targetY = focusY - (curEl.offsetTop + (curEl.offsetHeight || 28) / 2);
+            track.style.transition = "transform 0.55s cubic-bezier(0.22, 0.61, 0.36, 1)";
+            track.style.transform = "translate3d(0," + targetY.toFixed(2) + "px,0)";
+          } catch (eTr) {}
         }
       }
       var miniCur = document.getElementById("miniLyCur");
