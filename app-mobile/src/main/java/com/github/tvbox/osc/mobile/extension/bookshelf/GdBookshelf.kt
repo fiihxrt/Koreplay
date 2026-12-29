@@ -125,6 +125,26 @@ enum class GdShelfDomain(val label: String, val countTitle: String, val openLabe
     Audio("听书", "听书书架", "开始收听"),
 }
 
+/** 书名显示净化：只去广告/营销后缀/站源名类杂质，作者章节简介原样不动。 */
+internal fun cleanShelfTitle(raw: String): String {
+    var clean = raw.trim()
+    clean = clean.replace(Regex("^【[^】]*(免费|全本|完结|连载|更新|最新章节)[^】]*】"), "").trim()
+    clean = clean.replace(Regex("^\\[[^\\]]*(免费|全本|完结|连载|更新)[^\\]]*\\]"), "").trim()
+    val marketing = listOf("多人有声剧", "有声剧", "都市修真", "玄幻小说", "最新章节", "全文阅读", "免费阅读", "在线阅读")
+    for (sep in listOf("丨", "|", "｜")) {
+        val idx = clean.indexOf(sep)
+        if (idx > 0) {
+            val tail = clean.substring(idx + 1)
+            if (marketing.any { tail.contains(it) }) clean = clean.substring(0, idx).trim()
+        }
+    }
+    val sourceNames = listOf("神漫画", "鸭鸭漫画", "笔趣阁", "明智屋", "顶点小说", "努努书坊", "笔下文学", "喜马拉雅")
+    for (name in sourceNames) {
+        clean = clean.removeSuffix("·$name").removeSuffix("-$name").removeSuffix(" $name").trim()
+    }
+    return clean.ifBlank { raw.trim() }
+}
+
 /** 书脊作者净化：没作者信息就不显示，不拿省略号/占位/站源名凑。 */
 internal fun cleanShelfAuthor(author: String, title: String = ""): String {
     var clean = author.trim().removePrefix("作者：").removePrefix("作者:").trim()
@@ -1126,7 +1146,7 @@ class GdShelfBridge(
                 val o = arr.optJSONObject(i) ?: org.json.JSONObject()
                 GdShelfItem(
                     key = o.optString("key"),
-                    title = o.optString("title"),
+                    title = cleanShelfTitle(o.optString("title")),
                     cover = o.optString("cover"),
                     author = cleanShelfAuthor(o.optString("author"), o.optString("title")),
                     meta = o.optString("meta"),
