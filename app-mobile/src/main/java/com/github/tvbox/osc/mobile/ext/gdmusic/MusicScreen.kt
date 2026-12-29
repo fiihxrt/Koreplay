@@ -47,6 +47,10 @@ import java.net.URLDecoder
 import java.util.concurrent.Executors
 import android.os.Handler
 import android.os.Looper
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdBookshelfScreen
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfBridge
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfDomain
+import com.github.tvbox.osc.mobile.extension.bookshelf.GdShelfItem
 import com.github.tvbox.osc.mobile.ui.player.BackgroundPlaybackService
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.delay
@@ -86,6 +90,7 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 组合，canGoBack 会一直是 false，返回被壳子接走直退首页（1.0.17 bug）。
     // 改为轮询页面真实层级状态决定 BackHandler 是否启用。
     var layerOpen by remember { mutableStateOf(false) }
+    var shelfItems by remember { mutableStateOf<List<GdShelfItem>?>(null) }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -100,6 +105,14 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 保留的 WebView 回调重绑到当前组合，避免切回后历史/文件选择回调失效。
     SideEffect {
         GdMusicKeepAlive.onHistoryChanged = { canGoBack = it }
+        // 保活 WebView 的 GdShelf 桥闭包经 holder 转发到当前组合（照听书）
+        GdMusicKeepAlive.onShelfShow = { shelfItems = it }
+    }
+    // [音] 站源 pending：保留 WebView 切回时再触发（读后清，不重复消费）
+    LaunchedEffect(webView) {
+        val view = webView ?: return@LaunchedEffect
+        delay(700)
+        view.evaluateJavascript("window.__gdJsCheckPending&&__gdJsCheckPending()", null)
     }
     LaunchedEffect(webView) {
         val view = webView ?: return@LaunchedEffect
@@ -138,6 +151,13 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             factory = { ctx ->
                 GdMusicKeepAlive.retained?.let { old ->
                     (old.parent as? android.view.ViewGroup)?.removeView(old)
+                    old.layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    old.addJavascriptInterface(
+                        GdShelfBridge { GdMusicKeepAlive.onShelfShow?.invoke(it) }, "GdShelf",
+                    )
                     webView = old
                     canGoBack = old.canGoBack()
                     // 切回插件：WebView 保留但页面迷你条可能被藏/尺寸残留，恢复显示
@@ -166,11 +186,39 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     },
                 ).also { view ->
                     webView = view
+                    view.addJavascriptInterface(
+                        GdShelfBridge { GdMusicKeepAlive.onShelfShow?.invoke(it) }, "GdShelf",
+                    )
                     GdMusicKeepAlive.attach(ctx.applicationContext, view)
                     view.loadUrl("http://127.0.0.1:$port/Music/")
                 }
             },
         )
+        // 音架：照听书唱片架一模一样，歌曲/歌单/专辑收藏
+        shelfItems?.let { items ->
+            GdBookshelfScreen(
+                domain = GdShelfDomain.Music,
+                items = items,
+                onBack = {
+                    shelfItems = null
+                    webView?.evaluateJavascript("window.__gdShelfBack&&__gdShelfBack()", null)
+                },
+                onOpen = { item ->
+                    shelfItems = null
+                    webView?.evaluateJavascript(
+                        "window.__gdShelfOpen&&__gdShelfOpen(" + JSONObject.quote(item.key) + ")",
+                        null,
+                    )
+                },
+                onRemove = { item ->
+                    shelfItems = items.filter { it.key != item.key }
+                    webView?.evaluateJavascript(
+                        "window.__gdShelfRemove&&__gdShelfRemove(" + JSONObject.quote(item.key) + ")",
+                        null,
+                    )
+                },
+            )
+        }
     }
 }
 
@@ -260,7 +308,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.24"
+private const val PLUGIN_CACHE_VERSION = "1.0.25"
 
 /**
  * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
@@ -291,7 +339,7 @@ private const val BACK_JS = """
   function open(id) { var e = el(id); return !!(e && e.classList.contains('open')); }
   if (open('platWrap')) { el('platWrap').classList.remove('open'); return 'handled'; }
   if (open('qPopMask')) { el('qPopMask').click(); return 'handled'; }
-  if (!open('np') && window.__gdJsBack && window.__gdJsBack() === 'handled') return 'handled';
+  if (window.__gdJsBack && window.__gdJsBack() === 'handled') return 'handled';
   var layer = open('np') || open('detailPage') || open('sheetMask');
   var tab = document.querySelector('.tab.on');
   var sub = !!(tab && tab.dataset && tab.dataset.p && tab.dataset.p !== 'home');
@@ -536,6 +584,11 @@ private object AmWebServer {
             path.endsWith("/assets/style.css") ->
                 respond(out, 200, "text/css; charset=utf-8", styleCssBytes)
             path == "/Music/settings" -> settings(out, method, body)
+            path == "/Music/pending" -> jsPending(out)
+            path == "/Music/jsdetail" -> jsDetail(out, rawPath)
+            path == "/Music/jsplay" -> jsPlay(out, rawPath)
+            path == "/spider/panpl/3/stream" && jsStreamFileId(rawPath) != null ->
+                jsStream(out, rawPath, headers)
             path.startsWith("/website/guangyapan/") -> forwardOrDirect(out, rawPath)
             // 网盘歌单/歌词缓存/封面预取都在猫包本地服务上，原样转发。
             path.startsWith("/spider/panpl/") -> forwardCat(out, method, rawPath, headers, body)
@@ -588,8 +641,9 @@ private object AmWebServer {
     }
 
     /**
-     * app.js 原件不动，尾部只追加歌词缓存包装。
-     * 音乐不做特殊源归类切入（2026-12-29 Kimura 令去掉音乐归类）。
+     * app.js 原件不动，尾部追加歌词缓存包装 + [音] 站源注入层。
+     * 音乐不进归类页签；[音] 点条目 pending 直达歌曲列表，
+     * 站源播放页/音架/收藏只在站源模式出现，GD音乐本身不动。
      */
     private fun appJsWithLyricCache(): ByteArray {
         val extra = """
@@ -618,7 +672,106 @@ private object AmWebServer {
             })();
 
         """.trimIndent()
-        return appJsBytes + "\n".toByteArray(Charsets.UTF_8) + extra.toByteArray(Charsets.UTF_8)
+        return appJsBytes + "\n".toByteArray(Charsets.UTF_8) +
+            extra.toByteArray(Charsets.UTF_8) +
+            StationMusicJs.JS.toByteArray(Charsets.UTF_8)
+    }
+
+    // ---------- [音] 站源路由（当前接口通道，不写死端口） ----------
+    private fun queryOf(rawPath: String): Map<String, String> =
+        rawPath.substringAfter('?', "").split('&').filter { it.contains('=') }
+            .associate {
+                URLDecoder.decode(it.substringBefore('='), "UTF-8") to
+                    URLDecoder.decode(it.substringAfter('='), "UTF-8")
+            }
+
+    private fun jsJson(out: OutputStream, block: () -> org.json.JSONObject) {
+        val json = runCatching { JSONObject().put("ok", true).put("data", block()) }
+            .getOrElse {
+                JSONObject().put("ok", false)
+                    .put("error", it.message ?: "站源请求失败")
+            }
+        respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
+    }
+
+    private fun jsPending(out: OutputStream) {
+        val raw = runCatching { Hawk.get("gdmusic_pending", "") }.getOrDefault("")
+        runCatching { Hawk.delete("gdmusic_pending") }
+        val data = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+        val json = JSONObject().put("ok", true).put("data", data)
+        respond(out, 200, "application/json; charset=utf-8", json.toString().toByteArray())
+    }
+
+    private fun jsDetail(out: OutputStream, rawPath: String) {
+        val q = queryOf(rawPath)
+        jsJson(out) {
+            val album = JsMusicApi.detail(q["key"].orEmpty(), q["id"].orEmpty())
+            JSONObject()
+                .put("title", album.title).put("cover", album.cover)
+                .put("artist", album.artist).put("intro", album.intro)
+                .put("lines", org.json.JSONArray().apply {
+                    album.lines.forEach { line ->
+                        put(JSONObject().put("flag", line.flag)
+                            .put("songs", org.json.JSONArray().apply {
+                                line.songs.forEach { (id, name) ->
+                                    put(JSONObject().put("id", id).put("name", name))
+                                }
+                            }))
+                    }
+                })
+        }
+    }
+
+    private fun jsPlay(out: OutputStream, rawPath: String) {
+        val q = queryOf(rawPath)
+        jsJson(out) {
+            val play = JsMusicApi.play(q["key"].orEmpty(), q["song"].orEmpty())
+            JSONObject()
+                .put("url", play.url).put("lyric", play.lyric)
+                .put("qualities", org.json.JSONArray().apply {
+                    play.qualities.forEach {
+                        put(JSONObject().put("label", it.label).put("url", it.url))
+                    }
+                })
+        }
+    }
+
+    /** 网盘歌单同款代理通道：fileId=js|源key|集id 即站源歌。 */
+    private fun jsStreamFileId(rawPath: String): Triple<String, String, Int>? {
+        val q = queryOf(rawPath)
+        val fileId = q["fileId"].orEmpty()
+        if (!fileId.startsWith("js|")) return null
+        val rest = fileId.removePrefix("js|")
+        val key = rest.substringBefore('|')
+        val song = rest.substringAfter('|', "")
+        if (key.isEmpty() || song.isEmpty()) return null
+        return Triple(key, song, q["qi"]?.toIntOrNull() ?: 0)
+    }
+
+    private fun jsStream(out: OutputStream, rawPath: String, headers: Map<String, String>) {
+        val (key, song, qi) = jsStreamFileId(rawPath) ?: run {
+            respond(out, 400, "text/plain", "bad fileId".toByteArray()); return
+        }
+        runCatching {
+            val play = JsMusicApi.play(key, song)
+            val target = play.qualities.getOrNull(qi)?.url ?: play.url
+            val conn = URL(target).openConnection() as HttpURLConnection
+            conn.connectTimeout = 8_000
+            conn.readTimeout = 60_000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
+            )
+            play.headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            headers["range"]?.let { conn.setRequestProperty("Range", it) }
+            streamResponse(out, conn)
+        }.onFailure {
+            respond(
+                out, 502, "text/plain",
+                ("站源取链失败：" + (it.message ?: "")).toByteArray(),
+            )
+        }
     }
 
     /** 网易/汽水转发：先转猫包本地服务，猫包没开就本地直连目标。 */
@@ -759,6 +912,7 @@ private object AmWebServer {
  */
 object GdMusicKeepAlive {
     @Volatile var onHistoryChanged: ((Boolean) -> Unit)? = null
+    @Volatile var onShelfShow: ((List<GdShelfItem>) -> Unit)? = null
     @Volatile var retained: WebView? = null
         private set
     private var appContext: Context? = null
@@ -814,6 +968,7 @@ object GdMusicKeepAlive {
                     "var mini=document.getElementById('mini');" +
                     "return JSON.stringify({title:n?n.textContent:'',artist:sub?sub.textContent:''," +
                     "cover:art?art.src:'',playing:!!(a&&!a.paused&&!a.ended&&a.src)," +
+                    "bg:(window.__gdJsBg?window.__gdJsBg():true)," +
                     "show:!!(mini&&mini.classList.contains('show'))});})()",
             ) { raw ->
                 runCatching {
@@ -831,7 +986,8 @@ object GdMusicKeepAlive {
                         .put("playing", playing)
                     Hawk.put("gdmusic_state", state.toString())
                     val ctx = appContext ?: return@runCatching
-                    if (playing && !serviceOn) {
+                    val bgAllowed = json.optBoolean("bg", true)
+                    if (playing && bgAllowed && !serviceOn) {
                         serviceOn = true
                         BackgroundPlaybackService.enableMusic(
                             ctx,
@@ -841,7 +997,7 @@ object GdMusicKeepAlive {
                             pause = { Hawk.put("gdmusic_cmd", "toggle") },
                             next = { Hawk.put("gdmusic_cmd", "next") },
                         )
-                    } else if (!playing && serviceOn) {
+                    } else if ((!playing || !bgAllowed) && serviceOn) {
                         serviceOn = false
                         BackgroundPlaybackService.disableMusic(ctx)
                     }

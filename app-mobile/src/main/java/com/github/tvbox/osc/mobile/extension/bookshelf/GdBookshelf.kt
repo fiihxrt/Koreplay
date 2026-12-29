@@ -123,6 +123,20 @@ enum class GdShelfDomain(val label: String, val countTitle: String, val openLabe
     Novel("小说", "藏书", "开始阅读"),
     Comic("漫画", "追漫书架", "继续追漫"),
     Audio("听书", "听书书架", "开始收听"),
+    // 音架：照听书唱片架一模一样，里面是点喜欢收藏的歌曲/歌单/专辑
+    Music("音乐", "音架", "开始播放"),
+}
+
+/** 音架标题原样（歌名/歌单名不做书名净化）。 */
+internal fun cleanMusicTitle(raw: String): String = raw.trim()
+
+/** 音架侧脊歌手/创建者：有就显（含合唱多歌手），没歌手/占位/与名相同不显。 */
+internal fun cleanMusicAuthor(author: String, title: String = ""): String {
+    val clean = author.trim().trim('【', '】', '[', ']', '·', '|', '丨', ' ')
+    val placeholders = setOf("", "未知", "未知歌手", "佚名", "无", "暂无", "-", "—", "…", "...")
+    if (clean in placeholders) return ""
+    if (title.isNotBlank() && clean == title.trim()) return ""
+    return clean
 }
 
 /** 书名显示净化：只去广告/营销后缀/站源名类杂质，作者章节简介原样不动。 */
@@ -205,21 +219,30 @@ fun GdBookshelfScreen(
     var gallery by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
-    val cleaned = remember(items) { items.map { it.copy(title = cleanShelfTitle(it.title)) } }
-    val shown = remember(cleaned, query) {
+    val music = domain == GdShelfDomain.Music
+    val cleaned = remember(items, music) {
+        items.map { it.copy(title = if (music) cleanMusicTitle(it.title) else cleanShelfTitle(it.title)) }
+    }
+    val shown = remember(cleaned, query, music) {
         if (query.isBlank()) cleaned
-        else cleaned.filter { it.title.contains(query, true) || cleanShelfAuthor(it.author, it.title).contains(query, true) }
+        else cleaned.filter {
+            it.title.contains(query, true) ||
+                (if (music) cleanMusicAuthor(it.author, it.title)
+                 else cleanShelfAuthor(it.author, it.title)).contains(query, true)
+        }
     }
     BackHandler { onBack() }
-    if (domain == GdShelfDomain.Audio) {
+    if (domain == GdShelfDomain.Audio || music) {
         // 听书照上游 ReadingShelfScreen 分派：专辑唱片架（GdAlbumShelf），
-        // 画廊同套深色展厅；小说/漫画保持木书架不动。
+        // 画廊同套深色展厅；音架同套唱片架；小说/漫画保持木书架不动。
         if (gallery) {
             GdAlbumGallery(shown, items.size, query, { query = it }, editing,
-                { editing = !editing }, { gallery = false }, onBack, onOpen, onRemove)
+                { editing = !editing }, { gallery = false }, onBack, onOpen, onRemove,
+                music = music)
         } else {
             GdAlbumShelf(shown, items.size, query, { query = it }, editing,
-                { editing = !editing }, { gallery = true }, onBack, onOpen, onRemove)
+                { editing = !editing }, { gallery = true }, onBack, onOpen, onRemove,
+                music = music)
         }
     } else if (gallery) {
         GdShelfGallery(domain, shown, items.size, query, { query = it }, editing,
@@ -349,6 +372,7 @@ private fun GdWoodenShelf(
         GdShelfDomain.Novel -> Color(0xFFC24B32)
         GdShelfDomain.Comic -> Color(0xFFC94F68)
         GdShelfDomain.Audio -> Color(0xFFC27934)
+        GdShelfDomain.Music -> Color(0xFFC27934)
     }
     Box(
         Modifier.fillMaxSize()
@@ -733,6 +757,7 @@ private fun ShelfFooter(
                                     GdShelfDomain.Novel -> "继续阅读"
                                     GdShelfDomain.Comic -> "继续追漫"
                                     GdShelfDomain.Audio -> "继续收听"
+                                    GdShelfDomain.Music -> "开始播放"
                                 }
                             else -> domain.openLabel
                         },
@@ -1164,9 +1189,9 @@ class GdShelfBridge(
                 val o = arr.optJSONObject(i) ?: org.json.JSONObject()
                 GdShelfItem(
                     key = o.optString("key"),
-                    title = cleanShelfTitle(o.optString("title")),
+                    title = o.optString("title"),
                     cover = o.optString("cover"),
-                    author = cleanShelfAuthor(o.optString("author"), o.optString("title")),
+                    author = o.optString("author"),
                     meta = o.optString("meta"),
                 )
             }.filter { it.key.isNotBlank() && it.title.isNotBlank() }

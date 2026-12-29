@@ -16,7 +16,9 @@ import org.json.JSONObject
  * 旧的 category/genre 声明与「名称任意位置含标记」规则一律作废。
  *
  * 前缀表（Kimura 定版）：[短]短剧、[说]小说、[画]漫画、[听]/[书]听书。
- * 音乐不归类（2026-12-29 Kimura 令去掉音乐页签，照原版四类），[音] 源按普通源处理。
+ * 音乐不进归类页签（2026-12-29 Kimura 令照原版四类），但 [音] 源点条目
+ * 仍直达 GD音乐歌曲列表/播放页（isMusicSource/putMusicPending 单独通道，
+ * 不出现在归类页、不可手动归类）。
  * 注意 [书] 是听书不是小说（喜马拉雅类），小说只认 [说]。
  *
  * 无任何前缀的源才可手动勾选加入某一类；有前缀的源只归它前缀那一类，
@@ -71,7 +73,24 @@ object SourceAssignments {
     fun automaticKind(source: SourceBean): AssignmentKind? =
         AssignmentKind.values().firstOrNull { isAutomatic(it, source) }
 
-    fun hasAnyPrefix(source: SourceBean): Boolean = automaticKind(source) != null
+    fun hasAnyPrefix(source: SourceBean): Boolean =
+        automaticKind(source) != null || source.name.trim().startsWith("[音]")
+
+    /** [音] 音乐源：不进归类页签，点条目直达 GD音乐（见 MobileRoot）。 */
+    fun isMusicSource(sourceKey: String): Boolean {
+        if (sourceKey.isEmpty()) return false
+        val source = ApiConfig.get().getSource(sourceKey) ?: return false
+        return source.name.trim().startsWith("[音]")
+    }
+
+    fun putMusicPending(sourceKey: String, vodId: String, name: String, pic: String) {
+        val json = JSONObject()
+            .put("sourceKey", sourceKey).put("vodId", vodId)
+            .put("name", name).put("pic", pic)
+            .put("sourceName", ApiConfig.get().getSource(sourceKey)?.name ?: sourceKey)
+            .put("at", System.currentTimeMillis())
+        Hawk.put("gdmusic_pending", json.toString())
+    }
 
     fun isManual(kind: AssignmentKind, source: SourceBean): Boolean =
         if (kind == AssignmentKind.SHORT) ShortDramaRepository.isManual(source)

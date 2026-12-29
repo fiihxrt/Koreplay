@@ -162,11 +162,14 @@ fun GdAlbumShelf(
     onBack: () -> Unit,
     onOpen: (GdShelfItem) -> Unit,
     onRemove: (GdShelfItem) -> Unit,
+    music: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    val items = remember(rawItems) { rawItems.map { it.copy(title = cleanShelfTitle(it.title)) } }
+    val items = remember(rawItems, music) {
+        rawItems.map { it.copy(title = if (music) cleanMusicTitle(it.title) else cleanShelfTitle(it.title)) }
+    }
 
     // 滚动游标（同步直写 120Hz 零延迟，松手走平滑惯性衰减与边界回弹）
     var scrollIndex by remember {
@@ -223,7 +226,7 @@ fun GdAlbumShelf(
             val key = item.key
             if (textureMap.containsKey(key)) continue
             launch {
-                val tex = buildAlbumTextures(context, item)
+                val tex = buildAlbumTextures(context, item, music)
                 textureMap[key] = tex
             }
         }
@@ -355,7 +358,8 @@ fun GdAlbumShelf(
                         Spacer(Modifier.height(16.dp))
                         Text(
                             text = if (allCount == 0) {
-                                "专辑收藏架还是空的。\n在听书详情或播放页点「加入书架」，心仪专辑会以 3D 实体唱片排立于此。"
+                                if (music) "音架还是空的。\n在站源播放页或歌单专辑详情点「喜欢」，收藏的歌曲、歌单、专辑会以 3D 实体唱片排立于此。"
+                                else "专辑收藏架还是空的。\n在听书详情或播放页点「加入书架」，心仪专辑会以 3D 实体唱片排立于此。"
                             } else {
                                 "没有找到与「$query」匹配的收藏专辑。"
                             },
@@ -516,7 +520,7 @@ fun GdAlbumShelf(
                             for (i in visibleIndices) {
                                 val item = items[i]
                                 val key = item.key
-                                val tex = textureMap[key] ?: defaultFallbackTextures(item)
+                                val tex = textureMap[key] ?: defaultFallbackTextures(item, music)
                                 val wx = worldXOf(i)
                                 val isExpandedThis = (i == expIdx && expVal > 0.001f)
                                 val wz = if (isExpandedThis) boxSide * 0.14f * expVal else 0f
@@ -564,6 +568,7 @@ fun GdAlbumShelf(
                                     onRemove(expandedItem)
                                     collapseExpanded()
                                 },
+                                music = music,
                             )
                         } else {
                             // 浏览立排时的极克制底部提示与当前中心专辑名
@@ -578,6 +583,16 @@ fun GdAlbumShelf(
                                         color = Color.White.copy(alpha = 0.82f),
                                         fontSize = if (wide) 14.5.sp else 16.sp,
                                         fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (music && centerItem != null && centerItem.meta.isNotBlank()) {
+                                    Text(
+                                        text = centerItem.meta.trim(),
+                                        modifier = Modifier.padding(top = 3.dp),
+                                        color = Color.White.copy(alpha = 0.58f),
+                                        fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -793,7 +808,7 @@ private fun pointInConvexQuad(px: Float, py: Float, q: FloatArray): Boolean {
 }
 
 /** 异步加载高清封面并实时提取和谐侧脊色调、合成顶部微缩图 + 竖排专辑名侧脊贴图 */
-private suspend fun buildAlbumTextures(context: Context, item: GdShelfItem): AlbumTextures =
+private suspend fun buildAlbumTextures(context: Context, item: GdShelfItem, music: Boolean = false): AlbumTextures =
     withContext(Dispatchers.IO) {
         val title = albumReadableName(item.title, "未知专辑")
         val rawUrl = item.cover.takeUnless { albumCoverIsPlaceholder(it) }.orEmpty()
@@ -808,9 +823,10 @@ private suspend fun buildAlbumTextures(context: Context, item: GdShelfItem): Alb
                 }
             }
         }
-        val coverBmp = loadedCover ?: renderFallbackCoverBitmap(title, cleanShelfAuthor(item.author, title), albumSpineColor(item.key).toArgb())
+        val author = if (music) cleanMusicAuthor(item.author, title) else cleanShelfAuthor(item.author, title)
+        val coverBmp = loadedCover ?: renderFallbackCoverBitmap(title, author, albumSpineColor(item.key).toArgb(), music)
         val spineColor = extractSpineColor(coverBmp, albumSpineColor(item.key).toArgb())
-        val spineBmp = renderSpineBitmap(coverBmp, title, cleanShelfAuthor(item.author, title), spineColor)
+        val spineBmp = renderSpineBitmap(coverBmp, title, author, spineColor, music)
         AlbumTextures(coverBmp = coverBmp, spineBmp = spineBmp, spineArgb = spineColor)
     }
 
@@ -841,7 +857,7 @@ private fun extractSpineColor(cover: Bitmap, fallback: Int): Int {
 }
 
 /** 合成高度还原参考图的实体 CD/LP 侧脊贴图：顶部迷你专辑缩略图 + 90° 竖排专辑名与作者 */
-private fun renderSpineBitmap(cover: Bitmap, title: String, author: String, spineArgb: Int): Bitmap {
+private fun renderSpineBitmap(cover: Bitmap, title: String, author: String, spineArgb: Int, music: Boolean = false): Bitmap {
     val w = 52
     val h = 560
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -903,7 +919,7 @@ private fun renderSpineBitmap(cover: Bitmap, title: String, author: String, spin
     }
     val baselineY = -(titlePaint.ascent() + titlePaint.descent()) * 0.5f
 
-    val cleanAuthor = cleanShelfAuthor(author, title)
+    val cleanAuthor = if (music) cleanMusicAuthor(author, title) else cleanShelfAuthor(author, title)
     val gap = if (cleanAuthor.isEmpty()) 0f else 18f
     val authorWidth = if (cleanAuthor.isEmpty()) 0f else authorPaint.measureText(cleanAuthor)
     var spineTitle = title
@@ -924,7 +940,7 @@ private fun renderSpineBitmap(cover: Bitmap, title: String, author: String, spin
 }
 
 
-private fun renderFallbackCoverBitmap(title: String, author: String, baseArgb: Int): Bitmap {
+private fun renderFallbackCoverBitmap(title: String, author: String, baseArgb: Int, music: Boolean = false): Bitmap {
     val side = 320
     val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bmp)
@@ -956,7 +972,7 @@ private fun renderFallbackCoverBitmap(title: String, author: String, baseArgb: I
     if (titleWidth > side * 0.82f && titleWidth > 0f) titlePaint.textSize *= (side * 0.82f) / titleWidth
     val clipped = title
     canvas.drawText(clipped, side * 0.5f, side * 0.78f, titlePaint)
-    val cleanAuthor = cleanShelfAuthor(author, title)
+    val cleanAuthor = if (music) cleanMusicAuthor(author, title) else cleanShelfAuthor(author, title)
     if (cleanAuthor.isNotEmpty()) {
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xAAFFFFFF.toInt()
@@ -972,15 +988,16 @@ private fun renderFallbackCoverBitmap(title: String, author: String, baseArgb: I
 
 private val albumFallbackCache = HashMap<String, AlbumTextures>()
 
-private fun defaultFallbackTextures(item: GdShelfItem): AlbumTextures {
-    val key = item.key
+private fun defaultFallbackTextures(item: GdShelfItem, music: Boolean = false): AlbumTextures {
+    val key = (if (music) "music:" else "") + item.key
     return synchronized(albumFallbackCache) {
         albumFallbackCache.getOrPut(key) {
             if (albumFallbackCache.size > 32) albumFallbackCache.clear()
             val color = albumSpineColor(item.key).toArgb()
             val title = albumReadableName(item.title, "未知专辑")
-            val cover = renderFallbackCoverBitmap(title, cleanShelfAuthor(item.author, title), color)
-            val spine = renderSpineBitmap(cover, title, cleanShelfAuthor(item.author, title), color)
+            val author = if (music) cleanMusicAuthor(item.author, title) else cleanShelfAuthor(item.author, title)
+            val cover = renderFallbackCoverBitmap(title, author, color, music)
+            val spine = renderSpineBitmap(cover, title, author, color, music)
             AlbumTextures(cover, spine, color)
         }
     }
@@ -1150,10 +1167,12 @@ private fun ExpandedAlbumFooter(
     editing: Boolean,
     onOpen: () -> Unit,
     onRemove: () -> Unit,
+    music: Boolean = false,
 ) {
     val title = albumReadableName(item.title, "未知专辑")
-    // 底部只留状态（如「未开始」），作者只在侧脊显示
-    val meta = shelfStatusOnly(item.meta, item.author, item.title)
+    // 底部只留状态（如「未开始」），作者只在侧脊显示；
+    // 音架底部大标题下标类型（歌曲/歌单·n首/专辑·n首），meta 原样显。
+    val meta = if (music) item.meta.trim() else shelfStatusOnly(item.meta, item.author, item.title)
 
     Column(
         Modifier
@@ -1287,6 +1306,7 @@ fun GdAlbumGallery(
     onBack: () -> Unit,
     onOpen: (GdShelfItem) -> Unit,
     onRemove: (GdShelfItem) -> Unit,
+    music: Boolean = false,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     SystemBarIconClaim(lightIcons = true)
@@ -1319,7 +1339,7 @@ fun GdAlbumGallery(
             if (items.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (allCount == 0) "专辑收藏架还是空的"
+                        text = if (allCount == 0) (if (music) "音架还是空的" else "专辑收藏架还是空的")
                         else "没有找到与「$query」匹配的收藏专辑。",
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 14.sp,
@@ -1369,7 +1389,9 @@ fun GdAlbumGallery(
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
-                            val sub = shelfStatusOnly(item.meta, item.author, item.title)
+                            val sub = if (music) listOf(cleanMusicAuthor(item.author, item.title), item.meta.trim())
+                                .filter { it.isNotBlank() }.joinToString(" · ")
+                            else shelfStatusOnly(item.meta, item.author, item.title)
                             if (sub.isNotBlank()) Text(
                                 sub, color = Color.White.copy(alpha = 0.5f),
                                 fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

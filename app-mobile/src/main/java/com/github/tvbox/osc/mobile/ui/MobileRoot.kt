@@ -566,7 +566,22 @@ fun MobileRoot() {
         // （写 pending 直达条目），没归类保持影视详情原样；插件没装时不拦截、走原详情。
         val assignedKind = com.github.tvbox.osc.mobile.data.assignments.SourceAssignments
             .kindOf(item.sourceKey)
-        if (assignedKind != null &&
+        // [音] 音乐源不进归类页签，但点条目直达 GD音乐歌曲列表，
+        // 点歌用 GD音乐播放页，不用原版横屏播放页；GD音乐没装走原详情。
+        if (assignedKind == null &&
+            com.github.tvbox.osc.mobile.data.assignments.SourceAssignments
+                .isMusicSource(item.sourceKey) &&
+            com.github.tvbox.osc.mobile.extension.MobileExtensions.registry
+                .page("gdmusic.page") != null
+        ) {
+            searchVm.pauseSearch()
+            com.github.tvbox.osc.mobile.data.assignments.SourceAssignments.putMusicPending(
+                item.sourceKey, item.id, item.name, item.pic,
+            )
+            extensionPage = "gdmusic.page"
+            navForward = true
+            page = Page.Extension
+        } else if (assignedKind != null &&
             com.github.tvbox.osc.mobile.extension.MobileExtensions.registry
                 .page(assignedKind.pluginPageId) != null
         ) {
