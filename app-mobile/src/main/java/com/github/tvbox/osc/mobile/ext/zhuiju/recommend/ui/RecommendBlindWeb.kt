@@ -139,6 +139,30 @@ internal fun BlindBoxWeb(
                 }
                 addJavascriptInterface(bridge, "BlindBridge")
                 webViewClient = object : WebViewClient() {
+                    // 豆瓣海报防盗链: 无 Referer 418 裂图(紫块), 拦截带豆瓣 Referer 拉图
+                    override fun shouldInterceptRequest(
+                        view: WebView,
+                        request: android.webkit.WebResourceRequest,
+                    ): android.webkit.WebResourceResponse? {
+                        val url = request.url.toString()
+                        if (!url.contains("doubanio.com")) return null
+                        return try {
+                            val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                            conn.setRequestProperty("Referer", "https://movie.douban.com/")
+                            conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+                            conn.connectTimeout = 8000
+                            conn.readTimeout = 8000
+                            if (conn.responseCode !in 200..299) null
+                            else android.webkit.WebResourceResponse(
+                                conn.contentType?.substringBefore(";") ?: "image/jpeg",
+                                null,
+                                conn.inputStream,
+                            )
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+
                     override fun onPageFinished(view: WebView, url: String?) {
                         pageReady = true
                         appliedLand = landscape
@@ -183,7 +207,6 @@ private fun blindHtml(landscape: Boolean): String = """
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="referrer" content="no-referrer">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{background:transparent;overflow:hidden}

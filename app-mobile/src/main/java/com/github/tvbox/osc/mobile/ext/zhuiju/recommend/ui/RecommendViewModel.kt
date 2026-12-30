@@ -78,7 +78,11 @@ class RecommendViewModel : ViewModel() {
             }
             val seen = HashSet<String>()
             blindPool = pages.flatMap { (label, page) ->
-                page?.items.orEmpty().filter { it.isMovie && seen.add(it.title) }.map { label to it }
+                page?.items.orEmpty().filter {
+                    // 盲盒只抽能直达 TMDB 详情的条目: 豆瓣未匹配条目走合成详情会白屏转圈
+                    it.isMovie && (it.tmdbId ?: 0) > 0 &&
+                        it.fullPosterPath.isNotEmpty() && seen.add(it.title)
+                }.map { label to it }
             }
         }
     }
