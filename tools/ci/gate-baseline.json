@@ -2,7 +2,7 @@
   "note": "上次发布状态基线; 发布成功后 CI 自动推进, 勿手改掩盖违规",
   "components": {
     "gdcomic": {
-      "version": "1.0.19",
+      "version": "1.0.22",
       "scopeHash": "b7eed44ab6b5db6cba28e2f58f2d8f392a47348902fc080ccc53bc5c54bee6c2",
       "files": 6
     },
@@ -17,7 +17,7 @@
       "files": 5
     },
     "gdshua": {
-      "version": "1.0.21",
+      "version": "1.0.22",
       "scopeHash": "0d993377adb1b663ed01f20443465e8d9e1e84e47e255d5a815280a0af1ec764",
       "files": 6
     },
@@ -57,26 +57,26 @@
       "files": 389
     },
     "zhuiju": {
-      "version": "1.0.15",
-      "scopeHash": "0175e688ed537fc0b6b785836f7dc71c235e23f80ae32649125b41b34cb512d7",
+      "version": "1.0.22",
+      "scopeHash": "f7637d9be34035930cbe6e388fe0f06f4138b0c7424f7009fc82e703ff972e43",
       "files": 44
     }
   },
   "catalog": {
     "host/universal": {
       "version": "1.0.77",
-      "sha256": "4849684612c85da1116c69455fe2f6bb2ef6e19eeab4d131476135edbb55e015",
+      "sha256": "2caf5760576cc5a35c672f5db47a7c9b46a2cf11d495204b8a518ad899988821",
       "size": 19570026
     },
     "ui/arm64-v8a": {
       "version": "1.0.85",
-      "sha256": "693aee200bb0e268b23a3db8a8fea282a9deda6ea41fb9340946e61099296ab3",
-      "size": 6948331
+      "sha256": "622c9efcd5a29a493c9343a597a64a53b02ee8b97334e079c6ec52792c1848eb",
+      "size": 6948338
     },
     "ui/armeabi-v7a": {
       "version": "1.0.85",
-      "sha256": "fb22cc3276518168a82c75b64a977fd6b8d7a7856f56eb6934c2c8d192557299",
-      "size": 6948019
+      "sha256": "dac9cdebe47b1b940b2c22728be888b016a0eb72c952a8e522af0fad03add3de",
+      "size": 6948011
     },
     "media3/arm64-v8a": {
       "version": "1.0.2",
@@ -139,14 +139,14 @@
       "size": 880048
     },
     "zhuiju/arm64-v8a": {
-      "version": "1.0.15",
-      "sha256": "54b1116b188ec186240b62a590e69dd765af4dc9f819f0df54809ea8644cb79c",
-      "size": 677470
+      "version": "1.0.22",
+      "sha256": "e4d65b7e52d8edc69a709be9c41d7c922eb975330c3484f25dff6bd7fc169343",
+      "size": 679615
     },
     "zhuiju/armeabi-v7a": {
-      "version": "1.0.15",
-      "sha256": "57335da3feaf744b672b8f9cff1a368ad92ca59c7e766e43524ff460fd78b223",
-      "size": 677471
+      "version": "1.0.22",
+      "sha256": "9c33997ba0c818c18637673045cfbdaa411f8ee9005d3fee8e448551cc47b7b0",
+      "size": 679614
     },
     "nodeprojects/arm64-v8a": {
       "version": "1.0.5",
@@ -169,13 +169,13 @@
       "size": 775565
     },
     "gdcomic/arm64-v8a": {
-      "version": "1.0.19",
-      "sha256": "c90030e9642fae01fec08c6e62a346ea04b752b75a092a43231ce72870d5039f",
-      "size": 113455
+      "version": "1.0.22",
+      "sha256": "dc493b4b0986f398ad82a8a9ad89a49a062cc4156707126538132c18f906c921",
+      "size": 113454
     },
     "gdcomic/armeabi-v7a": {
-      "version": "1.0.19",
-      "sha256": "610ada81e7332ecfbd0efea75dff7990716bd5bc4c357a4c20de1c5cae7eabe3",
+      "version": "1.0.22",
+      "sha256": "822052550cf4ad8d518ac0c3d57c4d3e6e4cbbbc225297e1f075d358d49b61fc",
       "size": 113456
     },
     "gdnovel/arm64-v8a": {
@@ -199,13 +199,13 @@
       "size": 79489
     },
     "gdshua/arm64-v8a": {
-      "version": "1.0.21",
-      "sha256": "194091e0aabc5a1e1cb3147ef43761e54214513a0fb25d82ce323a110f2705ae",
-      "size": 9936964
+      "version": "1.0.22",
+      "sha256": "de4ea4b4d8c042e989741a9feb34921e72a053a6b5840bce14c537a9fcfeca93",
+      "size": 9936963
     },
     "gdshua/armeabi-v7a": {
-      "version": "1.0.21",
-      "sha256": "4cc55e745b5b18440c46deeaa8d309a4f1a89525b92035f10e94204323ff90ae",
+      "version": "1.0.22",
+      "sha256": "9648cd55307bd9c9691f9f6a9166011594bb0cbfa2c651e8f6a058e16f6e8b81",
       "size": 9936965
     }
   },
