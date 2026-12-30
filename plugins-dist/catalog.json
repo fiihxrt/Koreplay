@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-30 19:30",
+  "updatedAt": "2026-12-31 00:07",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.77",
           "abi": "universal",
           "versionCode": 1006076,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.77-bb2a140fb5b8.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.77-ccf94d37903c.apk",
           "size": 19570026,
-          "sha256": "bb2a140fb5b8f914ca486094ce4156a3294372f69281e4154e4fe5c9f40bde47"
+          "sha256": "ccf94d37903c1ae20142dca0d075a2f0341252372803b6f604da81e01bdd3c2e"
         }
       ]
     },
@@ -29,17 +29,17 @@
         {
           "version": "1.0.85",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.85-70724e30a085.koreplugin",
-          "size": 6948434,
-          "sha256": "70724e30a0858da483b95d3aa3c595641ed2362f5c2e7bd5361efbc5eaf6e133",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.85-a8da583d0212.koreplugin",
+          "size": 6948480,
+          "sha256": "a8da583d02121fa1bdf8b6bc165f428cd4f8f8597f8e717cc78e6afb4549f00d",
           "minHostVersion": "1.0.77"
         },
         {
           "version": "1.0.85",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.85-7e8e15de2300.koreplugin",
-          "size": 6948119,
-          "sha256": "7e8e15de230026ddb35cffecbcfd7bdc640799b9c61d013727eee63150f5f858",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.85-3cb014d2ee39.koreplugin",
+          "size": 6948163,
+          "sha256": "3cb014d2ee39d6b5f87a2bd34fd40b33ff1cc41bda540aeb98ed180e78d879c8",
           "minHostVersion": "1.0.77"
         }
       ]
@@ -183,18 +183,18 @@
       "description": "追剧推荐、追更周历与剧评",
       "versions": [
         {
-          "version": "1.0.5",
+          "version": "1.0.11",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-arm64-v8a-1.0.5-dddc02d8ccd4.koreplugin",
-          "size": 636837,
-          "sha256": "dddc02d8ccd45b643fcc5c8276dcd525fbad571a33fec5ff43870f6269945e52"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-arm64-v8a-1.0.11-f4472ab7ea3b.koreplugin",
+          "size": 672921,
+          "sha256": "f4472ab7ea3b2a2699bc39cf580f06498f8e207ca3a3b1f99e291804180f416f"
         },
         {
-          "version": "1.0.5",
+          "version": "1.0.11",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-armeabi-v7a-1.0.5-cde9062bdf0c.koreplugin",
-          "size": 636838,
-          "sha256": "cde9062bdf0c08946d5cd3983bc8cb5f66030080a6e56611119b526855a76e82"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-armeabi-v7a-1.0.11-03974ec8bcdc.koreplugin",
+          "size": 672922,
+          "sha256": "03974ec8bcdc90b7eb7e6a5f93266068eab2e8de0721615315588e67f30760b9"
         }
       ]
     },
