@@ -58,7 +58,7 @@ import urllib.request
 
 MOBILE = "app-mobile/src/main/java/com/github/tvbox/osc/mobile"
 BASELINE = "tools/ci/gate-baseline.json"
-GD_EXTS = ("gdmusic", "gdcomic", "gdnovel", "gdting", "gdshua", "gdvpn")
+GD_EXTS = ("gdmusic", "gdcomic", "gdnovel", "gdting", "gdshua")  # gdvpn 2026-12-30 市场下架
 
 results = []  # (gate, status, detail) status: PASS/FAIL/WARN/SKIP
 

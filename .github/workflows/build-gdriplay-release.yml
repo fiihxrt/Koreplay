@@ -165,7 +165,8 @@ jobs:
                   manifest = json.loads(z.read('plugin.json').decode('utf-8'))
               pid = manifest['pluginId']
               # 汇璟功能已拆独立插件，2026-12-27 Kimura 令删市场推送（源码保留）
-              if pid == 'huijing':
+              # GD VPN 2026-12-30 Kimura 令市场下架（源码保留，已装不卸载）
+              if pid == 'huijing' or pid == 'gdvpn':
                   continue
               digest = hashlib.sha256(data).hexdigest()
               # Immutable content-hashed filename: a rebuild of the same
@@ -186,7 +187,7 @@ jobs:
                   'sha256': digest,
               }
               # 汇璟/GD音乐与本体同批升版，minHost 绑当前本体，先升本体再装插件
-              if pid in ('ui', 'gdmusic', 'gdcomic', 'gdnovel', 'gdting', 'gdshua', 'gdvpn'):
+              if pid in ('ui', 'gdmusic', 'gdcomic', 'gdnovel', 'gdting', 'gdshua'):
                   ver['minHostVersion'] = json.load(open('tools/plugin-api/versions.json'))['hostVersion']
               entry['versions'].append(ver)
           ordered = [entries[k] for k in names if k in entries] + \

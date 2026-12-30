@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-30 19:24",
+  "updatedAt": "2026-12-30 19:30",
   "entries": [
     {
       "id": "host",
@@ -336,30 +336,6 @@
           "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-armeabi-v7a-1.0.21-4cc55e745b5b.koreplugin",
           "size": 9936965,
           "sha256": "4cc55e745b5b18440c46deeaa8d309a4f1a89525b92035f10e94204323ff90ae",
-          "minHostVersion": "1.0.77"
-        }
-      ]
-    },
-    {
-      "id": "gdvpn",
-      "kind": "plugin",
-      "name": "GD VPN",
-      "description": "定版 HTML 转插件：订阅导入/节点测速/内部规则全局三模式/排除名单/网络检测，sing-box 官方 libbox 内核在本体",
-      "versions": [
-        {
-          "version": "1.0.9",
-          "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdvpn-arm64-v8a-1.0.9-d511f071da22.koreplugin",
-          "size": 38847,
-          "sha256": "d511f071da22777d8bdb29676a9cf1865e27016651c193a64b75aa51b27fde90",
-          "minHostVersion": "1.0.77"
-        },
-        {
-          "version": "1.0.9",
-          "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdvpn-armeabi-v7a-1.0.9-777eafd054e7.koreplugin",
-          "size": 38849,
-          "sha256": "777eafd054e731b23af2dacc2df17416b7b31fccab0e8ef5c17b45bd2cd7704d",
           "minHostVersion": "1.0.77"
         }
       ]
