@@ -1,7 +1,11 @@
 #coding=utf-8
 #!/usr/bin/python
 import os
+import socket
 import requests
+# py 站源请求没写 timeout 时默认无限等，会把进程内 Python 调用挂死，
+# 后续所有 py 内容请求排队超时、静默空列表，只能退出重进。给全局 socket 超时兜底。
+socket.setdefaulttimeout(20)
 from importlib.machinery import SourceFileLoader  ### 导入这个模块
 from urllib import parse
 import json
@@ -111,13 +115,33 @@ def downloadFile(name,url):
         print(name + ' =======================================> error')
         print(url)
 
+def _local_plugin_file(url):
+    """自定义站源本地 py 文件直读，不绕本地服务器下载。
+
+    catalog 里的 api 被改写成 http://127.0.0.1:<port>/file/<相对路径>，
+    本地服务端口变了/死了下载就失败，失败被吞后 spider 加载不出来。
+    认出本地形态且文件存在就直接用原文件。
+    """
+    rel = ''
+    if url.startswith('file://'):
+        rel = url.replace('file://', '')
+        return rel if os.path.exists(rel) else ''
+    if url.startswith('clan://localhost/'):
+        rel = url[len('clan://localhost/'):]
+    else:
+        parsed = parse.urlparse(url)
+        if parsed.hostname in ('127.0.0.1', 'localhost') and parsed.path.startswith('/file/'):
+            rel = parsed.path[len('/file/'):]
+    if not rel:
+        return ''
+    path = os.path.join('/storage/emulated/0', parse.unquote(rel))
+    return path if os.path.exists(path) else ''
+
 def downloadPlugin(basePath,url):
     createFile(basePath)
     name = url.split('/')[-1].split('.')[0]
-    pyName = ''
-    if url.startswith('file://'):
-        pyName = url.replace('file://','')
-    else:
+    pyName = _local_plugin_file(url)
+    if not pyName:
         pyName = basePath + name+'.py'
         downloadFile(pyName,url)
     sPath = gParam['SpiderPath']

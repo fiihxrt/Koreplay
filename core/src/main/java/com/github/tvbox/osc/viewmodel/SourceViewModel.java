@@ -325,30 +325,15 @@ public class SourceViewModel extends ViewModel {
             Runnable waitResponse = new Runnable() {
                 @Override
                 public void run() {
-                    ExecutorService executor = Executors.newSingleThreadExecutor();
-                    Future<String> future = executor.submit(new Callable<String>() {
+                    String sortJson = callSpiderJson(sourceBean, 30, new SpiderJsonCall() {
                         @Override
-                        public String call() throws Exception {
-                            Spider sp = ApiConfig.get().getCSP(sourceBean);
+                        public String run(Spider sp) throws Exception {
                             String json = sp.homeContent(true);
                             trace("sort", sourceBean, "原始返回 homeContent", json);
                             return json;
                         }
                     });
-                    String sortJson = null;
-                    try {
-                        sortJson = future.get(30, TimeUnit.SECONDS);
-                    } catch (TimeoutException e) {
-                        LOG.i("echo--getSort-timeout--" + sourceBean.getKey());
-                        e.printStackTrace();
-                        future.cancel(true);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    } catch (ExecutionException e) {
-                        Throwable cause = e.getCause();
-                        LOG.i("echo--getSort-error--" + sourceBean.getKey() + "--" + e.getClass().getSimpleName() + "--" + (cause != null ? cause.getClass().getSimpleName() + ":" + cause.getMessage() : e.getMessage()));
-                        e.printStackTrace();
-                    } finally {
+                    {
                         if (Thread.currentThread().isInterrupted()) {
                             // The owner canceled this request; do not publish a stale empty result.
                         } else if (sortJson != null) {
@@ -379,11 +364,6 @@ public class SourceViewModel extends ViewModel {
                         } else {
                             trace("sort", sourceBean, "结束", "result=null elapsedMs=" + (System.currentTimeMillis() - startedAt));
                             postSortResult(sourceKey, null);
-                        }
-                        try {
-                            executor.shutdownNow();
-                        } catch (Throwable th) {
-                            th.printStackTrace();
                         }
                     }
                 }
@@ -551,30 +531,14 @@ public class SourceViewModel extends ViewModel {
             Future<?> task = spThreadPool.submit(new Runnable() {
                 @Override
                 public void run() {
-                    ExecutorService executor = Executors.newSingleThreadExecutor();
-                    Future<String> future = executor.submit(new Callable<String>() {
-                        @Override
-                        public String call() throws Exception {
-                            Spider sp = ApiConfig.get().getCSP(homeSourceBean);
-                            return sp.categoryContent(sortData.id, page + "", true, sortData.filterSelect);
-                        }
-                    });
-                    String json = null;
-                    try {
-                        json = future.get(homeSourceBean.getPlayTimeoutSeconds(), TimeUnit.SECONDS);
-//                        LOG.i("echo-categoryContent:"+json);
-                    } catch (TimeoutException e) {
-                        LOG.i("echo--getList-timeout--" + homeSourceBean.getKey());
-                        e.printStackTrace();
-                        future.cancel(true);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    } catch (ExecutionException e) {
-                        Throwable cause = e.getCause();
-                        LOG.i("echo--getList-error--" + homeSourceBean.getKey() + "--" + e.getClass().getSimpleName() + "--" + (cause != null ? cause.getClass().getSimpleName() + ":" + cause.getMessage() : e.getMessage()));
-                        e.printStackTrace();
-                    } finally {
-                        executor.shutdownNow();
+                    String json = callSpiderJson(homeSourceBean, homeSourceBean.getPlayTimeoutSeconds(),
+                            new SpiderJsonCall() {
+                                @Override
+                                public String run(Spider sp) throws Exception {
+                                    return sp.categoryContent(sortData.id, page + "", true, sortData.filterSelect);
+                                }
+                            });
+                    {
                         if (Thread.currentThread().isInterrupted()) {
                             // The homepage request was canceled; do not publish a stale empty result.
                         } else if (json != null) {
@@ -711,21 +675,14 @@ public class SourceViewModel extends ViewModel {
             spThreadPool.execute(new Runnable() {
                 @Override
                 public void run() {
-                    ExecutorService executor = Executors.newSingleThreadExecutor();
-                    Future<String> future = executor.submit(new Callable<String>() {
-                        @Override
-                        public String call() throws Exception {
-                            Spider sp = ApiConfig.get().getCSP(sourceBean);
-                            return sp.categoryContent(id, String.valueOf(pg), true, extendParams);
-                        }
-                    });
-                    String json = null;
-                    try {
-                        json = future.get(sourceBean.getPlayTimeoutSeconds(), TimeUnit.SECONDS);
-                    } catch (Throwable ignored) {
-                        future.cancel(true);
-                    } finally {
-                        executor.shutdown();
+                    String json = callSpiderJson(sourceBean, sourceBean.getPlayTimeoutSeconds(),
+                            new SpiderJsonCall() {
+                                @Override
+                                public String run(Spider sp) throws Exception {
+                                    return sp.categoryContent(id, String.valueOf(pg), true, extendParams);
+                                }
+                            });
+                    {
                         if (json != null) {
                             trace("list", sourceBean, "原始返回 categoryContent", json);
                             json(listResult, json, sourceBean.getKey());
@@ -1600,6 +1557,70 @@ public class SourceViewModel extends ViewModel {
     /** Node 的 type 是服务端爬虫类型，所有 /spider/ 源都通过 NodeSpider 的 POST 协议调用。 */
     private static boolean usesSpider(SourceBean sourceBean) {
         return sourceBean != null && (sourceBean.getType() == 3 || ApiConfig.isNodeJsSource(sourceBean));
+    }
+
+    private interface SpiderJsonCall {
+        String run(Spider spider) throws Exception;
+    }
+
+    /** 自定义站源的本地 py/js 脚本源（内容通道是进程内 spider 单例缓存）。 */
+    private static boolean isLocalScriptSource(SourceBean sourceBean) {
+        if (sourceBean == null || sourceBean.getApi() == null) return false;
+        String api = sourceBean.getApi();
+        return api.contains(".py") || api.contains(".js");
+    }
+
+    private static boolean isEmptySpiderJson(String json) {
+        if (json == null) return true;
+        String trimmed = json.trim();
+        return trimmed.isEmpty() || "{}".equals(trimmed) || "[]".equals(trimmed);
+    }
+
+    /**
+     * 本地 py/js 内容请求自愈：spider 单例一旦坏掉（加载失败被缓存、调用挂住超时、
+     * 被 clear destroy 后残留），旧写法把失败吞成空结果，后续每次切换都拿到同一个
+     * 坏实例，站源名在、内容空，只能退出重进。失败/空结果时清掉 loader 缓存，
+     * 用全新 spider 重试一次；仍失败才返回空，日志留痕。
+     */
+    private String callSpiderJson(SourceBean sourceBean, int timeoutSeconds, SpiderJsonCall call) {
+        String json = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            ExecutorService executor = Executors.newSingleThreadExecutor();
+            Future<String> future = executor.submit(new Callable<String>() {
+                @Override
+                public String call() throws Exception {
+                    Spider spider = ApiConfig.get().getCSP(sourceBean);
+                    return call.run(spider);
+                }
+            });
+            try {
+                json = future.get(timeoutSeconds, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                future.cancel(true);
+                return null;
+            } catch (Throwable e) {
+                Throwable cause = e instanceof ExecutionException ? e.getCause() : null;
+                LOG.i("echo--spider-call-error--" + sourceBean.getKey() + "--attempt" + attempt
+                        + "--" + e.getClass().getSimpleName()
+                        + "--" + (cause != null ? cause.getClass().getSimpleName() + ":" + cause.getMessage() : e.getMessage()));
+                future.cancel(true);
+                json = null;
+            } finally {
+                executor.shutdownNow();
+            }
+            if (!isEmptySpiderJson(json)) return json;
+            if (attempt == 0 && isLocalScriptSource(sourceBean)
+                    && !Thread.currentThread().isInterrupted()) {
+                LOG.i("echo--spider-call-retry--" + sourceBean.getKey()
+                        + " 内容为空/失败，清 spider 缓存用新实例重试一次");
+                ApiConfig.get().clearLoader();
+                clearSortCache(sourceBean.getKey());
+                continue;
+            }
+            return json;
+        }
+        return json;
     }
 
     private boolean isPushFallback(String sourceKey, SourceBean sourceBean) {

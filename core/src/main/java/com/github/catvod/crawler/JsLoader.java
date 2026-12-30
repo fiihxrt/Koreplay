@@ -135,6 +135,16 @@ public class JsLoader {
             Spider sp = new JsSpider(key, api, classLoader);
             sp.siteKey = key;
             sp.init(App.getInstance(), ext);
+            // 脚本加载失败的实例不能进缓存：旧写法照样缓存，之后每次切换都拿到
+            // 这个死实例，站源名在、内容永远空，只能退出重进。不缓存，下次重试重建。
+            if (sp instanceof JsSpider && !((JsSpider) sp).isLoaded()) {
+                LOG.i("echo-getSpider-js-not-loaded " + key + " 不缓存坏实例");
+                try {
+                    sp.destroy();
+                } catch (Throwable ignored) {
+                }
+                return new SpiderNull();
+            }
             spiders.put(key, sp);
             return sp;
         } catch (Throwable th) {
