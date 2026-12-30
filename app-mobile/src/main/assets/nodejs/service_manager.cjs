@@ -8,6 +8,35 @@ const { Worker } = require('worker_threads');
 
 const services = new Map();
 const operations = new Map();
+// Keepalive: a spider worker that dies on its own (crash/killed, not an
+// explicit stop) is restarted in place with backoff, at most 3 times, so a
+// crash loop cannot eat battery. Explicit stops (user stop, switch rollback,
+// resident eviction, app shutdown) all arrive via /stop or terminateWorker
+// and set `stopping`, which suppresses the restart. The restart reuses the
+// same env (GD_PORT_OFFSET), so the package rebinds its fixed port group and
+// the engine's instance record stays valid. Delays/stable window are
+// env-overridable only for bench tests; production uses the defaults.
+const KEEPALIVE_DELAYS_MS = (process.env.GD_KEEPALIVE_DELAYS_MS || '5000,15000,45000')
+  .split(',').map((value) => Number.parseInt(value, 10)).filter((value) => value > 0);
+const KEEPALIVE_STABLE_MS = Number.parseInt(process.env.GD_KEEPALIVE_STABLE_MS || '60000', 10) || 60000;
+const restartState = new Map(); // id -> { attempts, timer, stableTimer }
+function keepaliveState(id) {
+  let state = restartState.get(id);
+  if (!state) {
+    state = { attempts: 0, timer: null, stableTimer: null };
+    restartState.set(id, state);
+  }
+  return state;
+}
+function cancelKeepalive(id, resetAttempts) {
+  const state = restartState.get(id);
+  if (!state) return;
+  if (state.timer) clearTimeout(state.timer);
+  if (state.stableTimer) clearTimeout(state.stableTimer);
+  state.timer = null;
+  state.stableTimer = null;
+  if (resetAttempts) state.attempts = 0;
+}
 function serializeService(id, action) {
   const previous = operations.get(id) || Promise.resolve();
   const next = previous.catch(() => {}).then(action);
@@ -88,6 +117,7 @@ function serviceStatus(id) {
     workingDir: service.workingDir,
     startedAt: service.startedAt || 0,
     lastError: service.lastError || '',
+    restartAttempts: restartState.get(id)?.attempts || 0,
   };
 }
 
@@ -99,6 +129,7 @@ function startWorker(id, scriptPath, workingDir, env) {
       status: 'starting',
       workingDir,
       scriptPath,
+      env: env || {},
       startedAt: Date.now(),
       lastError: '',
     };
@@ -133,6 +164,16 @@ function startWorker(id, scriptPath, workingDir, env) {
         service.status = 'running';
         service.lastError = '';
         console.log(`[ServiceManager] service ${id} listening on ${message.port}`);
+        // A restart counts as successful only after staying up a while;
+        // clearing on first port would let a crash-after-listen loop forever.
+        const state = keepaliveState(id);
+        if (state.stableTimer) clearTimeout(state.stableTimer);
+        state.stableTimer = setTimeout(() => {
+          state.stableTimer = null;
+          if (services.get(id) === service && service.status === 'running') {
+            state.attempts = 0;
+          }
+        }, KEEPALIVE_STABLE_MS);
         if (!settled) {
           settled = true;
           clearTimeout(timeout);
@@ -169,6 +210,38 @@ function startWorker(id, scriptPath, workingDir, env) {
         reject(new Error(service.lastError || `worker ${id} exited with code ${code}`));
       }
       service.port = 0;
+      // Keepalive: abnormal exit (not an explicit stop) restarts the same
+      // instance with backoff. terminateWorker sets `stopping` before any
+      // user stop / rollback / eviction / shutdown, so those never relaunch.
+      const state = keepaliveState(id);
+      if (state.stableTimer) {
+        clearTimeout(state.stableTimer);
+        state.stableTimer = null;
+      }
+      if (service.stopping) return;
+      if (state.attempts >= KEEPALIVE_DELAYS_MS.length) {
+        console.error(`[ServiceManager] keepalive ${id} giving up after ${state.attempts} restarts`);
+        service.status = 'error';
+        return;
+      }
+      const delay = KEEPALIVE_DELAYS_MS[state.attempts];
+      state.attempts += 1;
+      service.status = 'restarting';
+      console.log(`[ServiceManager] keepalive ${id} restart ${state.attempts}/${KEEPALIVE_DELAYS_MS.length} in ${delay}ms (wasRunning=${wasRunning})`);
+      state.timer = setTimeout(() => {
+        state.timer = null;
+        serializeService(id, async () => {
+          // An explicit start/stop in the meantime replaces or deletes the
+          // record; only relaunch the exact instance that died.
+          if (services.get(id) !== service || service.stopping) return;
+          console.log(`[ServiceManager] keepalive ${id} relaunching`);
+          try {
+            await startWorker(id, service.scriptPath, service.workingDir, service.env);
+          } catch (error) {
+            console.error(`[ServiceManager] keepalive ${id} relaunch failed:`, error.message);
+          }
+        });
+      }, delay);
     });
   });
 }
@@ -234,6 +307,8 @@ async function handleStart(req, res) {
   if (!id || !scriptPath || !workingDir) {
     return sendJson(res, 400, { success: false, error: 'Missing id/scriptPath/workingDir' });
   }
+  // Explicit start supersedes any pending keepalive restart.
+  cancelKeepalive(id, true);
   return serializeService(id, async () => {
   if (services.has(id)) {
     try {
@@ -262,6 +337,10 @@ async function handleStop(req, res) {
   }
   const { id } = body || {};
   if (!id) return sendJson(res, 400, { success: false, error: 'Missing id' });
+  // Explicit stop (user stop / switch rollback / resident eviction):
+  // cancel any pending keepalive restart so it never relaunches.
+  cancelKeepalive(id, true);
+  restartState.delete(id);
   return serializeService(id, async () => {
   if (!services.has(id)) return sendJson(res, 200, { success: true, id, status: 'not-running' });
   try {
@@ -342,6 +421,7 @@ controlServer.listen(0, '127.0.0.1', () => {
 
 async function shutdown(reason) {
   console.log(`[ServiceManager] shutting down (${reason})`);
+  for (const id of Array.from(restartState.keys())) cancelKeepalive(id, true);
   for (const id of Array.from(services.keys())) {
     try {
       await terminateWorker(id);
