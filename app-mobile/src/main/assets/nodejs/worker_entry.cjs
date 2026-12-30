@@ -37,6 +37,74 @@ if (env && typeof env === 'object') {
 // a stray host value can never send settings to another directory.
 process.env.NODE_PATH = workingDir;
 
+// --- default.db.json self-heal + atomic writes (Node 1.0.7) ---
+// The package db (node-json-db FileAdapter) writes by open("w") truncate
+// then writeFile: if the worker is terminated/killed mid-write (eviction,
+// keepalive relaunch, app kill) the file is left truncated and every later
+// start dies with "Can't Load Database" — restart cannot fix it.
+// 1) Preflight before the package loads: validate the db JSON; a corrupt
+//    file is renamed aside (kept, never deleted), restored from the last
+//    good .bak when available, else rebuilt as {} so the worker starts.
+//    Settings then re-sync from the shell profile / cloud backup login.
+// 2) Atomic writes: fs.promises.open(<db>, "w") is redirected to a temp
+//    file; close() renames it over the db and refreshes .bak. A kill at
+//    any point leaves either the old or the new complete file.
+(function healAndGuardDb() {
+  const dbPath = path.join(workingDir, 'default.db.json');
+  const bakPath = `${dbPath}.bak`;
+  const validJson = (p) => {
+    try {
+      const raw = fs.readFileSync(p, 'utf8');
+      if (!raw.trim()) return false;
+      JSON.parse(raw);
+      return true;
+    } catch (_) { return false; }
+  };
+  try {
+    if (fs.existsSync(dbPath) && !validJson(dbPath)) {
+      const aside = `${dbPath}.corrupt-${Date.now()}`;
+      fs.renameSync(dbPath, aside);
+      log(`db corrupt, moved aside to ${path.basename(aside)}`);
+      if (validJson(bakPath)) {
+        fs.copyFileSync(bakPath, dbPath);
+        log('db restored from last good backup');
+      } else {
+        fs.writeFileSync(dbPath, '{}', 'utf8');
+        log('db rebuilt empty; settings re-sync from profile/cloud backup');
+      }
+    } else if (fs.existsSync(dbPath) && !validJson(bakPath)) {
+      fs.copyFileSync(dbPath, bakPath);
+    }
+  } catch (error) {
+    log(`db preflight failed: ${error.message}`);
+  }
+  try {
+    const fsp = fs.promises;
+    const origOpen = fsp.open.bind(fsp);
+    let tmpSeq = 0;
+    fsp.open = async (target, flags, mode) => {
+      const resolved = typeof target === 'string' ? path.resolve(target) : '';
+      const isDbWrite = resolved === path.resolve(dbPath)
+        && typeof flags === 'string' && flags.startsWith('w');
+      if (!isDbWrite) return origOpen(target, flags, mode);
+      const tmpPath = `${dbPath}.tmp-${process.pid}-${++tmpSeq}`;
+      const handle = await origOpen(tmpPath, 'w', mode);
+      const origClose = handle.close.bind(handle);
+      let closed = false;
+      handle.close = async () => {
+        if (closed) return;
+        closed = true;
+        await origClose();
+        fs.renameSync(tmpPath, dbPath);
+        try { fs.copyFileSync(dbPath, bakPath); } catch (_) {}
+      };
+      return handle;
+    };
+  } catch (error) {
+    log(`db atomic-write guard failed: ${error.message}`);
+  }
+})();
+
 // Idle resident pause: up to 4 cat sources stay resident, but only the
 // current one should do background work (IPTV scraping, prefetch, periodic
 // refresh timers competing for CPU/memory made the active source slow).
