@@ -187,6 +187,26 @@ object NodeServiceManager {
             }
     }
 
+    /**
+     * 闲置常驻暂停/恢复：非当前常驻实例的后台定时器停住（数据保留内存，
+     * 切回瞬间恢复不重启），当前接口全速。播放/请求连接期间创建的定时器
+     * 在 worker 内豁免，切走不断播放。
+     */
+    suspend fun setServicePaused(id: String, paused: Boolean) {
+        if (controlPort <= 0) return
+        val body = JsonObject().apply { addProperty("id", id) }
+        val request = Request.Builder()
+            .url("$controlBase/${if (paused) "pause" else "resume"}")
+            .post(RequestBody.create(jsonMedia, body.toString()))
+            .build()
+        localClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw NodeServiceException("${if (paused) "暂停" else "恢复"} Node 服务失败：HTTP ${response.code()}")
+            }
+            Log.i(TAG, "${if (paused) "pause" else "resume"}Service $id -> ${response.code()}")
+        }
+    }
+
     /** 停止除 keepId 外的所有 Worker，清理切换接口时遗留的端口占用。 */
     suspend fun stopOtherServices(keepId: String) {
         listServices()

@@ -133,6 +133,7 @@ object NodeJsSpiderEngine : NodePlugin {
         var queueJob: Job? = null,
         val portOffset: Int = 0,
         var lastUsedAt: Long = System.currentTimeMillis(),
+        @Volatile var paused: Boolean = false,
         val initializedSources: MutableSet<String> = ConcurrentHashMap.newKeySet(),
         val sourceInitLocks: ConcurrentHashMap<String, Mutex> = ConcurrentHashMap(),
     )
@@ -247,6 +248,8 @@ object NodeJsSpiderEngine : NodePlugin {
     /** 切到普通接口时解除 Node 绑定，但让已启动的各 Node Worker 留在进程内。 */
     override suspend fun deactivateActive() = withContext(Dispatchers.IO) { lifecycleMutex.withLock {
         clearActiveBinding()
+        // 切到传统接口：常驻 worker 保留但后台活全暂停，切回瞬间恢复。
+        applyIdlePause(null)
         setState(NodePhase.Idle, step = "已停止", url = "", port = 0, siteCount = 0, error = null)
     } }
 
@@ -834,12 +837,40 @@ object NodeJsSpiderEngine : NodePlugin {
         if (configUrl == url) clearActiveBinding()
     }
 
+    private val pauseMutex = Mutex()
+
     private fun bindActive(instance: RunningInstance) {
         generation++
         configUrl = instance.url
         serverPort = instance.port
         currentConfig = instance.config
         runtimeDir = instance.dir
+        applyIdlePause(instance)
+    }
+
+    /**
+     * 闲置常驻暂停后台活：当前实例恢复全速，其余常驻实例后台定时器停住
+     * （数据保留内存，切回瞬间恢复不重启）。快速连切时以最后一次绑定为准。
+     */
+    private fun applyIdlePause(active: RunningInstance?) {
+        val gen = generation
+        scope.launch {
+            pauseMutex.withLock {
+                if (gen != generation) return@withLock
+                if (active != null && active.paused) {
+                    runCatching { NodeServiceManager.setServicePaused(active.serviceId, false) }
+                        .onSuccess { active.paused = false }
+                        .onFailure { Log.w(TAG, "resume idle resident failed: ${it.message}") }
+                }
+                runningInstances.values
+                    .filter { it !== active && !it.paused }
+                    .forEach { idle ->
+                        runCatching { NodeServiceManager.setServicePaused(idle.serviceId, true) }
+                            .onSuccess { idle.paused = true }
+                            .onFailure { Log.w(TAG, "pause idle resident failed: ${it.message}") }
+                    }
+            }
+        }
     }
 
     private fun clearActiveBinding() {

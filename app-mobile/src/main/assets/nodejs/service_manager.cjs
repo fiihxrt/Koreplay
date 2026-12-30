@@ -118,10 +118,11 @@ function serviceStatus(id) {
     startedAt: service.startedAt || 0,
     lastError: service.lastError || '',
     restartAttempts: restartState.get(id)?.attempts || 0,
+    paused: !!service.paused,
   };
 }
 
-function startWorker(id, scriptPath, workingDir, env) {
+function startWorker(id, scriptPath, workingDir, env, paused) {
   return new Promise((resolve, reject) => {
     const service = {
       worker: null,
@@ -132,6 +133,7 @@ function startWorker(id, scriptPath, workingDir, env) {
       env: env || {},
       startedAt: Date.now(),
       lastError: '',
+      paused: !!paused,
     };
     services.set(id, service);
     let settled = false;
@@ -164,6 +166,11 @@ function startWorker(id, scriptPath, workingDir, env) {
         service.status = 'running';
         service.lastError = '';
         console.log(`[ServiceManager] service ${id} listening on ${message.port}`);
+        // A keepalive relaunch of an idle resident goes straight back to
+        // paused background timers; only the current source runs full speed.
+        if (service.paused) {
+          try { worker.postMessage({ type: 'pause' }); } catch (_) {}
+        }
         // A restart counts as successful only after staying up a while;
         // clearing on first port would let a crash-after-listen loop forever.
         const state = keepaliveState(id);
@@ -179,6 +186,9 @@ function startWorker(id, scriptPath, workingDir, env) {
           clearTimeout(timeout);
           resolve(message.port);
         }
+      } else if (message.type === 'pause-state') {
+        service.paused = !!message.paused;
+        console.log(`[ServiceManager] ${id} ${message.paused ? 'paused' : 'resumed'} held=${message.held} tracked=${message.tracked}`);
       } else if (message.type === 'error') {
         service.lastError = String(message.message || 'worker error');
         console.error(`[Worker:${id}] ${service.lastError}`);
@@ -236,7 +246,7 @@ function startWorker(id, scriptPath, workingDir, env) {
           if (services.get(id) !== service || service.stopping) return;
           console.log(`[ServiceManager] keepalive ${id} relaunching`);
           try {
-            await startWorker(id, service.scriptPath, service.workingDir, service.env);
+            await startWorker(id, service.scriptPath, service.workingDir, service.env, service.paused);
           } catch (error) {
             console.error(`[ServiceManager] keepalive ${id} relaunch failed:`, error.message);
           }
@@ -353,6 +363,32 @@ async function handleStop(req, res) {
   });
 }
 
+// Idle resident pause/resume: only the current source runs background
+// timers full speed; switched-away residents hold their timers (data stays
+// in memory, switch-back resumes instantly without restart).
+async function handlePause(req, res, paused) {
+  let body;
+  try {
+    body = await readBody(req);
+  } catch (_) {
+    return sendJson(res, 400, { success: false, error: 'Invalid JSON body' });
+  }
+  const { id } = body || {};
+  if (!id) return sendJson(res, 400, { success: false, error: 'Missing id' });
+  const service = services.get(id);
+  if (!service || !service.worker || service.exited) {
+    return sendJson(res, 200, { success: true, id, status: 'not-running', paused });
+  }
+  service.paused = paused;
+  try {
+    service.worker.postMessage({ type: paused ? 'pause' : 'resume' });
+  } catch (error) {
+    return sendJson(res, 500, { success: false, error: error.message });
+  }
+  console.log(`[ServiceManager] ${paused ? 'pause' : 'resume'} idle resident ${id}`);
+  sendJson(res, 200, { success: true, id, paused });
+}
+
 function handleList(req, res) {
   const list = [];
   for (const id of services.keys()) list.push(serviceStatus(id));
@@ -397,6 +433,8 @@ const controlServer = http.createServer(async (req, res) => {
   try {
     if (method === 'POST' && parsed.pathname === '/start') return await handleStart(req, res);
     if (method === 'POST' && parsed.pathname === '/stop') return await handleStop(req, res);
+    if (method === 'POST' && parsed.pathname === '/pause') return await handlePause(req, res, true);
+    if (method === 'POST' && parsed.pathname === '/resume') return await handlePause(req, res, false);
     if (method === 'GET' && parsed.pathname === '/list') return handleList(req, res);
     if (method === 'GET' && parsed.pathname === '/status') return handleStatus(req, res, parsed.searchParams);
     if (method === 'GET' && parsed.pathname === '/logs') return handleLogs(req, res, parsed.searchParams);

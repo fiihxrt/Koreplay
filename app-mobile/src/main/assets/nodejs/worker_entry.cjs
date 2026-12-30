@@ -37,6 +37,139 @@ if (env && typeof env === 'object') {
 // a stray host value can never send settings to another directory.
 process.env.NODE_PATH = workingDir;
 
+// Idle resident pause: up to 4 cat sources stay resident, but only the
+// current one should do background work (IPTV scraping, prefetch, periodic
+// refresh timers competing for CPU/memory made the active source slow).
+// worker_threads has no native suspend, so package timers are intercepted:
+// on 'pause' every background timer is disarmed with its remaining time
+// kept, on 'resume' it re-arms where it left off — data stays in memory and
+// switching back is instant, no restart. Timers created while an inbound
+// connection is being served (spider call, playback pump/proxy) are exempt,
+// so switching away never stalls playback or an in-flight request.
+// Internal worker_entry timers use the originals and are never paused.
+const __origSetTimeout = global.setTimeout;
+const __origSetInterval = global.setInterval;
+const __origClearTimeout = global.clearTimeout;
+const __origClearInterval = global.clearInterval;
+const __origSetImmediate = global.setImmediate;
+let __paused = false;
+let __activeInbound = 0;
+const __timers = new Map();
+let __timerSeq = 0;
+
+function __armTimer(rec, delay) {
+  rec.due = Date.now() + delay;
+  if (rec.kind === 'interval' && delay === rec.delay) {
+    rec.handle = __origSetInterval(() => __fireTimer(rec), rec.delay);
+  } else {
+    rec.handle = __origSetTimeout(() => {
+      rec.handle = null;
+      __fireTimer(rec);
+      if (rec.kind === 'interval' && __timers.has(rec.id) && !__paused) {
+        __armTimer(rec, rec.delay);
+      }
+    }, delay);
+  }
+  if (rec.unrefed && rec.handle && typeof rec.handle.unref === 'function') rec.handle.unref();
+}
+
+function __fireTimer(rec) {
+  if (!__timers.has(rec.id)) return;
+  if (rec.kind === 'interval') {
+    rec.due = Date.now() + rec.delay;
+  } else {
+    __timers.delete(rec.id);
+  }
+  rec.callback(...rec.args);
+}
+
+function __makeTimer(kind, callback, delay, args) {
+  if (typeof callback !== 'function') {
+    // String callbacks (eval form) are not used by packages; pass through.
+    return kind === 'interval'
+      ? __origSetInterval(callback, delay, ...args)
+      : __origSetTimeout(callback, delay, ...args);
+  }
+  const rec = {
+    id: ++__timerSeq,
+    kind,
+    callback,
+    delay: Math.max(0, Number(delay) || 0),
+    args,
+    handle: null,
+    due: 0,
+    remaining: 0,
+    unrefed: false,
+    exempt: __activeInbound > 0,
+  };
+  rec.remaining = rec.delay;
+  __timers.set(rec.id, rec);
+  if (!__paused || rec.exempt) __armTimer(rec, rec.delay);
+  const fake = {
+    __koreplayTimerId: rec.id,
+    ref() { rec.unrefed = false; if (rec.handle && rec.handle.ref) rec.handle.ref(); return fake; },
+    unref() { rec.unrefed = true; if (rec.handle && rec.handle.unref) rec.handle.unref(); return fake; },
+    hasRef() { return !rec.unrefed; },
+    refresh() {
+      rec.remaining = rec.delay;
+      if (rec.handle) { __origClearTimeout(rec.handle); __origClearInterval(rec.handle); rec.handle = null; }
+      if (!__paused || rec.exempt) __armTimer(rec, rec.delay);
+      return fake;
+    },
+    [Symbol.toPrimitive]() { return rec.id; },
+  };
+  rec.fake = fake;
+  return fake;
+}
+
+function __clearTimer(fake) {
+  if (fake && typeof fake === 'object' && typeof fake.__koreplayTimerId === 'number') {
+    const rec = __timers.get(fake.__koreplayTimerId);
+    if (rec) {
+      if (rec.handle) { __origClearTimeout(rec.handle); __origClearInterval(rec.handle); }
+      __timers.delete(rec.id);
+    }
+    return;
+  }
+  __origClearTimeout(fake);
+  __origClearInterval(fake);
+}
+
+global.setTimeout = (callback, delay, ...args) => __makeTimer('timeout', callback, delay, args);
+global.setInterval = (callback, delay, ...args) => __makeTimer('interval', callback, delay, args);
+global.clearTimeout = __clearTimer;
+global.clearInterval = __clearTimer;
+if (typeof __origSetImmediate === 'function') {
+  global.setImmediate = (callback, ...args) => __makeTimer('timeout', callback, 0, args);
+  global.clearImmediate = __clearTimer;
+}
+
+function __setPaused(paused) {
+  if (__paused === paused) return;
+  __paused = paused;
+  globalThis.__koreplayPaused = paused;
+  let held = 0;
+  for (const rec of __timers.values()) {
+    if (rec.exempt) continue;
+    if (paused) {
+      if (rec.handle) {
+        rec.remaining = Math.max(0, rec.due - Date.now());
+        __origClearTimeout(rec.handle);
+        __origClearInterval(rec.handle);
+        rec.handle = null;
+        held++;
+      }
+    } else if (!rec.handle) {
+      __armTimer(rec, rec.remaining);
+      held++;
+    }
+  }
+  log(paused
+    ? `idle pause: held ${held} background timer(s), ${__timers.size} tracked`
+    : `idle resume: re-armed ${held} background timer(s), ${__timers.size} tracked`);
+  sendToParent({ type: 'pause-state', paused, held, tracked: __timers.size });
+}
+
 // Independent port group per resident cat source: GD_PORT_OFFSET shifts the
 // package's fixed ports (main/config/music/iptv/...) so up to 4 packages run
 // side by side without EADDRINUSE. Slot 0 keeps the original ports.
@@ -194,7 +327,7 @@ function finalizePort(port, source) {
   }
   portReported = true;
   if (listenErrorTimer) {
-    clearTimeout(listenErrorTimer);
+    __origClearTimeout(listenErrorTimer);
     listenErrorTimer = null;
     if (firstListenError) {
       log(`auxiliary listen failure ignored, main service is up: ${firstListenError.message}`);
@@ -202,11 +335,11 @@ function finalizePort(port, source) {
     }
   }
   if (fallbackListenTimer) {
-    clearTimeout(fallbackListenTimer);
+    __origClearTimeout(fallbackListenTimer);
     fallbackListenTimer = null;
   }
   if (portFilePollTimer) {
-    clearInterval(portFilePollTimer);
+    __origClearInterval(portFilePollTimer);
     portFilePollTimer = null;
   }
   recordObservedPort(port, source);
@@ -243,6 +376,19 @@ net.Server.prototype.listen = function patchedListen(...args) {
     }
   }
   const result = originalListen.apply(this, args);
+  // Timers created while serving an inbound connection (spider call,
+  // playback pump/proxy) are exempt from idle pause.
+  this.on('connection', (socket) => {
+    __activeInbound++;
+    let counted = true;
+    const done = () => {
+      if (!counted) return;
+      counted = false;
+      __activeInbound = Math.max(0, __activeInbound - 1);
+    };
+    socket.once('close', done);
+    socket.once('error', done);
+  });
   this.once('error', (error) => {
     if (portReported) return;
     // A package binds many fixed ports (main + music/iptv/singbox/...).
@@ -252,7 +398,7 @@ net.Server.prototype.listen = function patchedListen(...args) {
     log(`listen failed: ${error && error.message ? error.message : error}`);
     if (!firstListenError) firstListenError = error;
     if (listenErrorTimer) return;
-    listenErrorTimer = setTimeout(() => {
+    listenErrorTimer = __origSetTimeout(() => {
       listenErrorTimer = null;
       if (portReported) return;
       const failure = firstListenError || error;
@@ -272,10 +418,10 @@ net.Server.prototype.listen = function patchedListen(...args) {
       return;
     }
     if (tryReportPortFromFile('listen-file')) return;
-    if (fallbackListenTimer) clearTimeout(fallbackListenTimer);
+    if (fallbackListenTimer) __origClearTimeout(fallbackListenTimer);
     // Give the engine a moment to write the authoritative file; never buffer
     // startup longer than this.
-    fallbackListenTimer = setTimeout(() => {
+    fallbackListenTimer = __origSetTimeout(() => {
       if (tryReportPortFromFile('listen-fallback')) return;
       // A listen already failed (likely the main port, held by a stale
       // worker) and no authoritative port file appeared: this listener
@@ -313,9 +459,17 @@ if (portOffset > 0) {
 }
 
 // 50ms is enough: the file is written synchronously at listening.
-portFilePollTimer = setInterval(() => tryReportPortFromFile('port-file'), 50);
+portFilePollTimer = __origSetInterval(() => tryReportPortFromFile('port-file'), 50);
 
 parentPort.on('message', (message) => {
+  if (message && message.type === 'pause') {
+    __setPaused(true);
+    return;
+  }
+  if (message && message.type === 'resume') {
+    __setPaused(false);
+    return;
+  }
   if (message && message.type === 'shutdown') {
     log('shutdown requested');
     if (typeof globalThis.__koreplayShutdown === 'function') {
