@@ -54,18 +54,14 @@ internal object ProjectRuntimeFiles {
         val shell = File(bin, "npm-shell")
         writeIfChanged(shell, ("#!/system/bin/sh\nexec \"\$KOREPLAY_NODE_RUNNER\" ${shellQuote(shellAdapter.absolutePath)} \"\$@\"\n").toByteArray())
         check(shell.setExecutable(true, true) || shell.canExecute()) { "无法设置 npm shell 的执行权限" }
-        val npmDigest = runCatching {
-            context.assets.open("nodejs/npm.tgz").use { stream ->
-                val digest = MessageDigest.getInstance("SHA-256")
-                val block = ByteArray(64 * 1024)
-                while (true) {
-                    val size = stream.read(block)
-                    if (size < 0) break
-                    digest.update(block, 0, size)
-                }
-                digest.digest().joinToString("") { "%02x".format(it) }
-            }
-        }.getOrElse {
+        val npmBytes = runCatching {
+            context.assets.open("nodejs/npm.tgz").use { it.readBytes() }
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: NodeServiceManager.recoverAssetBytes(context, "nodejs/npm.tgz")
+        val npmDigest = npmBytes?.let { bytes ->
+            MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+        } ?: run {
             // 资产一时读不到（运行中更新插件未重启）时复用已解压完整的 npm，
             // 没有可用副本才报人话错误，不甩原始路径。
             root.listFiles { file -> file.isDirectory && file.name.startsWith("npm-") }
@@ -80,8 +76,10 @@ internal object ProjectRuntimeFiles {
             if (staging.exists()) check(staging.deleteRecursively()) { "无法清理 npm 临时目录" }
             check(staging.mkdirs()) { "无法创建 npm 临时目录" }
             try {
-                context.assets.open("nodejs/npm.tgz").use { source ->
-                    GZIPInputStream(source).use { unpackTar(it, staging) }
+                val source = npmBytes?.inputStream()
+                    ?: context.assets.open("nodejs/npm.tgz")
+                source.use {
+                    GZIPInputStream(it).use { unpackTar(it, staging) }
                 }
                 check(File(staging, "package/bin/npm-cli.js").isFile) { "内置 npm 安装包缺少 npm-cli.js" }
                 File(staging, ".complete").writeText(npmDigest)
@@ -114,11 +112,15 @@ internal object ProjectRuntimeFiles {
         return file
     }
 
-    /** 与 NodeServiceManager.copyAssetIfChanged 同口径：资产读不到时保留已有副本。 */
+    /** 与 NodeServiceManager.copyAssetIfChanged 同口径：资产读不到时保留已有副本，
+     *  没有副本时重挂/直读磁盘插件 asset pack 恢复。 */
     private fun copyAsset(context: Context, assetPath: String, target: File) {
-        val bytes = NodeServiceManager.readAssetOrKeepExisting(assetPath, target) {
-            context.assets.open(assetPath).use { it.readBytes() }
-        } ?: return
+        val bytes = NodeServiceManager.readAssetOrKeepExisting(
+            assetPath,
+            target,
+            { context.assets.open(assetPath).use { it.readBytes() } },
+            { NodeServiceManager.recoverAssetBytes(context, assetPath) },
+        ) ?: return
         writeIfChanged(target, bytes)
     }
 

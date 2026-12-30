@@ -7,6 +7,7 @@ import com.google.gson.JsonParser
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,6 +27,9 @@ object NodeServiceManager {
     /** 管理端口文件轮询（50ms × 300 = 15s） */
     private const val MANAGER_PORT_ATTEMPTS = 300
     private const val POLL_MS = 50L
+
+    /** 直读 pack 条目的大小上限（npm.tgz 约 2.7MB，留足余量防异常条目撑内存） */
+    private const val MAX_RECOVERED_ASSET_BYTES = 64L * 1024 * 1024
 
     data class ServiceInfo(
         val id: String,
@@ -272,23 +276,93 @@ object NodeServiceManager {
     }
 
     /**
-     * 读插件资产；读不到时若目标已有非空副本则返回 null 表示保留副本继续，
-     * 不让一次资产挂载失效打失败接口切换（运行中更新插件未重启时旧 asset
-     * pack 已被替换，assets.open 会抛 FileNotFoundException，message 只有路径）。
-     * 没有副本可用才抛人话错误。
+     * 读插件资产，兜底链：assets.open → 已有非空副本（返回 null 表示保留副本）
+     * → [recoverAsset] 重挂当前插件 asset pack 重试 / 直读磁盘 pack 条目。
+     * 运行中更新插件未重启时启动时挂载的 asset pack 失效，assets.open 会抛
+     * FileNotFoundException（message 只有路径）；新实例目录没有已有副本时
+     * 靠 recover 兜住，不让一次挂载失效打失败接口切换。全落空才抛人话错误。
      */
-    internal fun readAssetOrKeepExisting(assetPath: String, target: File, openAsset: () -> ByteArray): ByteArray? {
+    internal fun readAssetOrKeepExisting(
+        assetPath: String,
+        target: File,
+        openAsset: () -> ByteArray,
+        recoverAsset: (() -> ByteArray?)? = null,
+    ): ByteArray? {
         val bytes = runCatching { openAsset() }.getOrNull()
         if (bytes != null && bytes.isNotEmpty()) return bytes
         if (target.isFile && target.length() > 0) return null
+        val recovered = recoverAsset?.let { runCatching { it() }.getOrNull() }
+        if (recovered != null && recovered.isNotEmpty()) return recovered
         throw NodeServiceException("Node 运行时插件文件读不到，请重启应用后再切接口")
+    }
+
+    /**
+     * 资产挂载失效时的恢复读取：先把磁盘上当前已安装插件的 asset pack
+     * 重新 addAssetPath 挂到 Application AssetManager 上重试 open（启动时
+     * CapabilityBootstrap.mountAssets 只挂一次，运行中更新插件后挂载指向
+     * 旧 pack）；仍读不到就直接从 pack 文件（zip）里读 assets/<path> 条目，
+     * 不依赖 AssetManager。pack 位置与 bootstrap 的启动缓存一致：
+     * noBackupFilesDir/capabilities/plugin-v2/cache/<插件>-<abi>/assets.zip。
+     */
+    fun recoverAssetBytes(context: Context, assetPath: String): ByteArray? {
+        val appContext = context.applicationContext
+        val packs = assetPackFiles(appContext)
+        if (packs.isEmpty()) return null
+        remountAssetPacks(appContext, packs)
+        runCatching { appContext.assets.open(assetPath).use { it.readBytes() } }
+            .getOrNull()?.takeIf { it.isNotEmpty() }?.let {
+                Log.w(TAG, "asset $assetPath recovered by remounting plugin asset pack")
+                return it
+            }
+        return readAssetFromPacks(packs, assetPath)?.also {
+            Log.w(TAG, "asset $assetPath recovered from on-disk plugin asset pack (${it.size} bytes)")
+        }
+    }
+
+    /** 磁盘上已安装插件的 asset pack，node 插件优先（nodejs/* 资产只在它里面）。 */
+    internal fun assetPackFiles(context: Context): List<File> {
+        val cacheRoot = File(context.noBackupFilesDir, "capabilities/plugin-v2/cache")
+        val packs = cacheRoot.listFiles { file -> file.isDirectory }
+            ?.map { File(it, "assets.zip") }
+            ?.filter { it.isFile && it.length() > 0 }
+            .orEmpty()
+        return packs.sortedWith(compareBy({ !it.parentFile.name.startsWith("node-") }, { it.parentFile.name }))
+    }
+
+    private fun remountAssetPacks(context: Context, packs: List<File>) {
+        val addPath = runCatching {
+            android.content.res.AssetManager::class.java.getMethod("addAssetPath", String::class.java)
+        }.getOrNull() ?: return
+        for (pack in packs) {
+            runCatching { addPath.invoke(context.assets, pack.absolutePath) }
+                .onFailure { Log.w(TAG, "remount asset pack failed ${pack.parentFile.name}: ${it.message}") }
+        }
+    }
+
+    /** 直接从 asset pack（zip）读条目，绕开失效的 AssetManager 挂载。 */
+    internal fun readAssetFromPacks(packs: List<File>, assetPath: String): ByteArray? {
+        for (pack in packs) {
+            val bytes = runCatching {
+                ZipFile(pack).use { zip ->
+                    val entry = zip.getEntry("assets/$assetPath") ?: zip.getEntry(assetPath)
+                        ?: return@use null
+                    if (entry.size > MAX_RECOVERED_ASSET_BYTES) return@use null
+                    zip.getInputStream(entry).use { it.readBytes() }
+                }
+            }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) return bytes
+        }
+        return null
     }
 
     /** 资产只在内容变化时写盘 */
     fun copyAssetIfChanged(context: Context, assetPath: String, target: File) {
-        val bytes = readAssetOrKeepExisting(assetPath, target) {
-            context.applicationContext.assets.open(assetPath).use { it.readBytes() }
-        }
+        val bytes = readAssetOrKeepExisting(
+            assetPath,
+            target,
+            { context.applicationContext.assets.open(assetPath).use { it.readBytes() } },
+            { recoverAssetBytes(context, assetPath) },
+        )
         if (bytes == null) {
             Log.w(TAG, "asset $assetPath unreadable, keeping existing ${target.name} (${target.length()} bytes)")
             return

@@ -9,6 +9,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class NodeServiceManagerAssetTest {
 
@@ -47,6 +49,50 @@ class NodeServiceManagerAssetTest {
         } catch (error: NodeServiceException) {
             assertEquals("Node 运行时插件文件读不到，请重启应用后再切接口", error.message)
         }
+    }
+
+    @Test
+    fun assetUnreadableWithoutCopyRecoversFromPack() {
+        // 新实例目录无已有副本、挂载失效：靠恢复读取（重挂/直读 pack）兜住
+        val target = File(temp.root, "run-bundle.cjs")
+        val bytes = NodeServiceManager.readAssetOrKeepExisting(
+            "nodejs/run-bundle.cjs",
+            target,
+            { unreadable() },
+            { "recovered".toByteArray() },
+        )
+        assertArrayEquals("recovered".toByteArray(), bytes)
+    }
+
+    @Test
+    fun assetUnreadableAndRecoveryFailsThrowsHumanError() {
+        val target = File(temp.root, "run-bundle.cjs")
+        try {
+            NodeServiceManager.readAssetOrKeepExisting(
+                "nodejs/run-bundle.cjs",
+                target,
+                { unreadable() },
+                { null },
+            )
+            fail("expected NodeServiceException")
+        } catch (error: NodeServiceException) {
+            assertEquals("Node 运行时插件文件读不到，请重启应用后再切接口", error.message)
+        }
+    }
+
+    @Test
+    fun readAssetFromPacksReadsEntryDirectly() {
+        val packDir = File(temp.root, "node-arm64-v8a").apply { mkdirs() }
+        val pack = File(packDir, "assets.zip")
+        ZipOutputStream(pack.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("assets/nodejs/run-bundle.cjs"))
+            zip.write("bundle-bytes".toByteArray())
+            zip.closeEntry()
+        }
+        val bytes = NodeServiceManager.readAssetFromPacks(listOf(pack), "nodejs/run-bundle.cjs")
+        assertArrayEquals("bundle-bytes".toByteArray(), bytes)
+        assertNull(NodeServiceManager.readAssetFromPacks(listOf(pack), "nodejs/missing.cjs"))
+        assertNull(NodeServiceManager.readAssetFromPacks(emptyList(), "nodejs/run-bundle.cjs"))
     }
 
     @Test
