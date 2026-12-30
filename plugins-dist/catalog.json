@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-30 12:57",
+  "updatedAt": "2026-12-30 13:13",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.76",
           "abi": "universal",
           "versionCode": 1006075,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.76-52332614404b.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.76-5d507c67f48d.apk",
           "size": 19570026,
-          "sha256": "52332614404bd9eb4c87ce31ecba70b41edc8f9adedae875e8204d2fdceb1cf7"
+          "sha256": "5d507c67f48d69d4d96d0ea3bccae590d4171d71c931220bea39b600d823114f"
         }
       ]
     },
@@ -29,17 +29,17 @@
         {
           "version": "1.0.82",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.82-442bc64d8e8d.koreplugin",
-          "size": 6948144,
-          "sha256": "442bc64d8e8df6bc54f93facc44a39f97c4c2f1ba1aa4a59686285169ce177ef",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.82-b3a31b399ea6.koreplugin",
+          "size": 6948188,
+          "sha256": "b3a31b399ea6f479baa8ea916d4d43ddf399730b6426244949a1730fa7056790",
           "minHostVersion": "1.0.76"
         },
         {
           "version": "1.0.82",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.82-3eea499b00d9.koreplugin",
-          "size": 6947824,
-          "sha256": "3eea499b00d975d978a3968208a9ba441a1430850cfefff5f30c71f32b638531",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.82-2140991dbcc7.koreplugin",
+          "size": 6947873,
+          "sha256": "2140991dbcc7aca681d23e696da4d7063fae94df87a6bda8413e021603a55ed0",
           "minHostVersion": "1.0.76"
         }
       ]
@@ -95,18 +95,18 @@
       "description": "Node.js 扩展与服务，猫源 zip 靠它跑",
       "versions": [
         {
-          "version": "1.0.4",
+          "version": "1.0.5",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/node-arm64-v8a-1.0.4-6906dd4a9d7d.koreplugin",
-          "size": 37257901,
-          "sha256": "6906dd4a9d7d8f8a352bdb1dd33b982d8efafb3073594b60b1ed3ee843f1cadb"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/node-arm64-v8a-1.0.5-cae771b922da.koreplugin",
+          "size": 37259077,
+          "sha256": "cae771b922da614f8b3769e265a48696608083cbe3d9557a62b53c0388450786"
         },
         {
-          "version": "1.0.4",
+          "version": "1.0.5",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/node-armeabi-v7a-1.0.4-b403f25ae498.koreplugin",
-          "size": 36284896,
-          "sha256": "b403f25ae49891a73283a4ff4bf5430819d862cddc8d30d062f832cafc040b19"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/node-armeabi-v7a-1.0.5-8bea10176025.koreplugin",
+          "size": 36286068,
+          "sha256": "8bea10176025d649777d53fe3e15ca2ca0d568733ed7bb64f3632681215d1009"
         }
       ]
     },
