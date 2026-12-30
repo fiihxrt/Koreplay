@@ -366,26 +366,7 @@ internal fun NewDramaSection(
                             )
                         }
                     }
-                    Spacer(Modifier.height(11.dp))
-                    Text(deck.title, modifier = Modifier.padding(horizontal = 2.dp), color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                    val leader = items.firstOrNull()
-                    if (leader != null) {
-                        Spacer(Modifier.height(3.dp))
-                        Row {
-                            Text(
-                                leader.title, color = c.textMuted, fontSize = 12.5.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            val score = scoreText(leader)
-                            if (score.isNotBlank()) {
-                                Text(
-                                    " · $score", color = Color(0xFFF5A623), fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold, maxLines = 1,
-                                )
-                            }
-                        }
-                    }
+                    // Kimura 22:50: 卡下组名/小字去掉, 只留卡本身; 点卡网格标题仍显组名
                 }
             }
         }
