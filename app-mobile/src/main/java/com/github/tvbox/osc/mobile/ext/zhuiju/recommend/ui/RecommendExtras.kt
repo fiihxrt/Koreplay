@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -280,6 +281,9 @@ private fun MoodMarqueeRow(
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(0.dp))) {
         Row(
             modifier = Modifier
+                // 定版 .mood-line{width:max-content} 等价: 轨道按内容宽不受屏幕约束,
+                // 否则 Row 被 maxWidth 压住, 右边标签被挤成窄条 (2026-12-30 真机)
+                .wrapContentWidth(Alignment.Start, unbounded = true)
                 .graphicsLayer {
                     translationX = if (reverse) startPx - copyWidthPx + offsetPx
                     else startPx - offsetPx
@@ -292,7 +296,8 @@ private fun MoodMarqueeRow(
                     val on = selected == mood.name
                     val grad = moodGradients[mood.name]
                     Box(
-                        Modifier.height(42.dp)
+                        // 定版 .tag{flex:0 0 auto} 等价: 标签不收缩
+                        Modifier.wrapContentWidth().height(42.dp)
                             .clip(RoundedCornerShape(13.dp))
                             .background(
                                 if (grad != null) Brush.linearGradient(
