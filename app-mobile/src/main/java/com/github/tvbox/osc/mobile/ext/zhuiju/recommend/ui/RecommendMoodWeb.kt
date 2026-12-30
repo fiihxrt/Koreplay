@@ -39,7 +39,8 @@ internal fun MoodWeb(
     onSelectMood: (String) -> Unit,
     onOpen: (RecommendItem) -> Unit,
 ) {
-    var heightDp by remember { mutableFloatStateOf(190f) }
+    var heightDp by remember { mutableFloatStateOf(if (landscape) 150f else 190f) }
+    var appliedLand by remember { mutableStateOf<Boolean?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var pageReady by remember { mutableStateOf(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -59,7 +60,9 @@ internal fun MoodWeb(
 
             @JavascriptInterface
             fun height(px: Float) {
-                if (px > 0f) mainHandler.post { heightDp = px }
+                if (px > 0f) mainHandler.post {
+                    if (kotlin.math.abs(px - heightDp) > 1.5f) heightDp = px
+                }
             }
         }
     }
@@ -120,6 +123,7 @@ internal fun MoodWeb(
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
                         pageReady = true
+                        appliedLand = landscape
                         pushData()
                     }
                 }
@@ -135,6 +139,10 @@ internal fun MoodWeb(
         },
         update = { view ->
             if (webView !== view) webView = view
+            if (pageReady && appliedLand != landscape) {
+                appliedLand = landscape
+                view.evaluateJavascript("window.setLand($landscape)", null)
+            }
         },
         onRelease = { view ->
             view.removeJavascriptInterface("MoodBridge")
@@ -196,7 +204,7 @@ section{margin-top:26px}
 .swap .item{animation:pop .4s ease both}
 @keyframes pop{from{opacity:0;transform:translateY(14px) scale(.94)}to{opacity:1;transform:none}}
 </style></head><body>
-<section>
+<section id="moodSec">
 <div class="sec-head"><h2>心情选影</h2></div>
 <p class="sec-sub">以心情为引，寻一部共鸣</p>
 <div class="mood-tags" id="moodTags"></div>
@@ -220,7 +228,15 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function tagBtn(m){return '<button class="tag" data-mood="'+m.name+'" style="background:'+m.c+'">'+m.name+'</button>';}
 function moodLine(list,rev){var half='';for(var i=0;i<3;i++)half+=list.map(tagBtn).join('');return '<div class="mood-line'+(rev?' rev':'')+'">'+half+half+'</div>';}
 var LANDSCAPE=${if (landscape) "true" else "false"};
-document.getElementById('moodTags').innerHTML=LANDSCAPE?moodLine(moods,false):moodLine(moods.slice(0,5),false)+moodLine(moods.slice(5),true);
+function buildTags(){
+ document.getElementById('moodTags').innerHTML=LANDSCAPE?moodLine(moods,false):moodLine(moods.slice(0,5),false)+moodLine(moods.slice(5),true);
+ document.querySelectorAll('.tag').forEach(function(b){
+  b.classList.toggle('on',b.dataset.mood===currentMood);
+  b.addEventListener('click',function(){pickMood(b.dataset.mood);});
+ });
+}
+buildTags();
+window.setLand=function(l){if(LANDSCAPE===!!l)return;LANDSCAPE=!!l;buildTags();reportHeight();};
 (function(){var box=document.getElementById('moodTags'),timer=null;
  function pause(){clearTimeout(timer);box.classList.add('paused');}
  function resume(){clearTimeout(timer);timer=setTimeout(function(){box.classList.remove('paused');},350);}
@@ -231,7 +247,12 @@ document.getElementById('moodTags').innerHTML=LANDSCAPE?moodLine(moods,false):mo
  box.addEventListener('pointerup',resume);
  box.addEventListener('pointercancel',resume);
 })();
-function reportHeight(){if(window.MoodBridge)MoodBridge.height(document.body.scrollHeight);}
+var lastH=0;
+function reportHeight(){
+ /* 量 section 实高+上边距, 不用 body.scrollHeight 防高度回报循环抖动 */
+ var h=document.getElementById('moodSec').offsetHeight+26;
+ if(Math.abs(h-lastH)>1){lastH=h;if(window.MoodBridge)MoodBridge.height(h);}
+}
 function renderMood(){
  var note=document.getElementById('moodNote'),row=document.getElementById('moodRow');
  if(!currentMood){note.className='mood-note';row.className='row mood-row';row.innerHTML='';reportHeight();return;}
@@ -253,9 +274,8 @@ function pickMood(name){
  if(currentMood&&window.MoodBridge)MoodBridge.pick(currentMood);
  renderMood();
 }
-document.querySelectorAll('.tag').forEach(function(b){b.addEventListener('click',function(){pickMood(b.dataset.mood);});});
 window.setMoodData=function(data){moodFilms=data||{};renderMood();};
-new ResizeObserver(reportHeight).observe(document.body);
+new ResizeObserver(reportHeight).observe(document.getElementById('moodSec'));
 reportHeight();
 </script></body></html>
 """.trimIndent()

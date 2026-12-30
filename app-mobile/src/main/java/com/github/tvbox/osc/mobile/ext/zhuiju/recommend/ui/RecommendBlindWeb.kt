@@ -42,7 +42,8 @@ internal fun BlindBoxWeb(
     landscape: Boolean,
     onOpen: (RecommendItem) -> Unit,
 ) {
-    var heightDp by remember { mutableFloatStateOf(272f) }
+    var heightDp by remember { mutableFloatStateOf(if (landscape) 204f else 288f) }
+    var appliedLand by remember { mutableStateOf<Boolean?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var pageReady by remember { mutableStateOf(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -63,7 +64,10 @@ internal fun BlindBoxWeb(
 
             @JavascriptInterface
             fun height(px: Float) {
-                if (px > 0f) mainHandler.post { heightDp = px }
+                // 只收元素实高且变化>1.5dp 才改, 防高度回报循环抖动
+                if (px > 0f) mainHandler.post {
+                    if (kotlin.math.abs(px - heightDp) > 1.5f) heightDp = px
+                }
             }
         }
     }
@@ -137,6 +141,7 @@ internal fun BlindBoxWeb(
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
                         pageReady = true
+                        appliedLand = landscape
                         pushData()
                     }
                 }
@@ -152,6 +157,11 @@ internal fun BlindBoxWeb(
         },
         update = { view ->
             if (webView !== view) webView = view
+            // 横竖切换只切一次 class 重算高度, 不重建 WebView 不丢结果
+            if (pageReady && appliedLand != landscape) {
+                appliedLand = landscape
+                view.evaluateJavascript("window.setLand($landscape)", null)
+            }
         },
         onRelease = { view ->
             view.removeJavascriptInterface("BlindBridge")
@@ -182,9 +192,9 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;paddin
 .poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .poster .pt{position:absolute;left:10px;right:8px;bottom:9px;font-weight:800;line-height:1.25;text-shadow:0 2px 10px rgba(0,0,0,.55)}
 .poster .py{position:absolute;left:10px;top:8px;font-size:10px;font-weight:700;letter-spacing:1px;opacity:.85;text-shadow:0 1px 6px rgba(0,0,0,.6)}
-.blind{margin:0 14px;border-radius:22px;padding:18px 18px 16px;color:#fff;position:relative;overflow:hidden;background:linear-gradient(120deg,#7b1e8f 0%,#c21847 42%,#f0342c 72%,#ff7a1a 100%);box-shadow:0 14px 30px rgba(214,40,60,.32)}
+.blind{margin:0 14px;border-radius:22px;padding:30px 18px 16px;color:#fff;position:relative;overflow:hidden;background:linear-gradient(120deg,#7b1e8f 0%,#c21847 42%,#f0342c 72%,#ff7a1a 100%);box-shadow:0 14px 30px rgba(214,40,60,.32)}
 .blind::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 88% 0%,rgba(255,255,255,.28),transparent 42%)}
-.fan{display:flex;justify-content:center;height:118px;position:relative;z-index:1}
+.fan{display:flex;justify-content:center;height:118px;margin-top:4px;position:relative;z-index:1}
 .fan .poster{width:74px;height:104px;border-radius:9px;margin:0 -9px;transform-origin:50% 130%;box-shadow:0 10px 22px rgba(60,0,20,.45);border:2px solid rgba(255,255,255,.35)}
 .fan .poster .pt{font-size:11px;left:6px;bottom:6px}
 .fan .f1{transform:rotate(-17deg) translateY(12px)}
@@ -230,15 +240,13 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;paddin
 .blind-result .rs b{color:#ffd76a}
 .blind-tag{display:inline-block;background:rgba(255,215,106,.92);color:#7a2b00;font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 8px;margin-left:7px;vertical-align:2px}
 .watch-btn{margin-left:auto;flex:0 0 auto;background:#fff;color:#d81f3c;border:0;border-radius:999px;font-size:13px;font-weight:800;padding:0 15px;min-height:38px;cursor:pointer;font-family:inherit}
-${if (landscape) """
-/* 横屏适配: 扇形与信息左右排, 竖屏照定版不变 */
-.blind{display:flex;flex-wrap:wrap;align-items:center}
-.fan{flex:1 1 46%}
-.blind-bottom{flex:1 1 46%;margin-top:0}
-.blind-result{flex:1 1 100%}
-""" else ""}
+/* 横屏适配: 扇形与信息左右排, 竖屏照定版不变; body.land 旋转时切 */
+body.land .blind{display:flex;flex-wrap:wrap;align-items:center}
+body.land .fan{flex:1 1 46%}
+body.land .blind-bottom{flex:1 1 46%;margin-top:0}
+body.land .blind-result{flex:1 1 100%}
 </style></head>
-<body>
+<body class="${if (landscape) "land" else ""}">
 <div class="blind" id="blind">
   <div class="fan" id="fan"></div>
   <div class="blind-bottom">
@@ -291,11 +299,15 @@ function rollFace(){return 1+Math.floor(Math.random()*6);}
 buildDie(${'$'}('dieBig'),5,-11,-15);buildDie(${'$'}('dieSmall'),2,-14,18);
 
 var blindPool=[],blindLeft=0,blindMax=5,blindOpened=false,blindBusy=false,lastPick=-1;
+var lastH=0;
 function reportHeight(){
-  var h=document.body.scrollHeight;
-  if(window.BlindBridge)BlindBridge.height(h);
+  /* 量卡片元素实高+body上下padding, 不用 body.scrollHeight
+     (它随 WebView 视口高变, 回报改高再触发回报=横屏抖动循环) */
+  var h=document.getElementById('blind').offsetHeight+18;
+  if(Math.abs(h-lastH)>1){lastH=h;if(window.BlindBridge)BlindBridge.height(h);}
 }
-new ResizeObserver(reportHeight).observe(document.body);
+window.setLand=function(l){document.body.classList.toggle('land',!!l);reportHeight();};
+new ResizeObserver(reportHeight).observe(document.getElementById('blind'));
 function renderQuota(){
   var q=${'$'}('blindQuota'),btn=${'$'}('openBtn');
   q.textContent=blindLeft>blindMax?('今日剩余 '+blindLeft+' 次（含观影奖励）')

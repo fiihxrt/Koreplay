@@ -406,10 +406,26 @@ def check_landscape(root):
         body = m.group(1) if m else ""
         if "landscape" not in body:
             problems.append(f"{section} 无横屏分支")
+    # WebView 高度防抖 (2026-12-30 真机横屏抖动): 必须量元素实高回报,
+    # 禁 body.scrollHeight (随视口高变, 回报改高再触发回报=循环);
+    # 横竖切换必须 setLand 切 class 重算一次, 不能只在 factory 烘一次.
+    for fname, label in (("RecommendBlindWeb.kt", "盲盒"), ("RecommendMoodWeb.kt", "心情")):
+        fp = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/{fname}")
+        if not os.path.isfile(fp):
+            problems.append(f"{label} WebView 文件缺失")
+            continue
+        ft = open(fp, encoding="utf-8").read()
+        if "document.body.scrollHeight" in ft:
+            problems.append(f"{label} 高度用 body.scrollHeight 会循环抖动")
+        if "offsetHeight" not in ft or "setLand" not in ft:
+            problems.append(f"{label} 缺元素实高回报/setLand 横竖重算")
+    blind_fp = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendBlindWeb.kt")
+    if os.path.isfile(blind_fp) and "padding:30px 18px 16px" not in open(blind_fp, encoding="utf-8").read():
+        problems.append("盲盒卡顶部留白缺失, 扇形海报会裁顶")
     if problems:
         report("landscape", "FAIL", "; ".join(problems))
     else:
-        report("landscape", "PASS", "盲盒/心情/新剧速递三块均有横屏适配分支")
+        report("landscape", "PASS", "三块横屏分支齐; WebView 元素实高回报+setLand 重算不抖; 盲盒顶部留白")
 
 
 def check_mood_marquee(root):
