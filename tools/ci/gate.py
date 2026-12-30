@@ -36,6 +36,8 @@
    缓存 max-age=300 没防缓存头.)
 8. versions-consistency  versions.json 双 ABI 版本一致; ext/ 目录
    与 versions.json extensions 对得上 (已知存量进基线只减不增).
+9. landscape  推荐页三块 (盲盒/心情/新剧速递) 必须有横屏适配分支,
+   竖屏照定版不变 (Kimura 2026-12-30 令横屏适配加门控).
 
 基线只减不增 (CatTV 思路): gate-baseline.json 的 knownViolations
 记录现存违规, 命中只 WARN; 不在基线里的新违规一律 FAIL.
@@ -381,6 +383,31 @@ def fetch_online_catalog():
     return json.load(urllib.request.urlopen(req, timeout=60))
 
 
+def check_landscape(root):
+    """推荐页三块横屏适配: 三个 Section 都必须读 landscape 并有横屏分支."""
+    rel = f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendExtras.kt"
+    path = os.path.join(root, rel)
+    if not os.path.isfile(path):
+        screen = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendScreen.kt")
+        if os.path.isfile(screen):
+            report("landscape", "FAIL", "RecommendExtras.kt 缺失, 推荐页三块不在")
+        else:
+            report("landscape", "SKIP", "无推荐页源码 (测试夹具树)")
+        return
+    text = open(path, encoding="utf-8").read()
+    problems = []
+    for section in ("BlindBoxSection", "MoodSection", "NewDramaSection"):
+        m = re.search(rf"fun {section}\b(.*?)(?=\n@Composable|\nprivate fun|\ninternal fun|\Z)",
+                      text, re.S)
+        body = m.group(1) if m else ""
+        if "landscape" not in body:
+            problems.append(f"{section} 无横屏分支")
+    if problems:
+        report("landscape", "FAIL", "; ".join(problems))
+    else:
+        report("landscape", "PASS", "盲盒/心情/新剧速递三块均有横屏适配分支")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
@@ -430,6 +457,7 @@ def main():
     check_versions_consistency(root, versions, baseline)
     check_catalog_nocache(root)
     check_minhost_workflow(root)
+    check_landscape(root)
     if catalog is not None:
         check_catalog(root, catalog, dist, baseline, comps, hashes, host_version)
     else:

@@ -44,6 +44,45 @@ class RecommendViewModel : ViewModel() {
     var studioBackdrops by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
+    /** 盲盒池：(分类标签, 电影) 真数据 */
+    var blindPool by mutableStateOf<List<Pair<String, RecommendItem>>>(emptyList())
+        private set
+    var newDramaDecks by mutableStateOf<List<ShelfDef>>(emptyList())
+        private set
+    var moodItems by mutableStateOf<Map<String, List<RecommendItem>>>(emptyMap())
+        private set
+    private var extrasJob: Job? = null
+
+    fun loadMood(name: String) {
+        if (moodItems.containsKey(name)) return
+        val def = RecommendCatalog.moods.firstOrNull { it.name == name } ?: return
+        viewModelScope.launch {
+            val page = RecommendCatalog.load(def.shelf, pageSize = 12)
+            moodItems = moodItems + (name to page?.items.orEmpty().filter { it.isMovie })
+        }
+    }
+
+    private fun loadExtras() {
+        extrasJob?.cancel()
+        extrasJob = viewModelScope.launch {
+            val decks = RecommendCatalog.newDramaDecks()
+            newDramaDecks = decks
+            // 新剧速递八组海报（招牌剧场卡叠三张 + 点开网格复用分区数据）
+            loadBatch(decks, emptySet())
+            // 盲盒池 15 类并发，每类一页真电影
+            val poolDefs = RecommendCatalog.blindPool()
+            val pages = poolDefs.chunked(5).flatMap { batch ->
+                batch.map { def ->
+                    async { def.label to RecommendCatalog.load(def.shelf, page = (0..2).random(), pageSize = 18) }
+                }.awaitAll()
+            }
+            val seen = HashSet<String>()
+            blindPool = pages.flatMap { (label, page) ->
+                page?.items.orEmpty().filter { it.isMovie && seen.add(it.title) }.map { label to it }
+            }
+        }
+    }
+
     val tmdbReady: Boolean get() = RecommendCatalog.tmdbReady
 
     private var loadJob: Job? = null
@@ -86,6 +125,7 @@ class RecommendViewModel : ViewModel() {
             bannerLoading = false
 
             preloadEntryBackdrops(compList + studioList)
+            loadExtras()
 
             val heroKeys = bannerKeysOf(bannerItems)
             var okCount = if (bannerItems.isNotEmpty()) 1 else 0

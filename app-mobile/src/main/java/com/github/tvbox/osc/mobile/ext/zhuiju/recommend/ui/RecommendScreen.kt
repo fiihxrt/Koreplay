@@ -162,6 +162,27 @@ fun RecommendScreen(
                             bottom = bottomNavClearance(106.dp + bottomInset.calculateBottomPadding()),
                         ),
                     ) {
+                        // 定版三块：盲盒电影 / 心情选影 / 新剧速递（大轮播上面）
+                        item(key = "blind_box") {
+                            BlindBoxSection(pool = vm.blindPool, horizontalPad = horizontalPad, onOpen = openItem)
+                        }
+                        item(key = "mood_pick") {
+                            MoodSection(
+                                moodItems = vm.moodItems,
+                                horizontalPad = horizontalPad,
+                                onSelectMood = vm::loadMood,
+                                onOpen = openItem,
+                            )
+                        }
+                        item(key = "new_drama") {
+                            NewDramaSection(
+                                decks = vm.newDramaDecks,
+                                sectionItems = vm.sectionItems,
+                                horizontalPad = horizontalPad,
+                                onOpenDeck = { deck -> activeShelf = deck to null },
+                            )
+                        }
+
                         item(key = "emby_hero") {
                             if (landscape) {
                                 EmbyLandscapeHero(

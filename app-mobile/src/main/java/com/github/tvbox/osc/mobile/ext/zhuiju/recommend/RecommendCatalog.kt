@@ -559,6 +559,62 @@ object RecommendCatalog {
             add(domesticPlatform("bilibili", "哔哩哔哩", "国创年番与纪录片", "BILIBILI", "哔哩哔哩", 1605, "动画", "纪录片", 0xFFFF6B9E, 0xFF26111B))
         }
 
+
+    // ─── 盲盒电影 / 心情选影 / 新剧速递（2026-12-30 定版效果页） ───
+
+    /** 盲盒池一类：标签 + 只出电影的分区定义 */
+    data class BlindPoolDef(val label: String, val shelf: ShelfDef)
+
+    private fun blindShelf(key: String, title: String, source: ShelfSource) = ShelfDef(
+        key = key, title = title, subtitle = "", accent = 0xFFD81F3C,
+        style = ShelfStyle.PURE_POSTER, archetype = ShelfArchetype.DOUBAN_GALLERY, source = source,
+    )
+
+    /** 盲盒池：国际电影新老 + 豆瓣高分 + 情色 + 12 厂牌（动画只动画电影），不要电视剧/国产剧 */
+    fun blindPool(): List<BlindPoolDef> = buildList {
+        add(BlindPoolDef("国际电影", blindShelf("blind_intl", "国际电影",
+            if (tmdbReady) ShelfSource.Discover(isMovie = true, filters = mapOf(
+                "sort_by" to "popularity.desc", "without_original_language" to "zh", "vote_count.gte" to "50"))
+            else ShelfSource.DoubanRecommend(kind = "movie", tags = "欧美", sort = "T"))))
+        add(BlindPoolDef("豆瓣高分", blindShelf("blind_douban_top", "豆瓣高分",
+            ShelfSource.DoubanRecommend(kind = "movie", tags = "高分", sort = "R"))))
+        add(BlindPoolDef("情色", blindShelf("blind_erotic", "情色",
+            ShelfSource.DoubanRecommend(kind = "movie", tags = "情色", sort = "T"))))
+        companies.forEach { entry ->
+            val src = entry.shelf.source as ShelfSource.Company
+            add(BlindPoolDef(entry.name.removeSuffix("影业"), entry.shelf.copy(
+                key = "blind_${entry.key}",
+                source = src.copy(includeTv = false, doubanFallbackKind = "movie"),
+            )))
+        }
+    }
+
+    /** 心情选影标签：名字 + 底色 + 豆瓣标签 */
+    data class MoodDef(val name: String, val color: Long, val shelf: ShelfDef)
+
+    val moods: List<MoodDef> = listOf(
+        Triple("emo", 0xFF8B7CF6, "剧情"), Triple("深夜", 0xFF23262F, "悬疑"),
+        Triple("运动", 0xFF57C98A, "运动"), Triple("专注", 0xFF62B6E8, "纪录片"),
+        Triple("治愈", 0xFFF0B35E, "治愈"), Triple("热血", 0xFFF0643C, "动作"),
+        Triple("清晨", 0xFFF2C94C, "青春"), Triple("雨天", 0xFF6FA8D8, "爱情"),
+        Triple("派对", 0xFFF06292, "喜剧"), Triple("下饭", 0xFF9B6CF0, "喜剧,美食"),
+    ).map { (name, color, tag) ->
+        MoodDef(name, color, blindShelf("mood_$name", name,
+            ShelfSource.DoubanRecommend(kind = "movie", tags = tag, sort = "T")))
+    }
+
+    /** 新剧速递八组（顺序定版，不要国内电影） */
+    fun newDramaDecks(): List<ShelfDef> = listOf(
+        blindShelf("nd_rifan", "日番", ShelfSource.DoubanRecommend(kind = "tv", tags = "动画,日本", sort = "R")),
+        hotDonghua.copy(key = "nd_guoman", title = "国漫"),
+        blindShelf("nd_meiju", "美剧", ShelfSource.Douban(DoubanHotApi.american)),
+        blindShelf("nd_hanju", "韩剧", ShelfSource.Douban(DoubanHotApi.korean)),
+        hotMovies.copy(key = "nd_intl_movie", title = "国际电影"),
+        blindShelf("nd_jk_variety", "日韩综艺", ShelfSource.DoubanRecommend(kind = "tv", tags = "综艺,韩国", sort = "R")),
+        hotVariety.copy(key = "nd_cn_variety", title = "国内综艺"),
+        domesticSpotlight.copy(key = "nd_guoju", title = "国剧"),
+    ).map { it.copy(style = ShelfStyle.FAN_DECK) }
+
     fun visibleCompanies(): List<EntryDef> =
         if (tmdbReady) companies else companies.filter { (it.shelf.source as? ShelfSource.Company)?.doubanFallbackTag != null }
 
