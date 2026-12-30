@@ -33,7 +33,7 @@
     },
     "host": {
       "version": "1.0.76",
-      "scopeHash": "e2483a39b409e87a5250e475d88ab46e7fe5cf0eb0b6c8754c8007659f11384c",
+      "scopeHash": "fb77456375ca69372de55aa67091d60dacc0ca6bb466ac8c0f3afde7b1a321da",
       "files": 101
     },
     "huijing": {
@@ -53,12 +53,12 @@
     },
     "ui": {
       "version": "1.0.82",
-      "scopeHash": "6596423d56f3783fa6fbdf524dbfdc852fecaa284127bb4502ecc8c005d81037",
+      "scopeHash": "313cb00d1df6435b7e9f63319bc284ae1958176ee45a2f5e4ba86065f6a48e6a",
       "files": 390
     },
     "zhuiju": {
       "version": "1.0.5",
-      "scopeHash": "b12053ab1d6b0b420373411aa977cec22bfe27ea5632b6781853780fe302168a",
+      "scopeHash": "b4854b1b36a0e64b6b7a44f30dae9468cf3c0d00b257121e58096b4058416de8",
       "files": 40
     }
   },

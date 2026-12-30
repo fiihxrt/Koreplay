@@ -105,7 +105,9 @@ def scope_hashes(root):
     counts = {}
     for base in (MOBILE, "app-mobile/src/main/res"):
         for dirpath, dirs, files in os.walk(os.path.join(root, base)):
-            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            # 目录遍历顺序必须确定: 不排序时哈希随文件系统顺序变,
+            # 同一棵树在 CI 两次运行会算出不同 scopeHash 误报没升版.
+            dirs[:] = sorted(d for d in dirs if d != "__pycache__")
             for name in sorted(files):
                 full = os.path.join(dirpath, name)
                 rel = os.path.relpath(full, root).replace(os.sep, "/")
