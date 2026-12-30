@@ -467,6 +467,15 @@ class HomeViewModel : ViewModel() {
         startHomeLoad { loadHome() }
     }
 
+    /** Error retry only reloads the home source; force-reloading the whole
+     * interface re-joins the same slow scrape and looks like retry does nothing. */
+    fun retryHome() {
+        startHomeLoad {
+            _state.update { it.copy(phase = LoadPhase.Loading, message = "") }
+            loadHome()
+        }
+    }
+
     /** Match the TV home behavior: consume Back while loading and stop the active source request. */
     fun cancelHomeLoading(): Boolean {
         if (_state.value.phase != LoadPhase.Loading && homeLoadJob?.isActive != true) return false
@@ -474,7 +483,7 @@ class HomeViewModel : ViewModel() {
         _configurationReady.value = true
         _state.update {
             it.copy(
-                phase = LoadPhase.Error,
+                phase = if (it.items.isNotEmpty() || it.classes.isNotEmpty()) LoadPhase.Ready else LoadPhase.Error,
                 message = "首页加载已取消",
                 listPhase = LoadPhase.Empty,
                 listMessage = "",

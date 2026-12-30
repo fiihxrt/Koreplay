@@ -1214,7 +1214,7 @@ fun MobileRoot() {
                         when (current) {
                             Tab.Home -> HomeScreen(
                                 state = homeState,
-                                onRetry = { activity?.let { homeVm.load(it, force = true) } },
+                                onRetry = homeVm::retryHome,
                                 onGoSettings = { tab = Tab.Settings },
                                 onOpenApi = { showApiPicker = true },
                                 onRefreshApi = {
