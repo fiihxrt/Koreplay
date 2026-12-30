@@ -142,10 +142,10 @@ internal fun BlindBoxSection(
         if (!rolling) return@LaunchedEffect
         val start = System.currentTimeMillis()
         while (System.currentTimeMillis() - start < 1500) {
-            dice = (1..6).random() to (1..6).random()
+            dice = kotlin.random.Random.nextInt(1, 7) to kotlin.random.Random.nextInt(1, 7)
             delay(90)
         }
-        dice = (1..6).random() to (1..6).random()
+        dice = kotlin.random.Random.nextInt(1, 7) to kotlin.random.Random.nextInt(1, 7)
         result = pool.randomOrNull()
         opened = true
         rolling = false
@@ -302,10 +302,11 @@ private fun Dice3D(size: Dp, value: Int, rolling: Boolean, landed: Boolean, seed
     Canvas(Modifier.size(size)) {
         val s = this.size.minDimension
         // 落地影
-        drawOval(
+        drawRoundRect(
             Color(0x73320012),
             topLeft = Offset(s * 0.06f, s * 0.96f),
             size = Size(s * 0.88f, s * 0.12f),
+            cornerRadius = CornerRadius(s * 0.06f),
         )
         if (landed && !rolling) {
             // 正面正对

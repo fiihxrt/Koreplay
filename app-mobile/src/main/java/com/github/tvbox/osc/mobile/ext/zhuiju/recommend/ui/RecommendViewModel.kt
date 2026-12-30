@@ -73,7 +73,7 @@ class RecommendViewModel : ViewModel() {
             val poolDefs = RecommendCatalog.blindPool()
             val pages = poolDefs.chunked(5).flatMap { batch ->
                 batch.map { def ->
-                    async { def.label to RecommendCatalog.load(def.shelf, page = (0..2).random(), pageSize = 18) }
+                    async { def.label to RecommendCatalog.load(def.shelf, page = kotlin.random.Random.nextInt(0, 3), pageSize = 18) }
                 }.awaitAll()
             }
             val seen = HashSet<String>()
