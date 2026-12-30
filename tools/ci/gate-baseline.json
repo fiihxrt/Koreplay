@@ -57,26 +57,26 @@
       "files": 389
     },
     "zhuiju": {
-      "version": "1.0.8",
-      "scopeHash": "0f064e08e081d3aad0df18f97a0df4379cd36f0b101add2c08eda0790f42687e",
+      "version": "1.0.9",
+      "scopeHash": "0910403f7fd1bab764cd7079181bebe64663b619925eb2dd11115eec234e502f",
       "files": 43
     }
   },
   "catalog": {
     "host/universal": {
       "version": "1.0.77",
-      "sha256": "a65e31b9fb7df0e4920f1012eeee1c8bb3beb44f4aa895234f44d4c885bf1cf9",
+      "sha256": "ab407b50eed80d601a31d1a8b4828774c9a18baafb5a37f7141f97c8bf813cfc",
       "size": 19570026
     },
     "ui/arm64-v8a": {
       "version": "1.0.85",
-      "sha256": "6eea84cf25af980cd092695855b6883baf40e68c2bb00913af69de33b60b1644",
-      "size": 6948341
+      "sha256": "9e9618d9b5f6b7e0d8ff050255d11e08546426ccb9cc9a526b5d4b074f39ad74",
+      "size": 6948627
     },
     "ui/armeabi-v7a": {
       "version": "1.0.85",
-      "sha256": "51b137a5f18f2936df423875a4127a3447ad11c85c5e8c731bda3d0814906c73",
-      "size": 6948022
+      "sha256": "d420dea809f1f8475dd4d60aa44150570fcffb8b7c1327f819c37612958bf7a2",
+      "size": 6948312
     },
     "media3/arm64-v8a": {
       "version": "1.0.2",
@@ -139,14 +139,14 @@
       "size": 880048
     },
     "zhuiju/arm64-v8a": {
-      "version": "1.0.8",
-      "sha256": "95aba8ee11c2732f3284545d185abd56d404d67310bae48da668dfa79e9e7ec2",
-      "size": 674309
+      "version": "1.0.9",
+      "sha256": "7e9cf106797545d2010bd4ef5f74ee624d5c99ed22051a7edffefa9aec0535bd",
+      "size": 674509
     },
     "zhuiju/armeabi-v7a": {
-      "version": "1.0.8",
-      "sha256": "d3e5e142eb6515b4c7101efbba0218a2ebeb6da6640232592fbb910bf44ba48e",
-      "size": 674311
+      "version": "1.0.9",
+      "sha256": "f78ed6cf980aae60096ea898b4272b3275b721aca44279a4c461692460c7c6d6",
+      "size": 674511
     },
     "nodeprojects/arm64-v8a": {
       "version": "1.0.5",
