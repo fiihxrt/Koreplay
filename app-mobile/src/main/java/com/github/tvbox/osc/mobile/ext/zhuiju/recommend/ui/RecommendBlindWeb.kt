@@ -57,8 +57,8 @@ internal fun BlindBoxWeb(
             fun left(): Int = BlindQuota.load().left
 
             @JavascriptInterface
-            fun watch(id: String) {
-                val item = poolRef.firstOrNull { it.second.id == id }?.second ?: return
+            fun watch(idx: Int) {
+                val item = poolRef.getOrNull(idx)?.second ?: return
                 mainHandler.post { onOpenRef(item) }
             }
 
@@ -359,7 +359,7 @@ ${'$'}('openBtn').addEventListener('click',function(){
         +'<button class="watch-btn" id="watchBtn">就看它</button>';
       res.classList.add('show');
       ${'$'}('watchBtn').addEventListener('click',function(){
-        if(window.BlindBridge)BlindBridge.watch(pick.id);
+        if(window.BlindBridge)BlindBridge.watch(idx);
       });
       blindBusy=false;renderQuota();reportHeight();
     }
