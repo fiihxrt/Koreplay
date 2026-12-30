@@ -464,13 +464,12 @@ private fun MoodMarqueeRow(
     isPaused: () -> Boolean,
     onPick: (String) -> Unit,
 ) {
-    // 一组(5标签)宽取模平移, 轨道铺 8 组保证任何时刻铺满屏宽不露空 (第二排尾部空白根因修复)
-    var setWidthPx by remember { mutableFloatStateOf(0f) }
+    var halfWidthPx by remember { mutableFloatStateOf(0f) }
     var progress by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val startPx = with(density) { 18.dp.toPx() }
-    LaunchedEffect(setWidthPx, reverse, durationMs) {
-        if (setWidthPx <= 0f) return@LaunchedEffect
+    LaunchedEffect(halfWidthPx, reverse, durationMs) {
+        if (halfWidthPx <= 0f) return@LaunchedEffect
         var last = -1L
         while (true) {
             withFrameMillis { frame ->
@@ -481,24 +480,26 @@ private fun MoodMarqueeRow(
             }
         }
     }
-    // durationMs 走 3 组宽 (定版 75/85 秒一圈=3组), 偏移对一组宽取模无缝
-    val shift = if (setWidthPx > 0f) (progress * 3f * setWidthPx) % setWidthPx else 0f
-    val x = if (reverse) startPx - setWidthPx + shift else startPx - shift
+    val x = if (reverse) startPx - halfWidthPx + progress * halfWidthPx
+            else startPx - progress * halfWidthPx
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(0.dp))) {
         Row(
             Modifier
                 .wrapContentWidth(unbounded = true)
                 .graphicsLayer { translationX = x },
         ) {
-            repeat(8) { set ->
+            // 两半完全相同, 平移一整半后无缝接回; 标签固定宽不收缩 (wrapContentWidth 不受屏宽约束)
+            repeat(2) { half ->
                 Row(
                     Modifier.then(
-                        if (set == 0) Modifier.onSizeChanged { setWidthPx = it.width.toFloat() }
+                        if (half == 0) Modifier.onSizeChanged { halfWidthPx = it.width.toFloat() }
                         else Modifier,
                     ),
                 ) {
-                    names.forEach { name ->
-                        MoodTag(name, selected == name) { onPick(name) }
+                    repeat(3) {
+                        names.forEach { name ->
+                            MoodTag(name, selected == name) { onPick(name) }
+                        }
                     }
                 }
             }
