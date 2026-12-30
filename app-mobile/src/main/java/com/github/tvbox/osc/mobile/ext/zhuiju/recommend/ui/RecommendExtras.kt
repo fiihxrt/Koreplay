@@ -144,6 +144,22 @@ internal fun BlindBoxSection(
         Box(Modifier.fillMaxWidth().height(118.dp), contentAlignment = Alignment.TopCenter) {
             Row(horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.wrapContentWidth(unbounded = true)) {
+                if (fan.isEmpty()) {
+                    // 池子加载中占位: 5 张渐变卡 (无字), 扇形不整排空白
+                    repeat(5) { i ->
+                        val rot = listOf(-17f, -8.5f, 0f, 8.5f, 17f)[i]
+                        val dy = listOf(12, 3, 0, 3, 12)[i]
+                        Box(
+                            Modifier.offset(x = (-9 * (i - 2)).dp, y = dy.dp)
+                                .graphicsLayer { rotationZ = rot; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1.3f) }
+                                .width(74.dp).height(104.dp).clip(RoundedCornerShape(9.dp))
+                                .background(Brush.linearGradient(listOf(
+                                    Color.hsl(260f + i * 22f, 0.65f, 0.55f),
+                                    Color.hsl(300f + i * 22f, 0.70f, 0.32f))))
+                                .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
+                        )
+                    }
+                }
                 fan.forEachIndexed { i, item ->
                     val rot = listOf(-17f, -8.5f, 0f, 8.5f, 17f)[i]
                     val dy = listOf(12, 3, 0, 3, 12)[i]
@@ -448,12 +464,13 @@ private fun MoodMarqueeRow(
     isPaused: () -> Boolean,
     onPick: (String) -> Unit,
 ) {
-    var halfWidthPx by remember { mutableFloatStateOf(0f) }
+    // 一组(5标签)宽取模平移, 轨道铺 8 组保证任何时刻铺满屏宽不露空 (第二排尾部空白根因修复)
+    var setWidthPx by remember { mutableFloatStateOf(0f) }
     var progress by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val startPx = with(density) { 18.dp.toPx() }
-    LaunchedEffect(halfWidthPx, reverse, durationMs) {
-        if (halfWidthPx <= 0f) return@LaunchedEffect
+    LaunchedEffect(setWidthPx, reverse, durationMs) {
+        if (setWidthPx <= 0f) return@LaunchedEffect
         var last = -1L
         while (true) {
             withFrameMillis { frame ->
@@ -464,26 +481,24 @@ private fun MoodMarqueeRow(
             }
         }
     }
-    val x = if (reverse) startPx - halfWidthPx + progress * halfWidthPx
-            else startPx - progress * halfWidthPx
+    // durationMs 走 3 组宽 (定版 75/85 秒一圈=3组), 偏移对一组宽取模无缝
+    val shift = if (setWidthPx > 0f) (progress * 3f * setWidthPx) % setWidthPx else 0f
+    val x = if (reverse) startPx - setWidthPx + shift else startPx - shift
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(0.dp))) {
         Row(
             Modifier
                 .wrapContentWidth(unbounded = true)
                 .graphicsLayer { translationX = x },
         ) {
-            // 两半完全相同, 平移一整半后无缝接回; 标签固定宽不收缩 (wrapContentWidth 不受屏宽约束)
-            repeat(2) { half ->
+            repeat(8) { set ->
                 Row(
                     Modifier.then(
-                        if (half == 0) Modifier.onSizeChanged { halfWidthPx = it.width.toFloat() }
+                        if (set == 0) Modifier.onSizeChanged { setWidthPx = it.width.toFloat() }
                         else Modifier,
                     ),
                 ) {
-                    repeat(3) {
-                        names.forEach { name ->
-                            MoodTag(name, selected == name) { onPick(name) }
-                        }
+                    names.forEach { name ->
+                        MoodTag(name, selected == name) { onPick(name) }
                     }
                 }
             }

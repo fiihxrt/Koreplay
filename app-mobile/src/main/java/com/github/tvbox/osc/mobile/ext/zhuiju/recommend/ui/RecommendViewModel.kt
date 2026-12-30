@@ -67,23 +67,28 @@ class RecommendViewModel : ViewModel() {
         extrasJob = viewModelScope.launch {
             val decks = RecommendCatalog.newDramaDecks()
             newDramaDecks = decks
+            // 盲盒池与新剧速递并发加载, 盲盒逐批出池 (不等八组全完, 扇形不空等)
+            val blindJob = async {
+                val poolDefs = RecommendCatalog.blindPool()
+                val seen = HashSet<String>()
+                var acc = emptyList<Pair<String, RecommendItem>>()
+                for (batch in poolDefs.chunked(5)) {
+                    val pages = batch.map { def ->
+                        async { def.label to RecommendCatalog.load(def.shelf, page = kotlin.random.Random.nextInt(0, 3), pageSize = 18) }
+                    }.awaitAll()
+                    acc = acc + pages.flatMap { (label, page) ->
+                        page?.items.orEmpty().filter {
+                            // 盲盒只抽能直达 TMDB 详情的条目: 豆瓣未匹配条目走合成详情会白屏转圈
+                            it.isMovie && (it.tmdbId ?: 0) > 0 &&
+                                it.fullPosterPath.isNotEmpty() && seen.add(it.title)
+                        }.map { label to it }
+                    }
+                    if (acc.isNotEmpty()) blindPool = acc
+                }
+            }
             // 新剧速递八组海报（招牌剧场卡叠三张 + 点开网格复用分区数据）
             loadBatch(decks, emptySet())
-            // 盲盒池 15 类并发，每类一页真电影
-            val poolDefs = RecommendCatalog.blindPool()
-            val pages = poolDefs.chunked(5).flatMap { batch ->
-                batch.map { def ->
-                    async { def.label to RecommendCatalog.load(def.shelf, page = kotlin.random.Random.nextInt(0, 3), pageSize = 18) }
-                }.awaitAll()
-            }
-            val seen = HashSet<String>()
-            blindPool = pages.flatMap { (label, page) ->
-                page?.items.orEmpty().filter {
-                    // 盲盒只抽能直达 TMDB 详情的条目: 豆瓣未匹配条目走合成详情会白屏转圈
-                    it.isMovie && (it.tmdbId ?: 0) > 0 &&
-                        it.fullPosterPath.isNotEmpty() && seen.add(it.title)
-                }.map { label to it }
-            }
+            blindJob.await()
         }
     }
 
