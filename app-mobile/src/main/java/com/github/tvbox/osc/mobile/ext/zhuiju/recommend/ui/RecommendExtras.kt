@@ -142,7 +142,8 @@ internal fun BlindBoxSection(
     @Composable
     fun Fan() {
         Box(Modifier.fillMaxWidth().height(118.dp), contentAlignment = Alignment.TopCenter) {
-            Row(horizontalArrangement = Arrangement.Center) {
+            Row(horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.wrapContentWidth(unbounded = true)) {
                 fan.forEachIndexed { i, item ->
                     val rot = listOf(-17f, -8.5f, 0f, 8.5f, 17f)[i]
                     val dy = listOf(12, 3, 0, 3, 12)[i]
@@ -158,9 +159,6 @@ internal fun BlindBoxSection(
                             contentDescription = null, contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
-                        Text(item.title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 6.dp, end = 4.dp))
                     }
                 }
             }
@@ -171,9 +169,9 @@ internal fun BlindBoxSection(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)) {
-                BlindDie(size = 46.dp, face = dice.first, rollTick = rollTick, spinX = 3, spinY = 2, tiltX = -11f, tiltY = -15f)
+                BlindDie(size = 46.dp, face = dice.first, rollTick = rollTick, spinX = 3, spinY = 2, tiltX = -18f, tiltY = -24f)
                 Spacer(Modifier.width(14.dp))
-                BlindDie(size = 32.dp, face = dice.second, rollTick = rollTick, spinX = 2, spinY = 3, tiltX = -14f, tiltY = 18f)
+                BlindDie(size = 32.dp, face = dice.second, rollTick = rollTick, spinX = 2, spinY = 3, tiltX = -20f, tiltY = 27f)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("盲盒电影", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
@@ -274,8 +272,9 @@ internal fun BlindBoxSection(
 /** 真立方体三面投影: 8 顶点旋转+透视投影, 可见面按法线朝向绘制, 点数随面投影 */
 @Composable
 private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int, tiltX: Float, tiltY: Float) {
-    val faceRot = mapOf(1 to (0f to 0f), 6 to (0f to 180f), 3 to (0f to -90f),
-        4 to (0f to 90f), 5 to (-90f to 0f), 2 to (90f to 0f))
+    // 面映射: 正5 背2 右3 左4 顶1 底6 (对面和7); 待机5/2正面倾斜显三面
+    val faceRot = mapOf(5 to (0f to 0f), 2 to (0f to 180f), 3 to (0f to -90f),
+        4 to (0f to 90f), 1 to (-90f to 0f), 6 to (90f to 0f))
     var rx by remember { mutableFloatStateOf(faceRot.getValue(face).first + tiltX) }
     var ry by remember { mutableFloatStateOf(faceRot.getValue(face).second + tiltY) }
     var bounce by remember { mutableFloatStateOf(0f) }
@@ -301,8 +300,8 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
         }
         rx = endX; ry = endY; bounce = 0f
     }
-    Canvas(Modifier.width(size).height(size).offset(y = bounce.dp)) {
-        val half = this.size.minDimension * 0.36f
+    Canvas(Modifier.width(size * 1.45f).height(size * 1.45f).offset(y = bounce.dp)) {
+        val half = this.size.minDimension * 0.34f
         val cx = this.size.width / 2f; val cy = this.size.height / 2f
         val ax = Math.toRadians(rx.toDouble()); val ay = Math.toRadians(ry.toDouble())
         fun project(x: Float, y: Float, z: Float): Offset {
@@ -310,7 +309,7 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
             val z1 = y * sin(ax).toFloat() + z * cos(ax).toFloat()
             val x2 = x * cos(ay).toFloat() + z1 * sin(ay).toFloat()
             val z2 = -x * sin(ay).toFloat() + z1 * cos(ay).toFloat()
-            val scale = 520f / (520f - z2 * 2.2f)
+            val scale = 1f / (1f - (z2 / half) * 0.045f) // CSS perspective520/半边23 同比例
             return Offset(cx + x2 * scale, cy + y1 * scale)
         }
         fun normalZ(nx: Float, ny: Float, nz: Float): Float {
@@ -322,12 +321,12 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
             val corners: List<Triple<Float, Float, Float>>, val color: Color)
         val h = half
         val faces = listOf(
-            FaceDef(1, Triple(0f, 0f, 1f), listOf(Triple(-h, -h, h), Triple(h, -h, h), Triple(h, h, h), Triple(-h, h, h)), Color(0xFFFFFFFF)),
-            FaceDef(6, Triple(0f, 0f, -1f), listOf(Triple(h, -h, -h), Triple(-h, -h, -h), Triple(-h, h, -h), Triple(h, h, -h)), Color(0xFFD8D2DF)),
+            FaceDef(5, Triple(0f, 0f, 1f), listOf(Triple(-h, -h, h), Triple(h, -h, h), Triple(h, h, h), Triple(-h, h, h)), Color(0xFFFFFFFF)),
+            FaceDef(2, Triple(0f, 0f, -1f), listOf(Triple(h, -h, -h), Triple(-h, -h, -h), Triple(-h, h, -h), Triple(h, h, -h)), Color(0xFFD8D2DF)),
             FaceDef(3, Triple(1f, 0f, 0f), listOf(Triple(h, -h, h), Triple(h, -h, -h), Triple(h, h, -h), Triple(h, h, h)), Color(0xFFE8E3EE)),
             FaceDef(4, Triple(-1f, 0f, 0f), listOf(Triple(-h, -h, -h), Triple(-h, -h, h), Triple(-h, h, h), Triple(-h, h, -h)), Color(0xFFDCD5E6)),
-            FaceDef(5, Triple(0f, -1f, 0f), listOf(Triple(-h, -h, -h), Triple(h, -h, -h), Triple(h, -h, h), Triple(-h, -h, h)), Color(0xFFF6F3F8)),
-            FaceDef(2, Triple(0f, 1f, 0f), listOf(Triple(-h, h, h), Triple(h, h, h), Triple(h, h, -h), Triple(-h, h, -h)), Color(0xFFCFC8DA)),
+            FaceDef(1, Triple(0f, -1f, 0f), listOf(Triple(-h, -h, -h), Triple(h, -h, -h), Triple(h, -h, h), Triple(-h, -h, h)), Color(0xFFF6F3F8)),
+            FaceDef(6, Triple(0f, 1f, 0f), listOf(Triple(-h, h, h), Triple(h, h, h), Triple(h, h, -h), Triple(-h, h, -h)), Color(0xFFCFC8DA)),
         )
         val pips = mapOf(
             1 to listOf(0f to 0f),
@@ -337,25 +336,46 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
             5 to listOf(-0.48f to -0.48f, 0.48f to -0.48f, 0f to 0f, -0.48f to 0.48f, 0.48f to 0.48f),
             6 to listOf(-0.44f to -0.52f, 0.44f to -0.52f, -0.44f to 0f, 0.44f to 0f, -0.44f to 0.52f, 0.44f to 0.52f),
         )
+        drawOval(Color(0xFF320012).copy(alpha = 0.42f),
+            topLeft = Offset(cx - half * 1.05f, cy + half * 1.18f),
+            size = androidx.compose.ui.geometry.Size(half * 2.1f, half * 0.34f))
         faces.filter { normalZ(it.n.first, it.n.second, it.n.third) > 0.01f }
             .sortedBy { normalZ(it.n.first, it.n.second, it.n.third) }
             .forEach { f ->
                 val pts = f.corners.map { project(it.first, it.second, it.third) }
+                val r = half * 0.30f
+                fun toward(a: Offset, b: Offset, d: Float): Offset {
+                    val dx = b.x - a.x; val dy = b.y - a.y
+                    val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                    return Offset(a.x + dx / len * d, a.y + dy / len * d)
+                }
                 val path = Path().apply {
-                    moveTo(pts[0].x, pts[0].y)
-                    pts.drop(1).forEach { lineTo(it.x, it.y) }
+                    for (i in pts.indices) {
+                        val prev = pts[(i + pts.size - 1) % pts.size]
+                        val cur = pts[i]; val next = pts[(i + 1) % pts.size]
+                        val a = toward(cur, prev, r); val b = toward(cur, next, r)
+                        if (i == 0) moveTo(a.x, a.y) else lineTo(a.x, a.y)
+                        quadraticBezierTo(cur.x, cur.y, b.x, b.y)
+                    }
                     close()
                 }
-                drawPath(path, f.color)
+                drawPath(path, Brush.linearGradient(
+                    listOf(Color.White, f.color, f.color.copy(alpha = 0.82f)),
+                    start = pts[0], end = pts[2]))
                 drawPath(path, Color(0xFF78606E).copy(alpha = 0.35f),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f))
                 // 面内坐标系: 角0->角1 为 u, 角0->角3 为 v
+                withTransform({ clipPath(path) }) {
                 pips.getValue(f.v).forEach { (u, v) ->
                     val fu = (u + 1f) / 2f; val fv = (v + 1f) / 2f
                     val top = Offset(pts[0].x + (pts[1].x - pts[0].x) * fu, pts[0].y + (pts[1].y - pts[0].y) * fu)
                     val bot = Offset(pts[3].x + (pts[2].x - pts[3].x) * fu, pts[3].y + (pts[2].y - pts[3].y) * fu)
                     val center = Offset(top.x + (bot.x - top.x) * fv, top.y + (bot.y - top.y) * fv)
-                    drawCircle(Color(0xFFC8102E), radius = half * if (f.v == 1) 0.30f else 0.19f, center = center)
+                    val pr = half * if (f.v == 1) 0.30f else 0.19f
+                    drawCircle(Color(0xFF8F0A20), radius = pr, center = center)
+                    drawCircle(Color(0xFFFF6B7D), radius = pr * 0.62f,
+                        center = Offset(center.x - pr * 0.28f, center.y - pr * 0.30f))
+                }
                 }
             }
     }
