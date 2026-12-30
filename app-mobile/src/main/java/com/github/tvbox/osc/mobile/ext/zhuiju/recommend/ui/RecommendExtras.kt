@@ -359,11 +359,18 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
                     }
                     close()
                 }
+                // 正面停下也不平面: 斜向明暗渐变 + 顶部高光边 + 底部暗边 = 圆角立方体体积感
                 drawPath(path, Brush.linearGradient(
-                    listOf(Color.White, f.color, f.color.copy(alpha = 0.82f)),
+                    listOf(Color.White, f.color, Color(0xFFC9BCD6)),
                     start = pts[0], end = pts[2]))
-                drawPath(path, Color(0xFF78606E).copy(alpha = 0.35f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f))
+                drawPath(path, Color(0xFF78606E).copy(alpha = 0.45f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
+                drawLine(Color.White.copy(alpha = 0.95f),
+                    start = toward(pts[0], pts[1], r * 0.9f),
+                    end = toward(pts[1], pts[0], r * 0.9f), strokeWidth = half * 0.07f)
+                drawLine(Color(0xFF8A7396).copy(alpha = 0.55f),
+                    start = toward(pts[3], pts[2], r * 0.9f),
+                    end = toward(pts[2], pts[3], r * 0.9f), strokeWidth = half * 0.07f)
                 // 面内坐标系: 角0->角1 为 u, 角0->角3 为 v
                 withTransform({ clipPath(path) }) {
                 pips.getValue(f.v).forEach { (u, v) ->
@@ -371,10 +378,21 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
                     val top = Offset(pts[0].x + (pts[1].x - pts[0].x) * fu, pts[0].y + (pts[1].y - pts[0].y) * fu)
                     val bot = Offset(pts[3].x + (pts[2].x - pts[3].x) * fu, pts[3].y + (pts[2].y - pts[3].y) * fu)
                     val center = Offset(top.x + (bot.x - top.x) * fv, top.y + (bot.y - top.y) * fv)
-                    val pr = half * if (f.v == 1) 0.30f else 0.19f
-                    drawCircle(Color(0xFF8F0A20), radius = pr, center = center)
-                    drawCircle(Color(0xFFFF6B7D), radius = pr * 0.62f,
-                        center = Offset(center.x - pr * 0.28f, center.y - pr * 0.30f))
+                    // 点随面透视压扁 (定版 CSS 面内圆点): 半径按 u/v 轴投影长, 顶/侧面不溢出不被裁
+                    val frac = if (f.v == 1) 0.30f else 0.19f
+                    val axisU = kotlin.math.sqrt(
+                        (pts[1].x - pts[0].x) * (pts[1].x - pts[0].x) +
+                        (pts[1].y - pts[0].y) * (pts[1].y - pts[0].y)) / 2f
+                    val axisV = kotlin.math.sqrt(
+                        (pts[3].x - pts[0].x) * (pts[3].x - pts[0].x) +
+                        (pts[3].y - pts[0].y) * (pts[3].y - pts[0].y)) / 2f
+                    val ru = axisU * frac; val rv = axisV * frac
+                    drawOval(Color(0xFF8F0A20),
+                        topLeft = Offset(center.x - ru, center.y - rv),
+                        size = androidx.compose.ui.geometry.Size(ru * 2f, rv * 2f))
+                    drawOval(Color(0xFFFF6B7D),
+                        topLeft = Offset(center.x - ru * 0.28f - ru * 0.62f, center.y - rv * 0.30f - rv * 0.62f),
+                        size = androidx.compose.ui.geometry.Size(ru * 1.24f, rv * 1.24f))
                 }
                 }
             }
