@@ -42,6 +42,10 @@ object NodeProfileStore {
         } finally { temp.delete() }
     }
 
+    private fun isValidJson(file: File): Boolean =
+        file.exists() && file.length() > 0 &&
+            runCatching { JsonParser.parseString(file.readText()) }.isSuccess
+
     /** 把源侧数据库文件复制一份，防止运行时目录被清掉后设置全丢 */
     @Synchronized
     fun snapshotDatabase(context: Context, url: String, runtimeDir: File) {
@@ -49,7 +53,11 @@ object NodeProfileStore {
         val target = File(dir(context, url), DB_DIR).apply { mkdirs() }
         dbFiles.forEach { name ->
             val source = File(runtimeDir, name)
-            if (source.exists() && source.length() > 0) {
+            // Never let a half-written/corrupt db overwrite the last good
+            // snapshot — that snapshot is the settings recovery path.
+            val usable = source.exists() && source.length() > 0 &&
+                (!name.endsWith(".json") || isValidJson(source))
+            if (usable) {
                 runCatching {
                     val temp = File(target, "$name.tmp")
                     source.copyTo(temp, overwrite = true)
@@ -62,16 +70,47 @@ object NodeProfileStore {
         }
     }
 
-    /** 运行时目录里的库文件缺失（被清、写失败）时用它恢复 */
+    /**
+     * Newest valid snapshot of [name] across every interface profile.
+     * Re-picking a local package on edit imports it under a fresh UUID
+     * path, so the URL-keyed cache/profile dirs change and settings look
+     * wiped; inheriting the most recent valid settings snapshot keeps
+     * them. Only used when this interface has no usable db of its own.
+     */
+    private fun newestSnapshot(context: Context, name: String): File? =
+        NodeJsApiStore.profileDir(context).listFiles()
+            ?.map { File(File(it, DB_DIR), name) }
+            ?.filter { isValidJson(it) }
+            ?.maxByOrNull { it.lastModified() }
+
+    /** 运行时目录里的库文件缺失/损坏（被清、半写）时用快照恢复，设置不丢 */
     @Synchronized
     fun restoreDatabaseIfMissing(context: Context, url: String, runtimeDir: File) {
         if (url.isEmpty()) return
         val backup = File(dir(context, url), DB_DIR)
         dbFiles.forEach { name ->
             val target = File(runtimeDir, name)
-            val source = File(backup, name)
-            if ((!target.exists() || target.length() == 0L) && source.exists() && source.length() > 0) {
-                runCatching { source.copyTo(target, overwrite = true) }
+            val targetUsable = target.exists() && target.length() > 0 &&
+                (!name.endsWith(".json") || isValidJson(target))
+            if (targetUsable) return@forEach
+            val own = File(backup, name)
+            val source = when {
+                own.exists() && own.length() > 0 &&
+                    (!name.endsWith(".json") || isValidJson(own)) -> own
+                name.endsWith(".json") -> newestSnapshot(context, name)
+                else -> null
+            } ?: return@forEach
+            runCatching {
+                if (target.exists() && target.length() > 0) {
+                    // Keep the corrupt file for inspection, never delete it.
+                    target.renameTo(File(runtimeDir, "$name.corrupt-${System.currentTimeMillis()}"))
+                }
+                val temp = File(runtimeDir, "$name.restore.tmp")
+                source.copyTo(temp, overwrite = true)
+                if (!temp.renameTo(target)) {
+                    source.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
             }
         }
         val local = File(runtimeDir, "wexfnwconfig.json")
