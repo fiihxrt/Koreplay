@@ -185,7 +185,7 @@ internal fun BlindBoxSection(
                         .clickable(enabled = pool.isNotEmpty() && left > 0 && !busy) {
                             val consumed = BlindQuota.consume() ?: return@clickable
                             left = consumed.left; busy = true; pick = null
-                            dice = (1..6).random() to (1..6).random(); rollTick++
+                            dice = kotlin.random.Random.nextInt(1, 7) to kotlin.random.Random.nextInt(1, 7); rollTick++
                             scope.launch {
                                 repeat(12) { fanSeed++; delay(118) }
                                 pick = pool.random(); opened = true; busy = false
