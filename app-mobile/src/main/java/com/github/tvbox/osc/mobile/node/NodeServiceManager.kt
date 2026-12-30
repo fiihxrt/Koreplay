@@ -271,9 +271,28 @@ object NodeServiceManager {
         return 0
     }
 
+    /**
+     * 读插件资产；读不到时若目标已有非空副本则返回 null 表示保留副本继续，
+     * 不让一次资产挂载失效打失败接口切换（运行中更新插件未重启时旧 asset
+     * pack 已被替换，assets.open 会抛 FileNotFoundException，message 只有路径）。
+     * 没有副本可用才抛人话错误。
+     */
+    internal fun readAssetOrKeepExisting(assetPath: String, target: File, openAsset: () -> ByteArray): ByteArray? {
+        val bytes = runCatching { openAsset() }.getOrNull()
+        if (bytes != null && bytes.isNotEmpty()) return bytes
+        if (target.isFile && target.length() > 0) return null
+        throw NodeServiceException("Node 运行时插件文件读不到，请重启应用后再切接口")
+    }
+
     /** 资产只在内容变化时写盘 */
     fun copyAssetIfChanged(context: Context, assetPath: String, target: File) {
-        val bytes = context.applicationContext.assets.open(assetPath).use { it.readBytes() }
+        val bytes = readAssetOrKeepExisting(assetPath, target) {
+            context.applicationContext.assets.open(assetPath).use { it.readBytes() }
+        }
+        if (bytes == null) {
+            Log.w(TAG, "asset $assetPath unreadable, keeping existing ${target.name} (${target.length()} bytes)")
+            return
+        }
         if (target.exists() && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)) return
         target.parentFile?.mkdirs()
         val temp = File(target.parentFile, "${target.name}.tmp")

@@ -3,6 +3,8 @@ package com.github.tvbox.osc.mobile.node.projects
 import android.content.Context
 import android.system.Os
 import com.github.tvbox.osc.mobile.bootstrap.CapabilityBootstrap
+import com.github.tvbox.osc.mobile.node.NodeServiceException
+import com.github.tvbox.osc.mobile.node.NodeServiceManager
 import com.github.tvbox.osc.mobile.security.ReleaseIntegrity
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -44,23 +46,32 @@ internal object ProjectRuntimeFiles {
             Os.symlink(runner.absolutePath, node.absolutePath)
         }
         val monitor = File(root, "project-monitor.cjs")
-        writeIfChanged(monitor, context.assets.open("nodejs/project-monitor.cjs").use { it.readBytes() })
-        writeIfChanged(File(root, "project-exec-compat.cjs"), context.assets.open("nodejs/project-exec-compat.cjs").use { it.readBytes() })
-        writeIfChanged(File(root, "service-proxy.cjs"), context.assets.open("nodejs/service-proxy.cjs").use { it.readBytes() })
+        copyAsset(context, "nodejs/project-monitor.cjs", monitor)
+        copyAsset(context, "nodejs/project-exec-compat.cjs", File(root, "project-exec-compat.cjs"))
+        copyAsset(context, "nodejs/service-proxy.cjs", File(root, "service-proxy.cjs"))
         val shellAdapter = File(root, "project-shell.cjs")
-        writeIfChanged(shellAdapter, context.assets.open("nodejs/project-shell.cjs").use { it.readBytes() })
+        copyAsset(context, "nodejs/project-shell.cjs", shellAdapter)
         val shell = File(bin, "npm-shell")
         writeIfChanged(shell, ("#!/system/bin/sh\nexec \"\$KOREPLAY_NODE_RUNNER\" ${shellQuote(shellAdapter.absolutePath)} \"\$@\"\n").toByteArray())
         check(shell.setExecutable(true, true) || shell.canExecute()) { "无法设置 npm shell 的执行权限" }
-        val npmDigest = context.assets.open("nodejs/npm.tgz").use { stream ->
-            val digest = MessageDigest.getInstance("SHA-256")
-            val block = ByteArray(64 * 1024)
-            while (true) {
-                val size = stream.read(block)
-                if (size < 0) break
-                digest.update(block, 0, size)
+        val npmDigest = runCatching {
+            context.assets.open("nodejs/npm.tgz").use { stream ->
+                val digest = MessageDigest.getInstance("SHA-256")
+                val block = ByteArray(64 * 1024)
+                while (true) {
+                    val size = stream.read(block)
+                    if (size < 0) break
+                    digest.update(block, 0, size)
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
             }
-            digest.digest().joinToString("") { "%02x".format(it) }
+        }.getOrElse {
+            // 资产一时读不到（运行中更新插件未重启）时复用已解压完整的 npm，
+            // 没有可用副本才报人话错误，不甩原始路径。
+            root.listFiles { file -> file.isDirectory && file.name.startsWith("npm-") }
+                ?.firstOrNull { File(it, ".complete").isFile && File(it, "package/bin/npm-cli.js").isFile }
+                ?.name?.removePrefix("npm-")
+                ?: throw NodeServiceException("Node 运行时插件文件读不到，请重启应用后再切接口")
         }
         val npm = File(root, "npm-$npmDigest")
         val cli = File(npm, "package/bin/npm-cli.js")
@@ -101,6 +112,14 @@ internal object ProjectRuntimeFiles {
         val file = if (path != null) File(path) else File(context.applicationInfo.nativeLibraryDir, System.mapLibraryName(name))
         check(file.isFile) { "Node.js 插件缺少 ${file.name}，请安装支持项目执行的运行时插件（当前 ABI：${android.os.Build.SUPPORTED_ABIS.joinToString()}）。" }
         return file
+    }
+
+    /** 与 NodeServiceManager.copyAssetIfChanged 同口径：资产读不到时保留已有副本。 */
+    private fun copyAsset(context: Context, assetPath: String, target: File) {
+        val bytes = NodeServiceManager.readAssetOrKeepExisting(assetPath, target) {
+            context.assets.open(assetPath).use { it.readBytes() }
+        } ?: return
+        writeIfChanged(target, bytes)
     }
 
     private fun writeIfChanged(file: File, bytes: ByteArray) {
