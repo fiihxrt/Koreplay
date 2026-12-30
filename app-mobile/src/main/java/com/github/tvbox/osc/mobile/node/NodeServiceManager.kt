@@ -339,7 +339,7 @@ object NodeServiceManager {
         }
     }
 
-    /** 磁盘上已安装插件的 asset pack，node 插件优先（nodejs/* 资产只在它里面）。 */
+    /** 磁盘上已安装插件的 asset pack，node 插件优先（nodejs 资产只在它里面）。 */
     internal fun assetPackFiles(context: Context): List<File> {
         val cacheRoot = File(context.noBackupFilesDir, "capabilities/plugin-v2/cache")
         val packs = cacheRoot.listFiles { file -> file.isDirectory }
