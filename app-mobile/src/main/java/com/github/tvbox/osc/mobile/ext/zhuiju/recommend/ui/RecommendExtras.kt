@@ -39,8 +39,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -390,7 +388,6 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
                     start = toward(pts[3], pts[2], r * 0.9f),
                     end = toward(pts[2], pts[3], r * 0.9f), strokeWidth = half * 0.07f)
                 // 面内坐标系: 角0->角1 为 u, 角0->角3 为 v
-                withTransform({ clipPath(path) }) {
                 pips.getValue(f.v).forEach { (u, v) ->
                     val fu = (u + 1f) / 2f; val fv = (v + 1f) / 2f
                     val top = Offset(pts[0].x + (pts[1].x - pts[0].x) * fu, pts[0].y + (pts[1].y - pts[0].y) * fu)
@@ -411,7 +408,6 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
                     drawOval(Color(0xFFFF6B7D),
                         topLeft = Offset(center.x - ru * 0.28f - ru * 0.62f, center.y - rv * 0.30f - rv * 0.62f),
                         size = androidx.compose.ui.geometry.Size(ru * 1.24f, rv * 1.24f))
-                }
                 }
             }
     }
