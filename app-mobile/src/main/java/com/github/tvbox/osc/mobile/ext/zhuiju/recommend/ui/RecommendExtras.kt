@@ -117,20 +117,6 @@ internal fun BlindBoxSection(
 
 // ─── 心情选影 ───
 
-/** 定版心情标签渐变 (效果页 moods 原值) */
-private val moodGradients = mapOf(
-    "emo" to (0xFF7C6CF0 to 0xFF9B7FF2),
-    "深夜" to (0xFF23262F to 0xFF3D4152),
-    "运动" to (0xFF2FBF71 to 0xFF57D98D),
-    "专注" to (0xFF37B6E8 to 0xFF6FD3F2),
-    "治愈" to (0xFFF2A65A to 0xFFF7C873),
-    "热血" to (0xFFF0442E to 0xFFFF7A45),
-    "清晨" to (0xFFF5C518 to 0xFFFFD94D),
-    "雨天" to (0xFF4AA8E0 to 0xFF7CC7EE),
-    "派对" to (0xFFEC2E8C to 0xFFFF5FA8),
-    "下饭" to (0xFF8A5CF6 to 0xFFB07FF2),
-)
-
 @Composable
 internal fun MoodSection(
     moodItems: Map<String, List<RecommendItem>>,
@@ -138,186 +124,15 @@ internal fun MoodSection(
     onSelectMood: (String) -> Unit,
     onOpen: (RecommendItem) -> Unit,
 ) {
-    val c = Prism.colors
+    // 整块 WebView 原样搬定版心情选影 (RecommendMoodWeb),
+    // 横屏 landscape 单排慢滚在 HTML 内, 竖屏两排 75/85 秒照定版
     val landscape = windowLayout().landscape
-    var selected by remember { mutableStateOf<String?>(null) }
-    // 触摸暂停: 按下即停, 松手 0.35 秒后继续 (定版效果页形态)
-    var touchPaused by remember { mutableStateOf(false) }
-    var resumeAt by remember { mutableLongStateOf(0L) }
-    val paused = touchPaused || resumeAt > 0L
-    LaunchedEffect(resumeAt) {
-        if (resumeAt > 0L) {
-            kotlinx.coroutines.delay(350)
-            resumeAt = 0L
-        }
-    }
-    Column(Modifier.fillMaxWidth().padding(top = 26.dp)) {
-        ExtraHeader("心情选影", "以心情为引，寻一部共鸣", horizontalPad)
-        Box(
-            Modifier.fillMaxWidth()
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val pressed = event.changes.any { it.pressed }
-                            if (pressed != touchPaused) {
-                                touchPaused = pressed
-                                if (!pressed) resumeAt = System.currentTimeMillis() + 350
-                            }
-                        }
-                    }
-                }
-                .padding(top = 14.dp, bottom = 4.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (landscape) {
-                    // 横屏适配: 单排自动慢滚
-                    MoodMarqueeRow(
-                        moods = RecommendCatalog.moods,
-                        durationMs = 75_000,
-                        reverse = false,
-                        paused = paused,
-                        selected = selected,
-                        onPick = { name ->
-                            selected = if (selected == name) null else name
-                            if (selected != null) onSelectMood(name)
-                        },
-                    )
-                } else {
-                    // 定版: 上排 75 秒向左、下排 85 秒向右慢滚, 无缝循环
-                    MoodMarqueeRow(
-                        moods = RecommendCatalog.moods.take(5),
-                        durationMs = 75_000,
-                        reverse = false,
-                        paused = paused,
-                        selected = selected,
-                        onPick = { name ->
-                            selected = if (selected == name) null else name
-                            if (selected != null) onSelectMood(name)
-                        },
-                    )
-                    MoodMarqueeRow(
-                        moods = RecommendCatalog.moods.drop(5),
-                        durationMs = 85_000,
-                        reverse = true,
-                        paused = paused,
-                        selected = selected,
-                        onPick = { name ->
-                            selected = if (selected == name) null else name
-                            if (selected != null) onSelectMood(name)
-                        },
-                    )
-                }
-            }
-            // 两边渐隐 (定版 mask 18px)
-            Box(
-                Modifier.align(Alignment.CenterStart).width(18.dp).height(93.dp)
-                    .background(Brush.horizontalGradient(listOf(c.canvas, Color.Transparent))),
-            )
-            Box(
-                Modifier.align(Alignment.CenterEnd).width(18.dp).height(93.dp)
-                    .background(Brush.horizontalGradient(listOf(Color.Transparent, c.canvas))),
-            )
-        }
-        // 默认不展开, 点标签才出, 再点收起
-        selected?.let { name ->
-            val items = moodItems[name]
-            Text(
-                if (items == null) "正在为你挑…" else "$name 的时候，为你挑了 ${items.size} 部",
-                color = c.textMuted, fontSize = 13.sp,
-                modifier = Modifier.padding(start = horizontalPad, end = horizontalPad, top = 6.dp),
-            )
-            if (!items.isNullOrEmpty()) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(items, key = { it.id }) { item ->
-                        Column(Modifier.width(104.dp).clickable { onOpen(item) }) {
-                            ExtraPoster(item, 104.dp, 146.dp)
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                item.title, color = c.textPrimary, fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                listOf(item.year.orEmpty(), scoreText(item)).filter { it.isNotBlank() }
-                                    .joinToString(" · "),
-                                color = c.textMuted, fontSize = 12.sp,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 心情标签自动慢滚一排: 内容复制两份无缝循环, 起点 18px (定版 keyframes) */
-@Composable
-private fun MoodMarqueeRow(
-    moods: List<RecommendCatalog.MoodDef>,
-    durationMs: Long,
-    reverse: Boolean,
-    paused: Boolean,
-    selected: String?,
-    onPick: (String) -> Unit,
-) {
-    val c = Prism.colors
-    var copyWidthPx by remember { mutableFloatStateOf(0f) }
-    var offsetPx by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(paused, copyWidthPx, durationMs) {
-        if (paused || copyWidthPx <= 0f) return@LaunchedEffect
-        var last = withFrameMillis { it }
-        while (true) {
-            val now = withFrameMillis { it }
-            val dt = (now - last).coerceIn(0L, 64L)
-            last = now
-            offsetPx = (offsetPx + copyWidthPx * dt / durationMs) % copyWidthPx
-        }
-    }
-    val density = LocalDensity.current
-    val startPx = with(density) { 18.dp.toPx() }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(0.dp))) {
-        Row(
-            modifier = Modifier
-                // 定版 .mood-line{width:max-content} 等价: 轨道按内容宽不受屏幕约束,
-                // 否则 Row 被 maxWidth 压住, 右边标签被挤成窄条 (2026-12-30 真机)
-                .wrapContentWidth(Alignment.Start, unbounded = true)
-                .graphicsLayer {
-                    translationX = if (reverse) startPx - copyWidthPx + offsetPx
-                    else startPx - offsetPx
-                }
-                .onSizeChanged { copyWidthPx = (it.width + with(density) { 9.dp.toPx() }) / 2f },
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            repeat(2) {
-                moods.forEach { mood ->
-                    val on = selected == mood.name
-                    val grad = moodGradients[mood.name]
-                    Box(
-                        // 定版 .tag{flex:0 0 auto} 等价: 标签不收缩
-                        Modifier.wrapContentWidth().height(42.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(
-                                if (grad != null) Brush.linearGradient(
-                                    listOf(Color(grad.first), Color(grad.second)),
-                                ) else Brush.linearGradient(listOf(Color(mood.color), Color(mood.color))),
-                            )
-                            .then(
-                                if (on) Modifier.border(2.5.dp, c.textPrimary, RoundedCornerShape(13.dp))
-                                else Modifier,
-                            )
-                            .clickable { onPick(mood.name) }
-                            .padding(horizontal = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(mood.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
+    MoodWeb(
+        moodItems = moodItems,
+        landscape = landscape,
+        onSelectMood = onSelectMood,
+        onOpen = onOpen,
+    )
 }
 
 // ─── 新剧速递 ───

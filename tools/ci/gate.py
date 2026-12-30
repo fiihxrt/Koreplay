@@ -38,10 +38,10 @@
    与 versions.json extensions 对得上 (已知存量进基线只减不增).
 9. landscape  推荐页三块 (盲盒/心情/新剧速递) 必须有横屏适配分支,
    竖屏照定版不变 (Kimura 2026-12-30 令横屏适配加门控).
-10. mood-marquee  心情标签自动滚轨道必须 wrapContentWidth(unbounded)
-   且标签不收缩, 溢出靠外层 clip+渐隐. (2026-12-30 真机: 原生 Row
-   没写定版 width:max-content/flex:0 0 auto 等价, 右边治愈/下饭被
-   屏幕宽挤成窄条, 横屏门控只查分支存在漏检.)
+10. mood-marquee  心情整块 WebView 定版数值 (width:max-content/
+   flex:0 0 auto/75-85秒慢滚/触摸暂停) 必须原样在 HTML 里.
+   (2026-12-30 真机: 原生 Row 没写等价, 右边治愈/下饭被屏幕宽
+   挤成窄条, 横屏门控只查分支存在漏检; 改整块 WebView 搬定版.)
 
 基线只减不增 (CatTV 思路): gate-baseline.json 的 knownViolations
 记录现存违规, 命中只 WARN; 不在基线里的新违规一律 FAIL.
@@ -413,27 +413,24 @@ def check_landscape(root):
 
 
 def check_mood_marquee(root):
-    """心情标签轨道宽度: 必须不受屏幕 maxWidth 约束, 标签不收缩."""
-    rel = f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendExtras.kt"
+    """心情整块 WebView: 定版轨道/标签/慢滚数值必须原样在 HTML 里."""
+    rel = f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendMoodWeb.kt"
     path = os.path.join(root, rel)
     if not os.path.isfile(path):
-        report("mood-marquee", "SKIP", "无推荐页源码 (测试夹具树)")
+        extras = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendExtras.kt")
+        if os.path.isfile(extras):
+            report("mood-marquee", "FAIL", "RecommendMoodWeb.kt 缺失, 心情不是整块 WebView 定版搬运")
+        else:
+            report("mood-marquee", "SKIP", "无推荐页源码 (测试夹具树)")
         return
     text = open(path, encoding="utf-8").read()
-    m = re.search(r"fun MoodMarqueeRow\b(.*?)(?=\n@Composable|\nprivate fun|\ninternal fun|\Z)",
-                  text, re.S)
-    body = m.group(1) if m else ""
-    problems = []
-    if "wrapContentWidth(Alignment.Start, unbounded = true)" not in body:
-        problems.append("轨道缺 wrapContentWidth(unbounded) (定版 width:max-content), 标签会被挤压")
-    if body.count("wrapContentWidth()") < 1:
-        problems.append("标签缺 wrapContentWidth() 不收缩 (定版 flex:0 0 auto)")
-    if ".clip(" not in body:
-        problems.append("轨道外层缺 clip 溢出隐藏")
+    need = ["width:max-content", "flex:0 0 auto", "moodScroll 75s", "moodScrollRev 85s",
+            "overflow:hidden", "paused"]
+    problems = [f"缺定版数值 {n}" for n in need if n not in text]
     if problems:
         report("mood-marquee", "FAIL", "; ".join(problems))
     else:
-        report("mood-marquee", "PASS", "心情轨道 max-content 等价+标签不收缩+溢出 clip")
+        report("mood-marquee", "PASS", "心情 WebView 定版轨道/标签不收缩/75-85秒慢滚/触摸暂停齐")
 
 def main():
     ap = argparse.ArgumentParser()
