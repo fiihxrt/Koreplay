@@ -285,6 +285,16 @@ internal fun BlindBoxSection(
     }
 }
 
+/** 椭圆路径 (drawOval 不在本体1.0.77契约内, 用 lineTo 采样) */
+private fun ovalPath(cx: Float, cy: Float, rx: Float, ry: Float): Path = Path().apply {
+    for (i in 0..24) {
+        val a = i / 24f * 2f * Math.PI.toFloat()
+        val x = cx + rx * cos(a); val y = cy + ry * sin(a)
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
 /** 真立方体三面投影: 8 顶点旋转+透视投影, 可见面按法线朝向绘制, 点数随面投影 */
 @Composable
 private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int, tiltX: Float, tiltY: Float) {
@@ -352,11 +362,8 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
             5 to listOf(-0.48f to -0.48f, 0.48f to -0.48f, 0f to 0f, -0.48f to 0.48f, 0.48f to 0.48f),
             6 to listOf(-0.44f to -0.52f, 0.44f to -0.52f, -0.44f to 0f, 0.44f to 0f, -0.44f to 0.52f, 0.44f to 0.52f),
         )
-        drawOval(color = Color(0xFF320012).copy(alpha = 0.42f),
-            topLeft = Offset(cx - half * 1.05f, cy + half * 1.18f),
-            size = androidx.compose.ui.geometry.Size(half * 2.1f, half * 0.34f),
-            alpha = 1f, style = androidx.compose.ui.graphics.drawscope.Fill,
-            colorFilter = null, blendMode = androidx.compose.ui.graphics.BlendMode.SrcOver)
+        drawPath(ovalPath(cx, cy + half * 1.35f, half * 1.05f, half * 0.17f),
+            Color(0xFF320012).copy(alpha = 0.42f))
         faces.filter { normalZ(it.n.first, it.n.second, it.n.third) > 0.01f }
             .sortedBy { normalZ(it.n.first, it.n.second, it.n.third) }
             .forEach { f ->
@@ -409,16 +416,9 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
                         (pts[3].x - pts[0].x) * (pts[3].x - pts[0].x) +
                         (pts[3].y - pts[0].y) * (pts[3].y - pts[0].y)) / 2f
                     val ru = axisU * frac; val rv = axisV * frac
-                    drawOval(color = Color(0xFF8F0A20),
-                        topLeft = Offset(center.x - ru, center.y - rv),
-                        size = androidx.compose.ui.geometry.Size(ru * 2f, rv * 2f),
-                        alpha = 1f, style = androidx.compose.ui.graphics.drawscope.Fill,
-                        colorFilter = null, blendMode = androidx.compose.ui.graphics.BlendMode.SrcOver)
-                    drawOval(color = Color(0xFFFF6B7D),
-                        topLeft = Offset(center.x - ru * 0.28f - ru * 0.62f, center.y - rv * 0.30f - rv * 0.62f),
-                        size = androidx.compose.ui.geometry.Size(ru * 1.24f, rv * 1.24f),
-                        alpha = 1f, style = androidx.compose.ui.graphics.drawscope.Fill,
-                        colorFilter = null, blendMode = androidx.compose.ui.graphics.BlendMode.SrcOver)
+                    drawPath(ovalPath(center.x, center.y, ru, rv), Color(0xFF8F0A20))
+                    drawPath(ovalPath(center.x - ru * 0.28f, center.y - rv * 0.30f, ru * 0.62f, rv * 0.62f),
+                        Color(0xFFFF6B7D))
                 }
             }
     }
