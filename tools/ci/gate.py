@@ -111,6 +111,10 @@ def scope_hashes(root):
             for name in sorted(files):
                 full = os.path.join(dirpath, name)
                 rel = os.path.relpath(full, root).replace(os.sep, "/")
+                # ChangelogData.kt 由 syncChangelog 构建时按 git log 生成,
+                # 每次构建都变; 进 scope 哈希会让 ui 每次都误报改代码没升版.
+                if rel.endswith("/ui/settings/ChangelogData.kt"):
+                    continue
                 data = open(full, "rb").read()
                 for comp in scope_of(rel):
                     h = hashes.setdefault(comp, hashlib.sha256())
