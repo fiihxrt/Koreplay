@@ -57,7 +57,7 @@ import java.util.Locale
 /**
  * 推荐页三块（2026-12-30 定版效果页一模一样）：盲盒电影 / 心情选影 / 新剧速递。
  * 竖屏照定版；横屏适配：盲盒扇形与信息左右排、心情标签单排慢滚、剧场卡加宽。
- * 盲盒整块 WebView 原样搬定版 (RecommendBlindWeb), 心情标签自动慢滚 75/85 秒触摸暂停。
+ * 盲盒整块 WebView 原样搬定版 (RecommendBlindWeb), 心情原生标签自动慢滚 75/85 秒触摸暂停。
  */
 
 @Composable
@@ -115,7 +115,106 @@ internal fun BlindBoxSection(
     BlindBoxWeb(pool = pool, landscape = landscape, onOpen = onOpen)
 }
 
-// ─── 心情选影 ───
+// ─── 心情选影（原生，2026-12-31 改：WebView 豆瓣海报无 Referer 裂图）───
+// 数值照定版 推荐页效果-心情自动滚.html: 标签高42/圆角13/字14粗/左右内距24/间距9,
+// 两排反向慢滚 75s/85s 一圈, 触摸暂停松手 0.35s 继续, 默认不展开点才出再点收起,
+// 海报 Coil rememberPicModelFade 按域名补豆瓣 Referer 马上出图; 横屏单排慢滚。
+
+private val moodGradients: Map<String, Pair<Color, Color>> = mapOf(
+    "emo" to (Color(0xFF7C6CF0) to Color(0xFF9B7FF2)),
+    "深夜" to (Color(0xFF23262F) to Color(0xFF3D4152)),
+    "运动" to (Color(0xFF2FBF71) to Color(0xFF57D98D)),
+    "专注" to (Color(0xFF37B6E8) to Color(0xFF6FD3F2)),
+    "治愈" to (Color(0xFFF2A65A) to Color(0xFFF7C873)),
+    "热血" to (Color(0xFFF0442E) to Color(0xFFFF7A45)),
+    "清晨" to (Color(0xFFF5C518) to Color(0xFFFFD94D)),
+    "雨天" to (Color(0xFF4AA8E0) to Color(0xFF7CC7EE)),
+    "派对" to (Color(0xFFEC2E8C) to Color(0xFFFF5FA8)),
+    "下饭" to (Color(0xFF8A5CF6) to Color(0xFFB07FF2)),
+)
+private val moodRow1 = listOf("emo", "深夜", "运动", "专注", "治愈")
+private val moodRow2 = listOf("热血", "清晨", "雨天", "派对", "下饭")
+
+@Composable
+private fun MoodTag(name: String, selected: Boolean, onClick: () -> Unit) {
+    val (c1, c2) = moodGradients[name] ?: (Color.Gray to Color.DarkGray)
+    val shape = RoundedCornerShape(13.dp)
+    Box(
+        modifier = Modifier
+            .padding(end = 9.dp)
+            .height(42.dp)
+            .graphicsLayer { if (selected) { scaleX = 1.04f; scaleY = 1.04f } }
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(c1, c2)))
+            .then(if (selected) Modifier.border(2.5.dp, Prism.colors.textPrimary, shape) else Modifier)
+            .clickable { onClick() }
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MoodMarqueeRow(
+    names: List<String>,
+    reverse: Boolean,
+    durationMs: Long,
+    selected: String?,
+    isPaused: () -> Boolean,
+    onPick: (String) -> Unit,
+) {
+    var halfWidthPx by remember { mutableFloatStateOf(0f) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val startPx = with(density) { 18.dp.toPx() }
+    LaunchedEffect(halfWidthPx, reverse, durationMs) {
+        if (halfWidthPx <= 0f) return@LaunchedEffect
+        var last = -1L
+        while (true) {
+            withFrameMillis { frame ->
+                if (last >= 0 && !isPaused()) {
+                    progress = (progress + (frame - last).toFloat() / durationMs.toFloat()) % 1f
+                }
+                last = frame
+            }
+        }
+    }
+    val x = if (reverse) startPx - halfWidthPx + progress * halfWidthPx
+            else startPx - progress * halfWidthPx
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(0.dp))) {
+        Row(
+            Modifier
+                .wrapContentWidth(unbounded = true)
+                .graphicsLayer { translationX = x },
+        ) {
+            // 两半完全相同, 平移一整半后无缝接回; 标签固定宽不收缩 (wrapContentWidth 不受屏宽约束)
+            repeat(2) { half ->
+                Row(
+                    Modifier.then(
+                        if (half == 0) Modifier.onSizeChanged { halfWidthPx = it.width.toFloat() }
+                        else Modifier,
+                    ),
+                ) {
+                    repeat(3) {
+                        names.forEach { name ->
+                            MoodTag(name, selected == name) { onPick(name) }
+                        }
+                    }
+                }
+            }
+        }
+        // 两边 18px 渐隐 (定版 mask), 纯视觉不挡点击
+        Box(
+            Modifier.align(Alignment.CenterStart).width(18.dp).height(42.dp)
+                .background(Brush.horizontalGradient(listOf(Prism.colors.canvas, Color.Transparent))),
+        )
+        Box(
+            Modifier.align(Alignment.CenterEnd).width(18.dp).height(42.dp)
+                .background(Brush.horizontalGradient(listOf(Color.Transparent, Prism.colors.canvas))),
+        )
+    }
+}
 
 @Composable
 internal fun MoodSection(
@@ -124,15 +223,92 @@ internal fun MoodSection(
     onSelectMood: (String) -> Unit,
     onOpen: (RecommendItem) -> Unit,
 ) {
-    // 整块 WebView 原样搬定版心情选影 (RecommendMoodWeb),
-    // 横屏 landscape 单排慢滚在 HTML 内, 竖屏两排 75/85 秒照定版
     val landscape = windowLayout().landscape
-    MoodWeb(
-        moodItems = moodItems,
-        landscape = landscape,
-        onSelectMood = onSelectMood,
-        onOpen = onOpen,
-    )
+    val c = Prism.colors
+    var selected by remember { mutableStateOf<String?>(null) }
+    var touchDown by remember { mutableStateOf(false) }
+    var resumeAt by remember { mutableLongStateOf(0L) }
+    val pick: (String) -> Unit = { name ->
+        if (selected == name) {
+            selected = null
+        } else {
+            selected = name
+            onSelectMood(name)
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 26.dp)) {
+        ExtraHeader("心情选影", "以心情为引，寻一部共鸣", horizontalPad)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp, bottom = 4.dp)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val pressed = event.changes.any { it.pressed }
+                            if (pressed) {
+                                touchDown = true
+                            } else if (touchDown) {
+                                touchDown = false
+                                resumeAt = System.currentTimeMillis() + 350L
+                            }
+                        }
+                    }
+                },
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            val paused = { touchDown || System.currentTimeMillis() < resumeAt }
+            if (landscape) {
+                MoodMarqueeRow(moodRow1 + moodRow2, false, 75000L, selected, paused, pick)
+            } else {
+                MoodMarqueeRow(moodRow1, false, 75000L, selected, paused, pick)
+                MoodMarqueeRow(moodRow2, true, 85000L, selected, paused, pick)
+            }
+        }
+        val current = selected
+        if (current != null) {
+            val items = moodItems[current]
+            Row(Modifier.padding(start = horizontalPad, end = horizontalPad, top = 10.dp)) {
+                Text(current, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (items == null) " 正在为你挑…" else " 的时候，为你挑了 ${items.size} 部",
+                    color = c.textMuted, fontSize = 13.sp,
+                )
+            }
+            if (!items.isNullOrEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(items, key = { it.id }) { item ->
+                        Column(Modifier.width(104.dp).clickable { onOpen(item) }) {
+                            ExtraPoster(item, 104.dp, 146.dp, 14.dp)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                item.title, color = c.textPrimary, fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(Modifier.padding(top = 2.dp)) {
+                                Text(
+                                    item.year.orEmpty(), color = c.textMuted, fontSize = 12.sp,
+                                    maxLines = 1,
+                                )
+                                val score = scoreText(item)
+                                if (score.isNotBlank()) {
+                                    Text(
+                                        " · $score", color = Color(0xFFF5A623), fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold, maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ─── 新剧速递 ───

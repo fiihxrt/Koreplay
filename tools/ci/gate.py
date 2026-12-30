@@ -38,7 +38,7 @@
    与 versions.json extensions 对得上 (已知存量进基线只减不增).
 9. landscape  推荐页三块 (盲盒/心情/新剧速递) 必须有横屏适配分支,
    竖屏照定版不变 (Kimura 2026-12-30 令横屏适配加门控).
-10. mood-marquee  心情整块 WebView 定版数值 (width:max-content/
+10. mood-marquee  心情原生定版数值 (固定宽/75-85秒/触摸暂停/Coil Referer
    flex:0 0 auto/75-85秒慢滚/触摸暂停) 必须原样在 HTML 里.
    (2026-12-30 真机: 原生 Row 没写等价, 右边治愈/下饭被屏幕宽
    挤成窄条, 横屏门控只查分支存在漏检; 改整块 WebView 搬定版.)
@@ -409,7 +409,7 @@ def check_landscape(root):
     # WebView 高度防抖 (2026-12-30 真机横屏抖动): 必须量元素实高回报,
     # 禁 body.scrollHeight (随视口高变, 回报改高再触发回报=循环);
     # 横竖切换必须 setLand 切 class 重算一次, 不能只在 factory 烘一次.
-    for fname, label in (("RecommendBlindWeb.kt", "盲盒"), ("RecommendMoodWeb.kt", "心情")):
+    for fname, label in (("RecommendBlindWeb.kt", "盲盒"),):
         fp = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/{fname}")
         if not os.path.isfile(fp):
             problems.append(f"{label} WebView 文件缺失")
@@ -429,24 +429,28 @@ def check_landscape(root):
 
 
 def check_mood_marquee(root):
-    """心情整块 WebView: 定版轨道/标签/慢滚数值必须原样在 HTML 里."""
-    rel = f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendMoodWeb.kt"
+    """心情原生: 标签固定宽不收缩/75-85秒慢滚/触摸暂停/Coil海报Referer 数值必须在."""
+    rel = f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendExtras.kt"
     path = os.path.join(root, rel)
     if not os.path.isfile(path):
-        extras = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendExtras.kt")
-        if os.path.isfile(extras):
-            report("mood-marquee", "FAIL", "RecommendMoodWeb.kt 缺失, 心情不是整块 WebView 定版搬运")
+        screen = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendScreen.kt")
+        if os.path.isfile(screen):
+            report("mood-marquee", "FAIL", "RecommendExtras.kt 缺失, 心情原生块不在")
         else:
             report("mood-marquee", "SKIP", "无推荐页源码 (测试夹具树)")
         return
     text = open(path, encoding="utf-8").read()
-    need = ["width:max-content", "flex:0 0 auto", "moodScroll 75s", "moodScrollRev 85s",
-            "overflow:hidden", "paused"]
-    problems = [f"缺定版数值 {n}" for n in need if n not in text]
+    need = ["75000L", "85000L", "wrapContentWidth(unbounded = true)",
+            "height(42.dp)", "RoundedCornerShape(13.dp)", "resumeAt",
+            "rememberPicModelFade"]
+    problems = [f"缺原生心情数值 {n}" for n in need if n not in text]
+    if "MoodWeb(" in text:
+        problems.append("心情仍走 WebView (豆瓣海报无 Referer 会裂图)")
     if problems:
         report("mood-marquee", "FAIL", "; ".join(problems))
     else:
-        report("mood-marquee", "PASS", "心情 WebView 定版轨道/标签不收缩/75-85秒慢滚/触摸暂停齐")
+        report("mood-marquee", "PASS", "心情原生标签固定宽/75-85秒慢滚/触摸暂停/Coil海报Referer齐")
+
 
 def main():
     ap = argparse.ArgumentParser()
