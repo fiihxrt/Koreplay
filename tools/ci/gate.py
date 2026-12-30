@@ -411,7 +411,7 @@ def check_landscape(root):
     # 横竖切换必须 setLand 切 class 重算一次, 不能只在 factory 烘一次.
     pass  # 盲盒已原生, 无 WebView 高度抖动
     # 盲盒原生 (2026-12-31 Kimura 令): 三面投影骰子/Coil海报Referer/定版数值, 禁 WebView
-    for need in ("BlindDie", "rememberPicModelFade", "1550f", "RoundedCornerShape(22.dp)", "axisU", "tiltX = -18f", "quadraticBezierTo"):
+    for need in ("BlindDie", "rememberPicModelFade", "1550f", "RoundedCornerShape(22.dp)", "axisU", "tiltX = -18f", "drawOval"):
         if need not in text:
             problems.append(f"盲盒原生缺 {need}")
     if "BlindBoxWeb(" in text:

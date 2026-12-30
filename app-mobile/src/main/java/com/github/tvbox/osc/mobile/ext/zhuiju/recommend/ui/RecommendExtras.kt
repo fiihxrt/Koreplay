@@ -352,9 +352,11 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
             5 to listOf(-0.48f to -0.48f, 0.48f to -0.48f, 0f to 0f, -0.48f to 0.48f, 0.48f to 0.48f),
             6 to listOf(-0.44f to -0.52f, 0.44f to -0.52f, -0.44f to 0f, 0.44f to 0f, -0.44f to 0.52f, 0.44f to 0.52f),
         )
-        drawOval(Color(0xFF320012).copy(alpha = 0.42f),
+        drawOval(color = Color(0xFF320012).copy(alpha = 0.42f),
             topLeft = Offset(cx - half * 1.05f, cy + half * 1.18f),
-            size = androidx.compose.ui.geometry.Size(half * 2.1f, half * 0.34f))
+            size = androidx.compose.ui.geometry.Size(half * 2.1f, half * 0.34f),
+            alpha = 1f, style = androidx.compose.ui.graphics.drawscope.Fill,
+            colorFilter = null, blendMode = androidx.compose.ui.graphics.BlendMode.SrcOver)
         faces.filter { normalZ(it.n.first, it.n.second, it.n.third) > 0.01f }
             .sortedBy { normalZ(it.n.first, it.n.second, it.n.third) }
             .forEach { f ->
@@ -371,7 +373,12 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
                         val cur = pts[i]; val next = pts[(i + 1) % pts.size]
                         val a = toward(cur, prev, r); val b = toward(cur, next, r)
                         if (i == 0) moveTo(a.x, a.y) else lineTo(a.x, a.y)
-                        quadraticBezierTo(cur.x, cur.y, b.x, b.y)
+                        // 圆角用二次曲线采样 lineTo (quadraticBezierTo 不在本体1.0.77契约内)
+                        for (step in 1..4) {
+                            val t = step / 4f; val mt = 1f - t
+                            lineTo(mt * mt * a.x + 2f * mt * t * cur.x + t * t * b.x,
+                                mt * mt * a.y + 2f * mt * t * cur.y + t * t * b.y)
+                        }
                     }
                     close()
                 }
@@ -402,12 +409,16 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
                         (pts[3].x - pts[0].x) * (pts[3].x - pts[0].x) +
                         (pts[3].y - pts[0].y) * (pts[3].y - pts[0].y)) / 2f
                     val ru = axisU * frac; val rv = axisV * frac
-                    drawOval(Color(0xFF8F0A20),
+                    drawOval(color = Color(0xFF8F0A20),
                         topLeft = Offset(center.x - ru, center.y - rv),
-                        size = androidx.compose.ui.geometry.Size(ru * 2f, rv * 2f))
-                    drawOval(Color(0xFFFF6B7D),
+                        size = androidx.compose.ui.geometry.Size(ru * 2f, rv * 2f),
+                        alpha = 1f, style = androidx.compose.ui.graphics.drawscope.Fill,
+                        colorFilter = null, blendMode = androidx.compose.ui.graphics.BlendMode.SrcOver)
+                    drawOval(color = Color(0xFFFF6B7D),
                         topLeft = Offset(center.x - ru * 0.28f - ru * 0.62f, center.y - rv * 0.30f - rv * 0.62f),
-                        size = androidx.compose.ui.geometry.Size(ru * 1.24f, rv * 1.24f))
+                        size = androidx.compose.ui.geometry.Size(ru * 1.24f, rv * 1.24f),
+                        alpha = 1f, style = androidx.compose.ui.graphics.drawscope.Fill,
+                        colorFilter = null, blendMode = androidx.compose.ui.graphics.BlendMode.SrcOver)
                 }
             }
     }
