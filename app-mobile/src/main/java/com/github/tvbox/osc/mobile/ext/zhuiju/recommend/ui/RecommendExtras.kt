@@ -302,7 +302,7 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
         rx = endX; ry = endY; bounce = 0f
     }
     Canvas(Modifier.width(size).height(size).offset(y = bounce.dp)) {
-        val half = this.size.minDimension / 2f
+        val half = this.size.minDimension * 0.36f
         val cx = this.size.width / 2f; val cy = this.size.height / 2f
         val ax = Math.toRadians(rx.toDouble()); val ay = Math.toRadians(ry.toDouble())
         fun project(x: Float, y: Float, z: Float): Offset {
