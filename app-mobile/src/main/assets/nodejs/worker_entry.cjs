@@ -37,7 +37,7 @@ if (env && typeof env === 'object') {
 // a stray host value can never send settings to another directory.
 process.env.NODE_PATH = workingDir;
 
-// --- default.db.json self-heal + atomic writes (Node 1.0.7) ---
+// --- default.db.json self-heal + atomic writes (Node 1.0.8) ---
 // The package db (node-json-db FileAdapter) writes by open("w") truncate
 // then writeFile: if the worker is terminated/killed mid-write (eviction,
 // keepalive relaunch, app kill) the file is left truncated and every later
