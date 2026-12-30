@@ -81,4 +81,26 @@ class PanSourceGroupingTest {
             aggregatePanGroups(old, old.indices.toList()).map { it.name })
         assertEquals(listOf("正片", "正片", "正片"), old.map { panLineLabel(it) })
     }
+
+    @Test fun variantGroupsSeparateRow1() {
+        // Kimura 2026-12-30 三排错位: 变体各自成第一排网盘组,
+        // 第二排只显纯名, 不重复
+        val flags = listOf("夸克免登·1080p", "夸克·1080p", "夸克无限·1080p", "光鸭·1080p", "光鸭无限·1080p")
+        val sources = flags.map { PlaySource(it, emptyList()) }
+        val groups = panSourceGroups(sources)!!
+        assertEquals(listOf("夸克免登", "夸克", "夸克无限", "光鸭", "光鸭无限"), groups.map { it.name })
+        assertEquals(flags.indices.toList(), groups.map { it.sourceIndices.single() })
+        assertEquals(List(5) { "1080p" }, sources.map { panLineLabel(it) })
+        // 旧括号形态同样分开
+        assertEquals("夸克无限", panGroupName("夸克(无限)·正片"))
+        assertEquals("光鸭无限", panGroupName("光鸭无限·嘉宾席"))
+        assertEquals("UC无限", panGroupName("UC(无限)·正片"))
+        // 聚合四排: 站源内第二排网盘变体齐全, 第三排纯名
+        val agg = flags.mapIndexed { i, f ->
+            PlaySource("鸭鸭·$f", emptyList(), siteName = "鸭鸭", siteKey = "a", origFlag = f)
+        }
+        val pan = aggregatePanGroups(agg, agg.indices.toList())
+        assertEquals(listOf("夸克免登", "夸克", "夸克无限", "光鸭", "光鸭无限"), pan.map { it.name })
+        assertEquals(List(5) { "1080p" }, agg.map { panLineLabel(it) })
+    }
 }
