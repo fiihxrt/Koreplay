@@ -409,26 +409,13 @@ def check_landscape(root):
     # WebView 高度防抖 (2026-12-30 真机横屏抖动): 必须量元素实高回报,
     # 禁 body.scrollHeight (随视口高变, 回报改高再触发回报=循环);
     # 横竖切换必须 setLand 切 class 重算一次, 不能只在 factory 烘一次.
-    for fname, label in (("RecommendBlindWeb.kt", "盲盒"),):
-        fp = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/{fname}")
-        if not os.path.isfile(fp):
-            problems.append(f"{label} WebView 文件缺失")
-            continue
-        ft = open(fp, encoding="utf-8").read()
-        if "document.body.scrollHeight" in ft:
-            problems.append(f"{label} 高度用 body.scrollHeight 会循环抖动")
-        if "offsetHeight" not in ft or "setLand" not in ft:
-            problems.append(f"{label} 缺元素实高回报/setLand 横竖重算")
-    blind_fp = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendBlindWeb.kt")
-    if os.path.isfile(blind_fp):
-        bt = open(blind_fp, encoding="utf-8").read()
-        if "padding:30px 18px 16px" not in bt:
-            problems.append("盲盒卡顶部留白缺失, 扇形海报会裁顶")
-        # 豆瓣海报防盗链 (2026-12-31 真机紫块裂图): 必须拦截带 Referer, 禁 no-referrer
-        if "shouldInterceptRequest" not in bt or "movie.douban.com" not in bt:
-            problems.append("盲盒豆瓣海报缺 Referer 拦截, 会裂图紫块")
-        if 'content="no-referrer"' in bt:
-            problems.append("盲盒带 no-referrer, 豆瓣海报 418 裂图")
+    pass  # 盲盒已原生, 无 WebView 高度抖动
+    # 盲盒原生 (2026-12-31 Kimura 令): 三面投影骰子/Coil海报Referer/定版数值, 禁 WebView
+    for need in ("BlindDie", "rememberPicModelFade", "1550f", "RoundedCornerShape(22.dp)"):
+        if need not in text:
+            problems.append(f"盲盒原生缺 {need}")
+    if "BlindBoxWeb(" in text:
+        problems.append("盲盒仍走 WebView")
     vm_fp = os.path.join(root, f"{MOBILE}/ext/zhuiju/recommend/ui/RecommendViewModel.kt")
     if os.path.isfile(vm_fp) and "(it.tmdbId ?: 0) > 0" not in open(vm_fp, encoding="utf-8").read():
         problems.append("盲盒池未过滤 TMDB 条目, 就看它合成详情白屏")

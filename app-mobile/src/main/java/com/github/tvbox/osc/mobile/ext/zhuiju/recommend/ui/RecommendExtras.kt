@@ -2,6 +2,7 @@ package com.github.tvbox.osc.mobile.ext.zhuiju.recommend.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,13 +30,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -52,12 +56,17 @@ import com.github.tvbox.osc.mobile.ext.zhuiju.recommend.RecommendItem
 import com.github.tvbox.osc.mobile.ext.zhuiju.recommend.ShelfDef
 import com.github.tvbox.osc.mobile.ui.adaptive.windowLayout
 import com.github.tvbox.osc.mobile.ui.image.rememberPicModelFade
+import com.github.tvbox.osc.mobile.ext.zhuiju.data.BlindQuota
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 import java.util.Locale
 
 /**
  * 推荐页三块（2026-12-30 定版效果页一模一样）：盲盒电影 / 心情选影 / 新剧速递。
  * 竖屏照定版；横屏适配：盲盒扇形与信息左右排、心情标签单排慢滚、剧场卡加宽。
- * 盲盒整块 WebView 原样搬定版 (RecommendBlindWeb), 心情原生标签自动慢滚 75/85 秒触摸暂停。
+ * 盲盒原生三面投影骰子, 心情原生标签自动慢滚 75/85 秒触摸暂停。
  */
 
 @Composable
@@ -103,16 +112,253 @@ private fun scoreText(item: RecommendItem): String {
 
 // ─── 盲盒电影 ───
 
+// 盲盒原生 (2026-12-31 Kimura 令改原生): 数值照定版效果页抄
+// 红卡 margin14/圆角22/padding30,18,16/渐变120deg #7b1e8f #c21847 42% #f0342c 72% #ff7a1a
+// 扇形高118 海报74x104 圆角9 重叠-9 旋转-17/-8.5/0/8.5/17 下移12/3/0/3/12
+// 骰子46/32 三面投影立方体 待机倾斜显三面 翻滚1550ms 停下正面正对
+// 海报 Coil rememberPicModelFade 带豆瓣 Referer 不裂; 横屏扇形信息左右排不抖
 @Composable
 internal fun BlindBoxSection(
     pool: List<Pair<String, RecommendItem>>,
     horizontalPad: Dp,
     onOpen: (RecommendItem) -> Unit,
 ) {
-    // 整块 WebView 原样搬定版 CSS 3D 骰子/红卡尺寸 (RecommendBlindWeb),
-    // 横屏 landscape 分支在 HTML 内 (扇形与信息左右排), 竖屏照定版不变
     val landscape = windowLayout().landscape
-    BlindBoxWeb(pool = pool, landscape = landscape, onOpen = onOpen)
+    val scope = rememberCoroutineScope()
+    var left by remember { mutableStateOf(BlindQuota.load().left) }
+    var busy by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf(false) }
+    var pick by remember { mutableStateOf<Pair<String, RecommendItem>?>(null) }
+    var dice by remember { mutableStateOf(5 to 2) }
+    var rollTick by remember { mutableStateOf(0) }
+    var fanSeed by remember { mutableStateOf(0) }
+    val fan = remember(pool, fanSeed) {
+        if (pool.isEmpty()) emptyList()
+        else List(5) { pool[(fanSeed * 7 + it * 13 + 3) % pool.size].second }
+    }
+    val gradient = Brush.linearGradient(
+        listOf(Color(0xFF7B1E8F), Color(0xFFC21847), Color(0xFFF0342C), Color(0xFFFF7A1A)),
+    )
+    @Composable
+    fun Fan() {
+        Box(Modifier.fillMaxWidth().height(118.dp), contentAlignment = Alignment.TopCenter) {
+            Row(horizontalArrangement = Arrangement.Center) {
+                fan.forEachIndexed { i, item ->
+                    val rot = listOf(-17f, -8.5f, 0f, 8.5f, 17f)[i]
+                    val dy = listOf(12, 3, 0, 3, 12)[i]
+                    Box(
+                        Modifier.offset(x = (-9 * (i - 2)).dp, y = dy.dp)
+                            .graphicsLayer { rotationZ = rot; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1.3f) }
+                            .width(74.dp).height(104.dp).clip(RoundedCornerShape(9.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF8A5CF6), Color(0xFF3B2A7A))))
+                            .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
+                    ) {
+                        AsyncImage(
+                            model = rememberPicModelFade(item.fullPosterPath.ifEmpty { item.fullBackdropPath }),
+                            contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Text(item.title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 6.dp, end = 4.dp))
+                    }
+                }
+            }
+        }
+    }
+    @Composable
+    fun Bottom() {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)) {
+                BlindDie(size = 46.dp, face = dice.first, rollTick = rollTick, spinX = 3, spinY = 2, tiltX = -11f, tiltY = -15f)
+                Spacer(Modifier.width(14.dp))
+                BlindDie(size = 32.dp, face = dice.second, rollTick = rollTick, spinX = 2, spinY = 3, tiltX = -14f, tiltY = 18f)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("盲盒电影", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                Text("未知的下一部，是命运的安排", color = Color.White.copy(alpha = 0.92f), fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 3.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = if (pool.isEmpty() || left <= 0 || busy) 0.55f else 1f))
+                        .clickable(enabled = pool.isNotEmpty() && left > 0 && !busy) {
+                            val consumed = BlindQuota.consume() ?: return@clickable
+                            left = consumed.left; busy = true; pick = null
+                            dice = (1..6).random() to (1..6).random(); rollTick++
+                            scope.launch {
+                                repeat(12) { fanSeed++; delay(118) }
+                                pick = pool.random(); opened = true; busy = false
+                            }
+                        }
+                        .padding(horizontal = 20.dp, vertical = 9.dp),
+                ) {
+                    Text(
+                        when {
+                            pool.isEmpty() -> "加载中…"
+                            busy -> "命运转动中…"
+                            left <= 0 -> "今日次数已用完，明天再来"
+                            opened -> "↻  再开一次"
+                            else -> "▶  开启未知"
+                        },
+                        color = Color(0xFFD81F3C), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+                Text(
+                    if (left > BlindQuota.MAX_PER_DAY) "今日剩余 $left 次（含观影奖励）"
+                    else "今日剩余 $left/${BlindQuota.MAX_PER_DAY} 次",
+                    color = Color.White.copy(alpha = 0.92f), fontSize = 11.5.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+            .shadow(14.dp, RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp)).background(gradient)
+            .padding(start = 18.dp, end = 18.dp, top = 30.dp, bottom = 16.dp),
+    ) {
+        if (landscape) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Fan() }
+                Box(Modifier.weight(1f)) { Bottom() }
+            }
+        } else {
+            Fan()
+            Spacer(Modifier.height(6.dp))
+            Bottom()
+        }
+        pick?.let { (label, item) ->
+            Row(
+                Modifier.fillMaxWidth().padding(top = 16.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(58.dp).height(82.dp).clip(RoundedCornerShape(9.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF8A5CF6), Color(0xFF3B2A7A))))) {
+                    AsyncImage(
+                        model = rememberPicModelFade(item.fullPosterPath.ifEmpty { item.fullBackdropPath }),
+                        contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(label, color = Color(0xFF7A2B00), fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(start = 7.dp).clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFFFFD76A).copy(alpha = 0.92f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                    val meta = listOf(scoreText(item), item.year.orEmpty(), item.genreTitle.orEmpty())
+                        .filter { it.isNotBlank() }.joinToString(" · ")
+                    Text("$meta\n🎲 ${dice.first} + ${dice.second} = ${dice.first + dice.second} 点，命运挑的，就它了",
+                        color = Color.White.copy(alpha = 0.94f), fontSize = 12.5.sp, lineHeight = 19.sp,
+                        modifier = Modifier.padding(top = 4.dp))
+                }
+                Box(
+                    Modifier.clip(RoundedCornerShape(999.dp)).background(Color.White)
+                        .clickable { onOpen(item) }.padding(horizontal = 15.dp, vertical = 9.dp),
+                ) {
+                    Text("就看它", color = Color(0xFFD81F3C), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+    }
+}
+
+/** 真立方体三面投影: 8 顶点旋转+透视投影, 可见面按法线朝向绘制, 点数随面投影 */
+@Composable
+private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int, tiltX: Float, tiltY: Float) {
+    val faceRot = mapOf(1 to (0f to 0f), 6 to (0f to 180f), 3 to (0f to -90f),
+        4 to (0f to 90f), 5 to (-90f to 0f), 2 to (90f to 0f))
+    var rx by remember { mutableFloatStateOf(faceRot.getValue(face).first + tiltX) }
+    var ry by remember { mutableFloatStateOf(faceRot.getValue(face).second + tiltY) }
+    var bounce by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(rollTick) {
+        if (rollTick == 0) return@LaunchedEffect
+        val (tx, ty) = faceRot.getValue(face)
+        val startX = rx; val startY = ry
+        val endX = tx + 360f * kotlin.math.ceil((startX + 360f * spinX - tx) / 360f)
+        val endY = ty + 360f * kotlin.math.ceil((startY + 360f * spinY - ty) / 360f)
+        var start = -1L
+        while (true) {
+            var done = false
+            withFrameMillis { frame ->
+                if (start < 0) start = frame
+                val t = ((frame - start).toFloat() / 1550f).coerceIn(0f, 1f)
+                val e = 1f - (1f - t) * (1f - t) * (1f - t)
+                rx = startX + (endX - startX) * e
+                ry = startY + (endY - startY) * e
+                bounce = -26f * sin(t * Math.PI.toFloat()) * (1f - t * 0.6f)
+                done = t >= 1f
+            }
+            if (done) break
+        }
+        rx = endX; ry = endY; bounce = 0f
+    }
+    Canvas(Modifier.width(size).height(size).offset(y = bounce.dp)) {
+        val half = this.size.minDimension / 2f
+        val cx = this.size.width / 2f; val cy = this.size.height / 2f
+        val ax = Math.toRadians(rx.toDouble()); val ay = Math.toRadians(ry.toDouble())
+        fun project(x: Float, y: Float, z: Float): Offset {
+            val y1 = y * cos(ax).toFloat() - z * sin(ax).toFloat()
+            val z1 = y * sin(ax).toFloat() + z * cos(ax).toFloat()
+            val x2 = x * cos(ay).toFloat() + z1 * sin(ay).toFloat()
+            val z2 = -x * sin(ay).toFloat() + z1 * cos(ay).toFloat()
+            val scale = 520f / (520f - z2 * 2.2f)
+            return Offset(cx + x2 * scale, cy + y1 * scale)
+        }
+        fun normalZ(nx: Float, ny: Float, nz: Float): Float {
+            val z1 = ny * sin(ax).toFloat() + nz * cos(ax).toFloat()
+            return -nx * sin(ay).toFloat() + z1 * cos(ay).toFloat()
+        }
+        // 面: 值, 法线, 四角(面内坐标), 底色
+        data class FaceDef(val v: Int, val n: Triple<Float, Float, Float>,
+            val corners: List<Triple<Float, Float, Float>>, val color: Color)
+        val h = half
+        val faces = listOf(
+            FaceDef(1, Triple(0f, 0f, 1f), listOf(Triple(-h, -h, h), Triple(h, -h, h), Triple(h, h, h), Triple(-h, h, h)), Color(0xFFFFFFFF)),
+            FaceDef(6, Triple(0f, 0f, -1f), listOf(Triple(h, -h, -h), Triple(-h, -h, -h), Triple(-h, h, -h), Triple(h, h, -h)), Color(0xFFD8D2DF)),
+            FaceDef(3, Triple(1f, 0f, 0f), listOf(Triple(h, -h, h), Triple(h, -h, -h), Triple(h, h, -h), Triple(h, h, h)), Color(0xFFE8E3EE)),
+            FaceDef(4, Triple(-1f, 0f, 0f), listOf(Triple(-h, -h, -h), Triple(-h, -h, h), Triple(-h, h, h), Triple(-h, h, -h)), Color(0xFFDCD5E6)),
+            FaceDef(5, Triple(0f, -1f, 0f), listOf(Triple(-h, -h, -h), Triple(h, -h, -h), Triple(h, -h, h), Triple(-h, -h, h)), Color(0xFFF6F3F8)),
+            FaceDef(2, Triple(0f, 1f, 0f), listOf(Triple(-h, h, h), Triple(h, h, h), Triple(h, h, -h), Triple(-h, h, -h)), Color(0xFFCFC8DA)),
+        )
+        val pips = mapOf(
+            1 to listOf(0f to 0f),
+            2 to listOf(-0.44f to -0.44f, 0.44f to 0.44f),
+            3 to listOf(-0.48f to -0.48f, 0f to 0f, 0.48f to 0.48f),
+            4 to listOf(-0.44f to -0.44f, 0.44f to -0.44f, -0.44f to 0.44f, 0.44f to 0.44f),
+            5 to listOf(-0.48f to -0.48f, 0.48f to -0.48f, 0f to 0f, -0.48f to 0.48f, 0.48f to 0.48f),
+            6 to listOf(-0.44f to -0.52f, 0.44f to -0.52f, -0.44f to 0f, 0.44f to 0f, -0.44f to 0.52f, 0.44f to 0.52f),
+        )
+        faces.filter { normalZ(it.n.first, it.n.second, it.n.third) > 0.01f }
+            .sortedBy { normalZ(it.n.first, it.n.second, it.n.third) }
+            .forEach { f ->
+                val pts = f.corners.map { project(it.first, it.second, it.third) }
+                val path = Path().apply {
+                    moveTo(pts[0].x, pts[0].y)
+                    pts.drop(1).forEach { lineTo(it.x, it.y) }
+                    close()
+                }
+                drawPath(path, f.color)
+                drawPath(path, Color(0xFF78606E).copy(alpha = 0.35f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f))
+                // 面内坐标系: 角0->角1 为 u, 角0->角3 为 v
+                pips.getValue(f.v).forEach { (u, v) ->
+                    val fu = (u + 1f) / 2f; val fv = (v + 1f) / 2f
+                    val top = Offset(pts[0].x + (pts[1].x - pts[0].x) * fu, pts[0].y + (pts[1].y - pts[0].y) * fu)
+                    val bot = Offset(pts[3].x + (pts[2].x - pts[3].x) * fu, pts[3].y + (pts[2].y - pts[3].y) * fu)
+                    val center = Offset(top.x + (bot.x - top.x) * fv, top.y + (bot.y - top.y) * fv)
+                    drawCircle(Color(0xFFC8102E), radius = half * if (f.v == 1) 0.30f else 0.19f, center = center)
+                }
+            }
+    }
 }
 
 // ─── 心情选影（原生，2026-12-31 改：WebView 豆瓣海报无 Referer 裂图）───
