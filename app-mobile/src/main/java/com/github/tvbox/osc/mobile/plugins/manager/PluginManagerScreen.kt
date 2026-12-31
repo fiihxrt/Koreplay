@@ -115,7 +115,7 @@ internal fun PluginManagerScreen(
     }
     PluginManagerScreen(
         state, canReturn, onBack, onChooseFile, onDownload, onCancel, onRemove, onDismissMessage, onClose,
-        availableUpdates = emptyMap(), onOpenMarket = {},
+        availableUpdates = emptyMap(), onOpenMarket = {}, onOpenVpm = {},
     )
 }
 
@@ -135,7 +135,7 @@ internal fun PluginManagerScreen(
     onClose: () -> Unit,
     availableUpdates: Map<String, String>,
     onOpenMarket: () -> Unit,
-    onOpenVpm: () -> Unit = {},
+    onOpenVpm: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
