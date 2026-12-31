@@ -35,6 +35,6 @@ public abstract class PluginManagerScreenKt {
             Composer composer, int changed, int changed1) {
         PluginManagerScreenContentKt.PluginManagerScreen(state, canReturn, onBack, onChooseFile,
                 onDownload, onCancel, onRemove, onDismissMessage, onClose, availableUpdates,
-                onOpenMarket, () -> Unit.INSTANCE, composer, changed, changed1);
+                onOpenMarket, (Function0<Unit>) (() -> Unit.INSTANCE), composer, changed, changed1);
     }
 }
