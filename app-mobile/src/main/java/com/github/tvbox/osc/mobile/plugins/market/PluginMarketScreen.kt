@@ -318,8 +318,6 @@ internal fun PluginMarketScreen(
         )
     }
 
-    com.github.tvbox.osc.mobile.vpm.VpmInstallDialogs(vpmInstaller)
-
     confirmation?.let { (entry, version) ->
         val incompatibility = state.compatibility(version)
         PluginDialog(
