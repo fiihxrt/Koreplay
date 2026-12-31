@@ -63,13 +63,6 @@ object BlindQuota {
         runCatching { Hawk.put(KEY, o.toString()) }
     }
 
-    /** 演示重置（2026-12-31 Kimura 令测骰子转动）：今日次数恢复满额并持久化 */
-    @Synchronized
-    fun reset(): State {
-        val state = load()
-        return state.copy(used = 0).also { save(it) }
-    }
-
     /** 开一次盲盒，成功扣一次返回新状态，次数用完返回 null */
     @Synchronized
     fun consume(): State? {

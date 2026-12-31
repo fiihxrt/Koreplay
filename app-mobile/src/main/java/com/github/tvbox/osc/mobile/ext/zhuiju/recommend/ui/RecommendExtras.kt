@@ -46,7 +46,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -224,14 +223,6 @@ internal fun BlindBoxSection(
                     else "今日剩余 $left/${BlindQuota.MAX_PER_DAY} 次",
                     color = Color.White.copy(alpha = 0.92f), fontSize = 11.5.sp,
                     modifier = Modifier.padding(top = 8.dp),
-                )
-                // 演示重置: 照定版 .blind-reset 白.65 10.5 下划线 padding-top4, 测骰子转动用
-                Text(
-                    "演示重置",
-                    color = Color.White.copy(alpha = 0.65f), fontSize = 10.5.sp,
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.padding(top = 4.dp)
-                        .clickable { left = BlindQuota.reset().left },
                 )
             }
         }
