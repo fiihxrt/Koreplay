@@ -146,13 +146,13 @@ internal fun BlindBoxSection(
                 modifier = Modifier.wrapContentWidth(unbounded = true)) {
                 if (fan.isEmpty()) {
                     // 池子加载中占位: 5 张渐变卡 (无字), 扇形不整排空白
-                    repeat(5) { i ->
+                    listOf(0, 4, 1, 3, 2).forEach { i -> // 绘制序: 两边在下, 中间 f3 最上 (定版 z-index:2)
                         val rot = listOf(-17f, -8.5f, 0f, 8.5f, 17f)[i]
                         val dy = listOf(12, 3, 0, 3, 12)[i]
                         Box(
-                            Modifier.offset(x = (-9 * (i - 2)).dp, y = dy.dp)
+                            Modifier.offset(x = (-18 * (i - 2)).dp, y = dy.dp)
                                 .graphicsLayer { rotationZ = rot; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1.3f) }
-                                .width(74.dp).height(104.dp).clip(RoundedCornerShape(9.dp))
+                                .width(74.dp).height(104.dp).shadow(10.dp, RoundedCornerShape(9.dp)).clip(RoundedCornerShape(9.dp))
                                 .background(Brush.linearGradient(listOf(
                                     Color.hsl(260f + i * 22f, 0.65f, 0.55f),
                                     Color.hsl((300f + i * 22f) % 360f, 0.70f, 0.32f))))
@@ -160,13 +160,13 @@ internal fun BlindBoxSection(
                         )
                     }
                 }
-                fan.forEachIndexed { i, item ->
+                listOf(0, 4, 1, 3, 2).forEach { i -> val item = fan[i] // 同上绘制序
                     val rot = listOf(-17f, -8.5f, 0f, 8.5f, 17f)[i]
                     val dy = listOf(12, 3, 0, 3, 12)[i]
                     Box(
-                        Modifier.offset(x = (-9 * (i - 2)).dp, y = dy.dp)
+                        Modifier.offset(x = (-18 * (i - 2)).dp, y = dy.dp)
                             .graphicsLayer { rotationZ = rot; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1.3f) }
-                            .width(74.dp).height(104.dp).clip(RoundedCornerShape(9.dp))
+                            .width(74.dp).height(104.dp).shadow(10.dp, RoundedCornerShape(9.dp)).clip(RoundedCornerShape(9.dp))
                             .background(Brush.linearGradient(listOf(Color(0xFF8A5CF6), Color(0xFF3B2A7A))))
                             .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
                     ) {
@@ -185,9 +185,9 @@ internal fun BlindBoxSection(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)) {
-                BlindDie(size = 46.dp, face = dice.first, rollTick = rollTick, spinX = 3, spinY = 2, tiltX = -18f, tiltY = -24f)
+                BlindDie(size = 46.dp, face = dice.first, rollTick = rollTick, spinX = 3, spinY = 2, tiltX = -11f, tiltY = -15f)
                 Spacer(Modifier.width(14.dp))
-                BlindDie(size = 32.dp, face = dice.second, rollTick = rollTick, spinX = 2, spinY = 3, tiltX = -20f, tiltY = 27f)
+                Box(Modifier.padding(bottom = 2.dp)) { BlindDie(size = 32.dp, face = dice.second, rollTick = rollTick, spinX = 2, spinY = 3, tiltX = -14f, tiltY = 18f) }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("盲盒电影", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
@@ -231,7 +231,7 @@ internal fun BlindBoxSection(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp)
             .shadow(14.dp, RoundedCornerShape(22.dp))
             .clip(RoundedCornerShape(22.dp)).background(gradient)
-            .padding(start = 18.dp, end = 18.dp, top = 30.dp, bottom = 16.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 16.dp),
     ) {
         if (landscape) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -295,12 +295,16 @@ private fun ovalPath(cx: Float, cy: Float, rx: Float, ry: Float): Path = Path().
     close()
 }
 
-/** 真立方体三面投影: 8 顶点旋转+透视投影, 可见面按法线朝向绘制, 点数随面投影 */
+/** 定版 HTML 立方体照抄: 面映射 front1/back6/right3/left4/top5/bottom2,
+ *  FACE_ROT 1:[0,0] 6:[0,180] 3:[0,-90] 4:[0,90] 5:[-90,0] 2:[90,0],
+ *  待机大骰 tilt(-11,-15) 小骰(-14,18), perspective:520px, 面圆角17%,
+ *  面渐变/边框/内阴影照 .cube .face, 点19%(1点30%)径向渐变 #ff6b7d/#c8102e/#8f0a20,
+ *  底影 left/right6% bottom-9 h9 rgba(50,0,18,.45) blur4,
+ *  翻滚 transition 1.55s cubic-bezier(.12,.82,.18,1) + 跳跃关键帧照 rollDie animate。 */
 @Composable
 private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int, tiltX: Float, tiltY: Float) {
-    // 面映射: 正5 背2 右3 左4 顶1 底6 (对面和7); 待机5/2正面倾斜显三面
-    val faceRot = mapOf(5 to (0f to 0f), 2 to (0f to 180f), 3 to (0f to -90f),
-        4 to (0f to 90f), 1 to (-90f to 0f), 6 to (90f to 0f))
+    val faceRot = mapOf(1 to (0f to 0f), 6 to (0f to 180f), 3 to (0f to -90f),
+        4 to (0f to 90f), 5 to (-90f to 0f), 2 to (90f to 0f))
     var rx by remember { mutableFloatStateOf(faceRot.getValue(face).first + tiltX) }
     var ry by remember { mutableFloatStateOf(faceRot.getValue(face).second + tiltY) }
     var bounce by remember { mutableFloatStateOf(0f) }
@@ -310,117 +314,186 @@ private fun BlindDie(size: Dp, face: Int, rollTick: Int, spinX: Int, spinY: Int,
         val startX = rx; val startY = ry
         val endX = tx + 360f * kotlin.math.ceil((startX + 360f * spinX - tx) / 360f)
         val endY = ty + 360f * kotlin.math.ceil((startY + 360f * spinY - ty) / 360f)
+        // cubic-bezier(.12,.82,.18,1) 数值求解 y(x)
+        fun bezier(t: Float): Float {
+            var lo = 0f; var hi = 1f; var u = t
+            repeat(24) {
+                u = (lo + hi) / 2f
+                val mt = 1f - u
+                val x = 3f * mt * mt * u * 0.12f + 3f * mt * u * u * 0.18f + u * u * u
+                if (x < t) lo = u else hi = u
+            }
+            val mt = 1f - u
+            return 3f * mt * mt * u * 0.82f + 3f * mt * u * u * 1f + u * u * u
+        }
+        // 跳跃关键帧: 0→-26(.28)→0(.52)→-13(.72)→0(.88)→-4(.95)→0
+        val keys = listOf(0f to 0f, 0.28f to -26f, 0.52f to 0f, 0.72f to -13f, 0.88f to 0f, 0.95f to -4f, 1f to 0f)
+        fun bounceAt(t: Float): Float {
+            for (i in 1 until keys.size) {
+                if (t <= keys[i].first) {
+                    val (t0, v0) = keys[i - 1]; val (t1, v1) = keys[i]
+                    val f = if (t1 > t0) (t - t0) / (t1 - t0) else 0f
+                    return v0 + (v1 - v0) * (f * f * (3f - 2f * f))
+                }
+            }
+            return 0f
+        }
         var start = -1L
         while (true) {
             var done = false
             withFrameMillis { frame ->
                 if (start < 0) start = frame
                 val t = ((frame - start).toFloat() / 1550f).coerceIn(0f, 1f)
-                val e = 1f - (1f - t) * (1f - t) * (1f - t)
+                val e = bezier(t)
                 rx = startX + (endX - startX) * e
                 ry = startY + (endY - startY) * e
-                bounce = -26f * sin(t * Math.PI.toFloat()) * (1f - t * 0.6f)
+                bounce = bounceAt(t)
                 done = t >= 1f
             }
             if (done) break
         }
         rx = endX; ry = endY; bounce = 0f
     }
-    Canvas(Modifier.width(size * 1.45f).height(size * 1.45f).offset(y = bounce.dp)) {
-        val half = this.size.minDimension * 0.34f
-        val cx = this.size.width / 2f; val cy = this.size.height / 2f
-        val ax = Math.toRadians(rx.toDouble()); val ay = Math.toRadians(ry.toDouble())
-        fun project(x: Float, y: Float, z: Float): Offset {
-            val y1 = y * cos(ax).toFloat() - z * sin(ax).toFloat()
-            val z1 = y * sin(ax).toFloat() + z * cos(ax).toFloat()
-            val x2 = x * cos(ay).toFloat() + z1 * sin(ay).toFloat()
-            val z2 = -x * sin(ay).toFloat() + z1 * cos(ay).toFloat()
-            val scale = 1f / (1f - (z2 / half) * 0.045f) // CSS perspective520/半边23 同比例
-            return Offset(cx + x2 * scale, cy + y1 * scale)
-        }
-        fun normalZ(nx: Float, ny: Float, nz: Float): Float {
-            val z1 = ny * sin(ax).toFloat() + nz * cos(ax).toFloat()
-            return -nx * sin(ay).toFloat() + z1 * cos(ay).toFloat()
-        }
-        // 面: 值, 法线, 四角(面内坐标), 底色
-        data class FaceDef(val v: Int, val n: Triple<Float, Float, Float>,
-            val corners: List<Triple<Float, Float, Float>>, val color: Color)
-        val h = half
-        val faces = listOf(
-            FaceDef(5, Triple(0f, 0f, 1f), listOf(Triple(-h, -h, h), Triple(h, -h, h), Triple(h, h, h), Triple(-h, h, h)), Color(0xFFFFFFFF)),
-            FaceDef(2, Triple(0f, 0f, -1f), listOf(Triple(h, -h, -h), Triple(-h, -h, -h), Triple(-h, h, -h), Triple(h, h, -h)), Color(0xFFD8D2DF)),
-            FaceDef(3, Triple(1f, 0f, 0f), listOf(Triple(h, -h, h), Triple(h, -h, -h), Triple(h, h, -h), Triple(h, h, h)), Color(0xFFE8E3EE)),
-            FaceDef(4, Triple(-1f, 0f, 0f), listOf(Triple(-h, -h, -h), Triple(-h, -h, h), Triple(-h, h, h), Triple(-h, h, -h)), Color(0xFFDCD5E6)),
-            FaceDef(1, Triple(0f, -1f, 0f), listOf(Triple(-h, -h, -h), Triple(h, -h, -h), Triple(h, -h, h), Triple(-h, -h, h)), Color(0xFFF6F3F8)),
-            FaceDef(6, Triple(0f, 1f, 0f), listOf(Triple(-h, h, h), Triple(h, h, h), Triple(h, h, -h), Triple(-h, h, -h)), Color(0xFFCFC8DA)),
-        )
-        val pips = mapOf(
-            1 to listOf(0f to 0f),
-            2 to listOf(-0.44f to -0.44f, 0.44f to 0.44f),
-            3 to listOf(-0.48f to -0.48f, 0f to 0f, 0.48f to 0.48f),
-            4 to listOf(-0.44f to -0.44f, 0.44f to -0.44f, -0.44f to 0.44f, 0.44f to 0.44f),
-            5 to listOf(-0.48f to -0.48f, 0.48f to -0.48f, 0f to 0f, -0.48f to 0.48f, 0.48f to 0.48f),
-            6 to listOf(-0.44f to -0.52f, 0.44f to -0.52f, -0.44f to 0f, 0.44f to 0f, -0.44f to 0.52f, 0.44f to 0.52f),
-        )
-        drawPath(ovalPath(cx, cy + half * 1.35f, half * 1.05f, half * 0.17f),
-            Color(0xFF320012).copy(alpha = 0.42f))
-        faces.filter { normalZ(it.n.first, it.n.second, it.n.third) > 0.01f }
-            .sortedBy { normalZ(it.n.first, it.n.second, it.n.third) }
-            .forEach { f ->
-                val pts = f.corners.map { project(it.first, it.second, it.third) }
-                val r = half * 0.30f
-                fun toward(a: Offset, b: Offset, d: Float): Offset {
-                    val dx = b.x - a.x; val dy = b.y - a.y
-                    val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                    return Offset(a.x + dx / len * d, a.y + dy / len * d)
-                }
-                val path = Path().apply {
-                    for (i in pts.indices) {
-                        val prev = pts[(i + pts.size - 1) % pts.size]
-                        val cur = pts[i]; val next = pts[(i + 1) % pts.size]
-                        val a = toward(cur, prev, r); val b = toward(cur, next, r)
-                        if (i == 0) moveTo(a.x, a.y) else lineTo(a.x, a.y)
-                        // 圆角用二次曲线采样 lineTo (quadraticBezierTo 不在本体1.0.77契约内)
-                        for (step in 1..4) {
-                            val t = step / 4f; val mt = 1f - t
-                            lineTo(mt * mt * a.x + 2f * mt * t * cur.x + t * t * b.x,
-                                mt * mt * a.y + 2f * mt * t * cur.y + t * t * b.y)
-                        }
-                    }
-                    close()
-                }
-                // 正面停下也不平面: 斜向明暗渐变 + 顶部高光边 + 底部暗边 = 圆角立方体体积感
-                drawPath(path, Brush.linearGradient(
-                    listOf(Color.White, f.color, Color(0xFFC9BCD6)),
-                    start = pts[0], end = pts[2]))
-                drawPath(path, Color(0xFF78606E).copy(alpha = 0.45f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
-                drawLine(Color.White.copy(alpha = 0.95f),
-                    start = toward(pts[0], pts[1], r * 0.9f),
-                    end = toward(pts[1], pts[0], r * 0.9f), strokeWidth = half * 0.07f)
-                drawLine(Color(0xFF8A7396).copy(alpha = 0.55f),
-                    start = toward(pts[3], pts[2], r * 0.9f),
-                    end = toward(pts[2], pts[3], r * 0.9f), strokeWidth = half * 0.07f)
-                // 面内坐标系: 角0->角1 为 u, 角0->角3 为 v
-                pips.getValue(f.v).forEach { (u, v) ->
-                    val fu = (u + 1f) / 2f; val fv = (v + 1f) / 2f
-                    val top = Offset(pts[0].x + (pts[1].x - pts[0].x) * fu, pts[0].y + (pts[1].y - pts[0].y) * fu)
-                    val bot = Offset(pts[3].x + (pts[2].x - pts[3].x) * fu, pts[3].y + (pts[2].y - pts[3].y) * fu)
-                    val center = Offset(top.x + (bot.x - top.x) * fv, top.y + (bot.y - top.y) * fv)
-                    // 点随面透视压扁 (定版 CSS 面内圆点): 半径按 u/v 轴投影长, 顶/侧面不溢出不被裁
-                    val frac = if (f.v == 1) 0.30f else 0.19f
-                    val axisU = kotlin.math.sqrt(
-                        (pts[1].x - pts[0].x) * (pts[1].x - pts[0].x) +
-                        (pts[1].y - pts[0].y) * (pts[1].y - pts[0].y)) / 2f
-                    val axisV = kotlin.math.sqrt(
-                        (pts[3].x - pts[0].x) * (pts[3].x - pts[0].x) +
-                        (pts[3].y - pts[0].y) * (pts[3].y - pts[0].y)) / 2f
-                    val ru = axisU * frac; val rv = axisV * frac
-                    drawPath(ovalPath(center.x, center.y, ru, rv), Color(0xFF8F0A20))
-                    drawPath(ovalPath(center.x - ru * 0.28f, center.y - rv * 0.30f, ru * 0.62f, rv * 0.62f),
-                        Color(0xFFFF6B7D))
-                }
+    // 布局尺寸=定版 die 46/32, 画布放大 1.3 倍居中溢出绘制 (顶面/侧面不裁, 不撑布局)
+    Box(Modifier.width(size).height(size).offset(y = bounce.dp)) {
+        Canvas(Modifier.width(size * 1.3f).height(size * 1.3f)
+            .offset(x = size * -0.15f, y = size * -0.15f)) {
+            val half = this.size.minDimension / 1.3f / 2f
+            val cx = this.size.width / 2f; val cy = this.size.height / 2f
+            val ax = Math.toRadians(rx.toDouble()); val ay = Math.toRadians(ry.toDouble())
+            // CSS rotateX(rx) rotateY(ry): 先 rotateY 后 rotateX; perspective:520 (dp 同比例)
+            fun project(x: Float, y: Float, z: Float): Offset {
+                val x1 = x * cos(ay).toFloat() + z * sin(ay).toFloat()
+                val z1 = -x * sin(ay).toFloat() + z * cos(ay).toFloat()
+                val y2 = y * cos(ax).toFloat() - z1 * sin(ax).toFloat()
+                val z2 = y * sin(ax).toFloat() + z1 * cos(ax).toFloat()
+                val persp = 520f * (half / 23f)
+                val scale = persp / (persp - z2)
+                return Offset(cx + x1 * scale, cy + y2 * scale)
             }
+            fun normalZ(nx: Float, ny: Float, nz: Float): Float {
+                val z1 = -nx * sin(ay).toFloat() + nz * cos(ay).toFloat()
+                return ny * sin(ax).toFloat() + z1 * cos(ax).toFloat()
+            }
+            data class FaceDef(val v: Int, val n: Triple<Float, Float, Float>,
+                val corners: List<Triple<Float, Float, Float>>, val c1: Color, val c2: Color)
+            val h = half
+            // 面色照定版渐变 145deg 两端色
+            val faces = listOf(
+                FaceDef(1, Triple(0f, 0f, 1f), listOf(Triple(-h, -h, h), Triple(h, -h, h), Triple(h, h, h), Triple(-h, h, h)), Color(0xFFFFFFFF), Color(0xFFF1EEF2)),
+                FaceDef(6, Triple(0f, 0f, -1f), listOf(Triple(h, -h, -h), Triple(-h, -h, -h), Triple(-h, h, -h), Triple(h, h, -h)), Color(0xFFE6E2EA), Color(0xFFCFC9D6)),
+                FaceDef(3, Triple(1f, 0f, 0f), listOf(Triple(h, -h, h), Triple(h, -h, -h), Triple(h, h, -h), Triple(h, h, h)), Color(0xFFECE8F0), Color(0xFFD4CEDD)),
+                FaceDef(4, Triple(-1f, 0f, 0f), listOf(Triple(-h, -h, -h), Triple(-h, -h, h), Triple(-h, h, h), Triple(-h, h, -h)), Color(0xFFDDD7E4), Color(0xFFC2BACA)),
+                FaceDef(5, Triple(0f, -1f, 0f), listOf(Triple(-h, -h, -h), Triple(h, -h, -h), Triple(h, -h, h), Triple(-h, -h, h)), Color(0xFFFFFFFF), Color(0xFFE9E4EE)),
+                FaceDef(2, Triple(0f, 1f, 0f), listOf(Triple(-h, h, h), Triple(h, h, h), Triple(h, h, -h), Triple(-h, h, -h)), Color(0xFFD8D2DF), Color(0xFFBDB4C8)),
+            )
+            // 点位照定版 PIP 百分比换算 -1..1
+            val pips = mapOf(
+                1 to listOf(0f to 0f),
+                2 to listOf(-0.44f to -0.44f, 0.44f to 0.44f),
+                3 to listOf(-0.48f to -0.48f, 0f to 0f, 0.48f to 0.48f),
+                4 to listOf(-0.44f to -0.44f, 0.44f to -0.44f, -0.44f to 0.44f, 0.44f to 0.44f),
+                5 to listOf(-0.48f to -0.48f, 0.48f to -0.48f, 0f to 0f, -0.48f to 0.48f, 0.48f to 0.48f),
+                6 to listOf(-0.44f to -0.52f, 0.44f to -0.52f, -0.44f to 0f, 0.44f to 0f, -0.44f to 0.52f, 0.44f to 0.52f),
+            )
+            // 底影照定版 .die::after: left/right 6%(宽88%), bottom-9 h9(中心在底下4.5),
+            // rgba(50,0,18,.45) blur4; 9层椭圆逐层扩散近似 blur, 中心累积约.45
+            val shadowCy = cy + half + half * 0.196f
+            for (i in 8 downTo 0) {
+                drawPath(ovalPath(cx, shadowCy, half * 0.88f + i * half * 0.045f, half * 0.196f + i * half * 0.028f),
+                    Color(0xFF320012).copy(alpha = 0.065f))
+            }
+            faces.filter { normalZ(it.n.first, it.n.second, it.n.third) > 0.01f }
+                .sortedBy { normalZ(it.n.first, it.n.second, it.n.third) }
+                .forEach { f ->
+                    val pts = f.corners.map { project(it.first, it.second, it.third) }
+                    val r = half * 0.34f // border-radius:17% (面宽 2*half)
+                    fun toward(a: Offset, b: Offset, d: Float): Offset {
+                        val dx = b.x - a.x; val dy = b.y - a.y
+                        val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                        return Offset(a.x + dx / len * d, a.y + dy / len * d)
+                    }
+                    fun edgeLen(a: Offset, b: Offset): Float {
+                        val dx = b.x - a.x; val dy = b.y - a.y
+                        return kotlin.math.sqrt(dx * dx + dy * dy)
+                    }
+                    val path = Path().apply {
+                        for (i in pts.indices) {
+                            val prev = pts[(i + pts.size - 1) % pts.size]
+                            val cur = pts[i]; val next = pts[(i + 1) % pts.size]
+                            // CSS border-radius:17% 是椭圆角, 每边圆角不超过该边长45%
+                            // (顶面短边不被圆角吃掉, 否则面形发硬/点成线)
+                            val a = toward(cur, prev, minOf(r, edgeLen(cur, prev) * 0.45f))
+                            val b = toward(cur, next, minOf(r, edgeLen(cur, next) * 0.45f))
+                            if (i == 0) moveTo(a.x, a.y) else lineTo(a.x, a.y)
+                            for (step in 1..6) {
+                                val t = step / 6f; val mt = 1f - t
+                                lineTo(mt * mt * a.x + 2f * mt * t * cur.x + t * t * b.x,
+                                    mt * mt * a.y + 2f * mt * t * cur.y + t * t * b.y)
+                            }
+                        }
+                        close()
+                    }
+                    drawPath(path, Brush.linearGradient(listOf(f.c1, f.c2), start = pts[0], end = pts[2]))
+                    // 定版 .face 内阴影三层: inset 0 0 0 2px 白.65 / inset -6px -8px 14px
+                    // rgba(90,60,90,.18) / inset 5px 6px 12px 白.9。用对角渐变罩面近似:
+                    // 左上白高光→中部透明→右下暗角, 侧面不再整块灰 (小骰 32px 时
+                    // inset 5/6/12 覆盖大半面, 这层是侧面显浅的关键, 不能省)
+                    drawPath(path, Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.10f),
+                            Color.Transparent, Color(0xFF5A3C5A).copy(alpha = 0.18f)),
+                        start = pts[0], end = pts[2]))
+                    drawPath(path, Color.White.copy(alpha = 0.65f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = half * 0.05f))
+                    drawPath(path, Color(0xFF785A6E).copy(alpha = 0.28f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f))
+                    // 点画在面平面内: 面内圆逐点投影, 顶/侧面不溢出面外
+                    val uDir = Triple((f.corners[1].first - f.corners[0].first) / (2f * h),
+                        (f.corners[1].second - f.corners[0].second) / (2f * h),
+                        (f.corners[1].third - f.corners[0].third) / (2f * h))
+                    val vDir = Triple((f.corners[3].first - f.corners[0].first) / (2f * h),
+                        (f.corners[3].second - f.corners[0].second) / (2f * h),
+                        (f.corners[3].third - f.corners[0].third) / (2f * h))
+                    fun pipPath(cu: Float, cv: Float, radius: Float): Path {
+                        val path = Path()
+                        for (step in 0..20) {
+                            val a = step / 20f * 2f * Math.PI.toFloat()
+                            val du = cu + radius * cos(a); val dv = cv + radius * sin(a)
+                            val pt = project(
+                                f.corners[0].first + uDir.first * (du + h) + vDir.first * (dv + h),
+                                f.corners[0].second + uDir.second * (du + h) + vDir.second * (dv + h),
+                                f.corners[0].third + uDir.third * (du + h) + vDir.third * (dv + h))
+                            if (step == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
+                        }
+                        path.close(); return path
+                    }
+                    pips.getValue(f.v).forEach { (u, v) ->
+                        val frac = if (f.v == 1) 0.30f else 0.19f
+                        // 薄面 (法线 z<0.35, 待机顶条) 点整体缩到 55%: 6 点三行在
+                        // 压扁面里不连成红线, 保持分离的压扁椭圆点
+                        val faceNz = normalZ(f.n.first, f.n.second, f.n.third)
+                        val radius = frac * h * if (faceNz < 0.35f) 0.55f else 1f
+                        val cu = u * h; val cv = v * h
+                        // 定版点: radial-gradient(circle at 35% 30%, #ff6b7d, #c8102e 62%,
+                        // #8f0a20) + inset 0 2px 3px 黑.35 + 0 1px 1px 白.7。
+                        // 单层径向渐变填充面内圆投影 (顶面自然压扁成椭圆点, 不成线);
+                        // 不再三层实心圆叠高光 (那是红珠子感根源)
+                        fun facePt(du: Float, dv: Float): Offset = project(
+                            f.corners[0].first + uDir.first * (du + h) + vDir.first * (dv + h),
+                            f.corners[0].second + uDir.second * (du + h) + vDir.second * (dv + h),
+                            f.corners[0].third + uDir.third * (du + h) + vDir.third * (dv + h))
+                        val center = facePt(cu, cv)
+                        val edge = facePt(cu + radius, cv)
+                        val gradR = edgeLen(center, edge).coerceAtLeast(1f)
+                        // 渐变中心在点面内 35%/30% 处 (左上偏 -15%/-20% 半径)
+                        val gradC = facePt(cu - radius * 0.30f, cv - radius * 0.40f)
+                        drawPath(pipPath(cu, cv, radius), Brush.radialGradient(
+                            colorStops = arrayOf(0f to Color(0xFFFF6B7D),
+                                0.62f to Color(0xFFC8102E), 1f to Color(0xFF8F0A20)),
+                            center = gradC, radius = gradR * 1.35f))
+                    }
+                }
+        }
     }
 }
 
