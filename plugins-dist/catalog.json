@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2026-12-31 00:07",
+  "updatedAt": "2026-12-31 13:53",
   "entries": [
     {
       "id": "host",
@@ -14,9 +14,9 @@
           "version": "1.0.77",
           "abi": "universal",
           "versionCode": 1006076,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.77-ccf94d37903c.apk",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.77-c4a06b4fd091.apk",
           "size": 19570026,
-          "sha256": "ccf94d37903c1ae20142dca0d075a2f0341252372803b6f604da81e01bdd3c2e"
+          "sha256": "c4a06b4fd09199285a289148fd3cb07a90b1b2497b275de4d9fcb912c3dc5e41"
         }
       ]
     },
@@ -29,17 +29,17 @@
         {
           "version": "1.0.85",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.85-a8da583d0212.koreplugin",
-          "size": 6948480,
-          "sha256": "a8da583d02121fa1bdf8b6bc165f428cd4f8f8597f8e717cc78e6afb4549f00d",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.85-77c3740e97d6.koreplugin",
+          "size": 6948397,
+          "sha256": "77c3740e97d6cc26389481b0261d92a992e6878545d1d637f31abdfb5d10a89c",
           "minHostVersion": "1.0.77"
         },
         {
           "version": "1.0.85",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.85-3cb014d2ee39.koreplugin",
-          "size": 6948163,
-          "sha256": "3cb014d2ee39d6b5f87a2bd34fd40b33ff1cc41bda540aeb98ed180e78d879c8",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.85-5d7de9a32c20.koreplugin",
+          "size": 6948087,
+          "sha256": "5d7de9a32c201a2f06bed0a17700509c9bb875e62abefb0cef4c3044875831f1",
           "minHostVersion": "1.0.77"
         }
       ]
@@ -183,18 +183,18 @@
       "description": "追剧推荐、追更周历与剧评",
       "versions": [
         {
-          "version": "1.0.11",
+          "version": "1.0.27",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-arm64-v8a-1.0.11-f4472ab7ea3b.koreplugin",
-          "size": 672921,
-          "sha256": "f4472ab7ea3b2a2699bc39cf580f06498f8e207ca3a3b1f99e291804180f416f"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-arm64-v8a-1.0.27-b51c0048813e.koreplugin",
+          "size": 678520,
+          "sha256": "b51c0048813eed2287ccbcac65bfeebd2baede788c8964412e6f06bb706c5215"
         },
         {
-          "version": "1.0.11",
+          "version": "1.0.27",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-armeabi-v7a-1.0.11-03974ec8bcdc.koreplugin",
-          "size": 672922,
-          "sha256": "03974ec8bcdc90b7eb7e6a5f93266068eab2e8de0721615315588e67f30760b9"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-armeabi-v7a-1.0.27-9e13af506ef7.koreplugin",
+          "size": 678521,
+          "sha256": "9e13af506ef7df61b4ea6b5d9e681cecd69a3437b41212a3c546d5685af52156"
         }
       ]
     },
@@ -251,19 +251,19 @@
       "description": "web 漫画 HTML 转插件：五页签/详情/阅读器缓存无限续章，7 真实源",
       "versions": [
         {
-          "version": "1.0.19",
+          "version": "1.0.22",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdcomic-arm64-v8a-1.0.19-c90030e9642f.koreplugin",
-          "size": 113455,
-          "sha256": "c90030e9642fae01fec08c6e62a346ea04b752b75a092a43231ce72870d5039f",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdcomic-arm64-v8a-1.0.22-dc493b4b0986.koreplugin",
+          "size": 113454,
+          "sha256": "dc493b4b0986f398ad82a8a9ad89a49a062cc4156707126538132c18f906c921",
           "minHostVersion": "1.0.77"
         },
         {
-          "version": "1.0.19",
+          "version": "1.0.22",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdcomic-armeabi-v7a-1.0.19-610ada81e733.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdcomic-armeabi-v7a-1.0.22-822052550cf4.koreplugin",
           "size": 113456,
-          "sha256": "610ada81e7332ecfbd0efea75dff7990716bd5bc4c357a4c20de1c5cae7eabe3",
+          "sha256": "822052550cf4ad8d518ac0c3d57c4d3e6e4cbbbc225297e1f075d358d49b61fc",
           "minHostVersion": "1.0.77"
         }
       ]
@@ -323,19 +323,19 @@
       "description": "定版 HTML 转插件：竖屏上下滑刷/红果短剧看全集刷集/抖音精选刷短视频/剧场分类排行榜，真实源（红果依赖猫源接口）",
       "versions": [
         {
-          "version": "1.0.21",
+          "version": "1.0.22",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-arm64-v8a-1.0.21-194091e0aabc.koreplugin",
-          "size": 9936964,
-          "sha256": "194091e0aabc5a1e1cb3147ef43761e54214513a0fb25d82ce323a110f2705ae",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-arm64-v8a-1.0.22-de4ea4b4d8c0.koreplugin",
+          "size": 9936963,
+          "sha256": "de4ea4b4d8c042e989741a9feb34921e72a053a6b5840bce14c537a9fcfeca93",
           "minHostVersion": "1.0.77"
         },
         {
-          "version": "1.0.21",
+          "version": "1.0.22",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-armeabi-v7a-1.0.21-4cc55e745b5b.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-armeabi-v7a-1.0.22-9648cd55307b.koreplugin",
           "size": 9936965,
-          "sha256": "4cc55e745b5b18440c46deeaa8d309a4f1a89525b92035f10e94204323ff90ae",
+          "sha256": "9648cd55307bd9c9691f9f6a9166011594bb0cbfa2c651e8f6a058e16f6e8b81",
           "minHostVersion": "1.0.77"
         }
       ]
