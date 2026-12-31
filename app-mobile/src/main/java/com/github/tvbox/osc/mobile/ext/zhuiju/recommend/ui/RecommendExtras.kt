@@ -155,7 +155,7 @@ internal fun BlindBoxSection(
                                 .width(74.dp).height(104.dp).clip(RoundedCornerShape(9.dp))
                                 .background(Brush.linearGradient(listOf(
                                     Color.hsl(260f + i * 22f, 0.65f, 0.55f),
-                                    Color.hsl(300f + i * 22f, 0.70f, 0.32f))))
+                                    Color.hsl((300f + i * 22f) % 360f, 0.70f, 0.32f))))
                                 .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
                         )
                     }
