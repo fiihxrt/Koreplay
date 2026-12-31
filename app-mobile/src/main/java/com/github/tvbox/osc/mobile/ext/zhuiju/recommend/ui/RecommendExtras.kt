@@ -57,7 +57,6 @@ import com.github.tvbox.osc.mobile.ext.zhuiju.recommend.RecommendItem
 import com.github.tvbox.osc.mobile.ext.zhuiju.recommend.ShelfDef
 import com.github.tvbox.osc.mobile.ui.adaptive.windowLayout
 import com.github.tvbox.osc.mobile.ui.image.rememberPicModelFade
-import com.github.tvbox.osc.mobile.ext.zhuiju.data.BlindQuota
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
@@ -126,7 +125,6 @@ internal fun BlindBoxSection(
 ) {
     val landscape = windowLayout().landscape
     val scope = rememberCoroutineScope()
-    var left by remember { mutableStateOf(BlindQuota.load().left) }
     var busy by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<Pair<String, RecommendItem>?>(null) }
@@ -195,10 +193,9 @@ internal fun BlindBoxSection(
                     modifier = Modifier.padding(vertical = 3.dp))
                 Box(
                     Modifier.clip(RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = if (pool.isEmpty() || left <= 0 || busy) 0.55f else 1f))
-                        .clickable(enabled = pool.isNotEmpty() && left > 0 && !busy) {
-                            val consumed = BlindQuota.consume() ?: return@clickable
-                            left = consumed.left; busy = true; pick = null
+                        .background(Color.White.copy(alpha = if (pool.isEmpty() || busy) 0.55f else 1f))
+                        .clickable(enabled = pool.isNotEmpty() && !busy) {
+                            busy = true; pick = null
                             dice = kotlin.random.Random.nextInt(1, 7) to kotlin.random.Random.nextInt(1, 7); rollTick++
                             scope.launch {
                                 repeat(12) { fanSeed++; delay(118) }
@@ -211,19 +208,12 @@ internal fun BlindBoxSection(
                         when {
                             pool.isEmpty() -> "加载中…"
                             busy -> "命运转动中…"
-                            left <= 0 -> "今日次数已用完，明天再来"
                             opened -> "↻  再开一次"
                             else -> "▶  开启未知"
                         },
                         color = Color(0xFFD81F3C), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
                     )
                 }
-                Text(
-                    if (left > BlindQuota.MAX_PER_DAY) "今日剩余 $left 次（含观影奖励）"
-                    else "今日剩余 $left/${BlindQuota.MAX_PER_DAY} 次",
-                    color = Color.White.copy(alpha = 0.92f), fontSize = 11.5.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
             }
         }
     }

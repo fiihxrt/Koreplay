@@ -235,9 +235,6 @@ private class PlaybackSync : PlaybackListener {
 
     override fun onProgress(progress: PlaybackProgress) {
         if (progress.position <= 0) return
-        // 盲盒观影奖励：累计真实播放内容时长满 20 分钟加一次（快进不算，2 倍速按内容时长）
-        com.github.tvbox.osc.mobile.ext.zhuiju.data.BlindQuota
-            .onPlaybackProgress(progress.title, progress.position)
         val match = ZhuijuMatchStore.get(progress.sourceKey, progress.vodId)
         val follow = ZhuijuFollowStore.find(
             tmdbId = match?.tmdbId?.toString() ?: progress.tmdbId,
