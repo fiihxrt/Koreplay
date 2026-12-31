@@ -46,10 +46,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.github.tvbox.osc.mobile.ext.zhuiju.recommend.RecommendCatalog
 import com.github.tvbox.osc.mobile.ext.zhuiju.recommend.RecommendItem
@@ -146,11 +148,11 @@ internal fun BlindBoxSection(
                 modifier = Modifier.wrapContentWidth(unbounded = true)) {
                 if (fan.isEmpty()) {
                     // 池子加载中占位: 5 张渐变卡 (无字), 扇形不整排空白
-                    listOf(0, 4, 1, 3, 2).forEach { i -> // 绘制序: 两边在下, 中间 f3 最上 (定版 z-index:2)
+                    (0..4).forEach { i -> // 布局序 0..4 紧挨叠压 (步距56=74-18, 总宽298/卡内348=86% 同定版); zIndex 中间最高, 勿用绘制序打乱布局 (1.0.25 中间空档切边根因)
                         val rot = listOf(-17f, -8.5f, 0f, 8.5f, 17f)[i]
                         val dy = listOf(12, 3, 0, 3, 12)[i]
                         Box(
-                            Modifier.offset(x = (-18 * (i - 2)).dp, y = dy.dp)
+                            Modifier.offset(x = (36 - 18 * i).dp, y = dy.dp).zIndex(listOf(1f, 2f, 3f, 2f, 1f)[i])
                                 .graphicsLayer { rotationZ = rot; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1.3f) }
                                 .width(74.dp).height(104.dp).shadow(10.dp, RoundedCornerShape(9.dp)).clip(RoundedCornerShape(9.dp))
                                 .background(Brush.linearGradient(listOf(
@@ -159,11 +161,11 @@ internal fun BlindBoxSection(
                                 .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
                         )
                     }
-                } else listOf(0, 4, 1, 3, 2).forEach { i -> val item = fan[i] // 同上绘制序; else 不可省: 池空时 fan 为空列表, 无条件 fan[i] 首屏下标越界闪退 (1.0.24)
+                } else (0..4).forEach { i -> val item = fan[i] // else 不可省: 池空时 fan 为空列表, 无条件 fan[i] 首屏下标越界闪退 (1.0.24)
                     val rot = listOf(-17f, -8.5f, 0f, 8.5f, 17f)[i]
                     val dy = listOf(12, 3, 0, 3, 12)[i]
                     Box(
-                        Modifier.offset(x = (-18 * (i - 2)).dp, y = dy.dp)
+                        Modifier.offset(x = (36 - 18 * i).dp, y = dy.dp).zIndex(listOf(1f, 2f, 3f, 2f, 1f)[i])
                             .graphicsLayer { rotationZ = rot; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1.3f) }
                             .width(74.dp).height(104.dp).shadow(10.dp, RoundedCornerShape(9.dp)).clip(RoundedCornerShape(9.dp))
                             .background(Brush.linearGradient(listOf(Color(0xFF8A5CF6), Color(0xFF3B2A7A))))
@@ -222,6 +224,14 @@ internal fun BlindBoxSection(
                     else "今日剩余 $left/${BlindQuota.MAX_PER_DAY} 次",
                     color = Color.White.copy(alpha = 0.92f), fontSize = 11.5.sp,
                     modifier = Modifier.padding(top = 8.dp),
+                )
+                // 演示重置: 照定版 .blind-reset 白.65 10.5 下划线 padding-top4, 测骰子转动用
+                Text(
+                    "演示重置",
+                    color = Color.White.copy(alpha = 0.65f), fontSize = 10.5.sp,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.padding(top = 4.dp)
+                        .clickable { left = BlindQuota.reset().left },
                 )
             }
         }
