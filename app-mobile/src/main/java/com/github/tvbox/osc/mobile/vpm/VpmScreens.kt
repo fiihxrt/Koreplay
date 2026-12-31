@@ -915,6 +915,7 @@ private fun VpmPageSessionHost(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            VpmWebFullscreen.exit()
             destroyed = true
             runCatching { page?.saveState(savedState) }
             runCatching { page?.onHidden() }
@@ -924,7 +925,8 @@ private fun VpmPageSessionHost(
     }
 
     BackHandler {
-        if (page?.onBack() != true) onBack()
+        // WebView 全屏中返回先退出全屏，不退页面。
+        if (!VpmWebFullscreen.exit() && page?.onBack() != true) onBack()
     }
 
     val currentPage = page
@@ -996,11 +998,20 @@ private fun VpmPageSessionHost(
                     color = scheme.error,
                 )
                 pageView != null -> AndroidView(
-                    factory = { val v = pageView!!; (v.parent as? ViewGroup)?.removeView(v); v },
+                    factory = {
+                        val v = pageView!!
+                        (v.parent as? ViewGroup)?.removeView(v)
+                        // 模块 WebView 的 <video> 全屏由宿主接 custom view，
+                        // 否则点全屏黑屏（蘑菇视频实测）。
+                        VpmWebFullscreen.install(v, activity)
+                        v
+                    },
                     modifier = Modifier.fillMaxSize(),
                     update = { view ->
                         if (view !== pageView) {
                             (view.parent as? ViewGroup)?.removeView(view)
+                        } else {
+                            VpmWebFullscreen.install(view, activity)
                         }
                     },
                 )
