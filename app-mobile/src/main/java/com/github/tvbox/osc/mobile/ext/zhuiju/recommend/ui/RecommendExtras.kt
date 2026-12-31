@@ -159,8 +159,7 @@ internal fun BlindBoxSection(
                                 .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
                         )
                     }
-                }
-                listOf(0, 4, 1, 3, 2).forEach { i -> val item = fan[i] // 同上绘制序
+                } else listOf(0, 4, 1, 3, 2).forEach { i -> val item = fan[i] // 同上绘制序; else 不可省: 池空时 fan 为空列表, 无条件 fan[i] 首屏下标越界闪退 (1.0.24)
                     val rot = listOf(-17f, -8.5f, 0f, 8.5f, 17f)[i]
                     val dy = listOf(12, 3, 0, 3, 12)[i]
                     Box(
