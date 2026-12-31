@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
     internal val pluginManagerState get() = pluginManager.state
     internal val pluginMarketState get() = pluginMarket.state
     private val marketVisible = MutableStateFlow(false)
+    private val vpmVisible = MutableStateFlow(false)
+    private val vpmModulePage = MutableStateFlow<Triple<String, String, String>?>(null)
     internal val pluginMarketVisible = marketVisible.asStateFlow()
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) fileBrowser.chooseTree(uri)
@@ -329,6 +331,8 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
         legacyHomeUpdateDialog = null
         showingHostManager = true
         marketVisible.value = openMarket
+        vpmVisible.value = false
+        vpmModulePage.value = null
         pluginManager.refresh()
         pluginMarket.refreshInstalled()
         pluginMarket.refreshIfStale()
@@ -481,13 +485,30 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
         val market by pluginMarket.state.collectAsStateWithLifecycle()
         val manager by pluginManager.state.collectAsStateWithLifecycle()
         val showMarket by marketVisible.collectAsStateWithLifecycle()
+        val showVpm by vpmVisible.collectAsStateWithLifecycle()
+        val vpmPage by vpmModulePage.collectAsStateWithLifecycle()
         LaunchedEffect(market.operation, market.installedVersions) {
             if (!market.busy) pluginManager.refresh()
         }
         LaunchedEffect(manager.operation, manager.installed) {
             if (!manager.busy) pluginMarket.refreshInstalled()
         }
-        if (showMarket) {
+        if (showVpm) {
+            val target = vpmPage
+            if (target != null) {
+                com.github.tvbox.osc.mobile.vpm.VpmModulePageScreen(
+                    moduleId = target.first, route = target.second, instanceId = target.third,
+                    onBack = { vpmModulePage.value = null },
+                )
+            } else {
+                com.github.tvbox.osc.mobile.vpm.VpmManagerScreen(
+                    onBack = { vpmVisible.value = false },
+                    onOpenModulePage = { moduleId, route, instanceId ->
+                        vpmModulePage.value = Triple(moduleId, route, instanceId)
+                    },
+                )
+            }
+        } else if (showMarket) {
             PluginMarketScreen(
                 state = market,
                 onBack = { marketVisible.value = false; pluginManager.refresh() },
@@ -524,6 +545,7 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
                 onDismissMessage = ::dismissPluginMessage, onClose = ::closePluginManagerProcess,
                 availableUpdates = market.updates.associate { it.entryId to it.latestVersion },
                 onOpenMarket = ::openPluginMarket,
+                onOpenVpm = { vpmModulePage.value = null; vpmVisible.value = true },
             )
         }
     }

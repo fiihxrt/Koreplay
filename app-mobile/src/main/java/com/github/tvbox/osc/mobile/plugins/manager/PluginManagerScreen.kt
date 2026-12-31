@@ -51,6 +51,31 @@ private data class ManagedPluginItem(
     val availableVersion: String?,
 )
 
+/** 插件管理页顶部右动作（VPM 模块 / 环境自检共用同一组件，保证同字号/字重/颜色/基线）。 */
+@Composable
+private fun ManagerHeaderAction(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    TextButton(onClick = onClick, enabled = enabled) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = colors.primary)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.primary,
+            maxLines = 1,
+        )
+    }
+}
+
 private val defaultPluginDescriptions = mapOf(
     "ui" to "首页、设置与播放界面",
     "java" to "运行 Jar 爬虫与 Java 扩展",
@@ -110,6 +135,7 @@ internal fun PluginManagerScreen(
     onClose: () -> Unit,
     availableUpdates: Map<String, String>,
     onOpenMarket: () -> Unit,
+    onOpenVpm: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -189,18 +215,13 @@ internal fun PluginManagerScreen(
                     onBack = if (canReturn) onBack else null,
                     compact = landscape,
                 ) {
-                    TextButton(onClick = inspect, enabled = !checking) {
-                        if (checking) {
-                            CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = colors.primary)
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text(
-                            if (checking) "自检中" else "环境自检",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.primary,
-                        )
-                    }
+                    ManagerHeaderAction(text = "VPM 模块", onClick = onOpenVpm)
+                    ManagerHeaderAction(
+                        text = if (checking) "自检中" else "环境自检",
+                        onClick = inspect,
+                        enabled = !checking,
+                        busy = checking,
+                    )
                 }
 
                 if (state.busy) {

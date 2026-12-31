@@ -68,13 +68,6 @@ internal fun PluginMarketScreen(
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSource by rememberSaveable { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<Pair<MarketEntry, MarketVersion>?>(null) }
-    // VPM 导入入口（与设置「插件」分类、文件打开关联共用同一安装器）
-    val vpmInstaller = com.github.tvbox.osc.mobile.vpm.rememberVpmInstaller()
-    val vpmScope = androidx.compose.runtime.rememberCoroutineScope()
-    val vpmPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) vpmInstaller.start(context, uri, vpmScope) }
-
     val entries = state.catalog?.entries.orEmpty()
     val selected = entries.firstOrNull { it.id == selectedId }
     val architectures = remember(entries) {
@@ -145,22 +138,6 @@ internal fun PluginMarketScreen(
                     )
                 }
 
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.OutlinedButton(onClick = { vpmPicker.launch(arrayOf("*/*")) }) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("导入 VPM")
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "影视＋ .vpm 插件本地导入，管理在设置「插件」分类",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
 
                 OpenSourceStarMarketBanner(
                     state = starState,

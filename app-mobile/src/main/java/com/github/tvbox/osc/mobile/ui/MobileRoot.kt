@@ -834,7 +834,7 @@ fun MobileRoot() {
         }
     }
 
-    // VPM 导航回调（openDetail 进宿主详情、play 按片名搜索、showModulePage 开模块页）
+    // VPM 导航回调（openDetail 进宿主详情、play 直链进原生播放器、showModulePage 开模块页）
     LaunchedEffect(Unit) {
         com.github.tvbox.osc.mobile.vpm.VpmRuntime.navigator =
             object : com.github.tvbox.osc.mobile.vpm.VpmRuntime.VpmNavigator {
@@ -844,10 +844,29 @@ fun MobileRoot() {
                     page = Page.VpmModule
                 }
                 override fun openDetail(sourceKey: String, mediaId: String, title: String, poster: String) {
-                    extensionNavigator.openVod(sourceKey, mediaId, title, poster)
+                    extensionNavigator.openVod(
+                        com.github.tvbox.osc.mobile.vpm.VpmRuntime.resolveSourceKey(sourceKey),
+                        mediaId, title, poster,
+                    )
                 }
                 override fun play(url: String, title: String) {
-                    extensionNavigator.openSearch(title)
+                    val target = url.trim()
+                    if (!target.startsWith("http://") && !target.startsWith("https://")) {
+                        Toast.makeText(context, "模块未提供有效播放地址", Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    searchVm.pauseSearch()
+                    detailItem = VodItem(
+                        id = target, name = title.ifBlank { "VPM 播放" }, pic = "",
+                        note = "", year = 0, type = "", area = "",
+                        sourceKey = com.github.tvbox.osc.mobile.data.DetailViewModel.DIRECT_SOURCE_KEY,
+                        tag = "", action = null,
+                    )
+                    tmdbStack = emptyList()
+                    if (page != Page.Detail) detailOrigin = page
+                    navForward = true
+                    page = Page.Detail
+                    detailVm.openDirect(target, title)
                 }
                 override fun currentActivity(): android.app.Activity? = activity
             }

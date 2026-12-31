@@ -741,6 +741,19 @@ class DetailViewModel : ViewModel() {
     /** 解析当前集；优先复用已命中的 L1/L2 预加载结果（或合并在途请求），未命中再走实时解析。 */
     fun play(episodeIndex: Int, autoplay: Boolean = true) {
         val current = _state.value
+        if (current.info?.sourceKey == DIRECT_SOURCE_KEY) {
+            val episode = current.currentSource?.episodes?.getOrNull(episodeIndex) ?: return
+            _state.update {
+                it.copy(
+                    episodeIndex = episodeIndex, playingEpisodeIndex = episodeIndex,
+                    inlinePlay = PlayRequest(
+                        title = episode.name, url = episode.url, headers = emptyMap(),
+                        autoplay = autoplay, requestId = ++playRequestId,
+                    ),
+                )
+            }
+            return
+        }
         val preferredName = if (current.sourceIndex == current.playingSourceIndex) {
             current.qualities.getOrNull(current.qualityIndex)?.name
         } else null
@@ -1256,6 +1269,40 @@ class DetailViewModel : ViewModel() {
 
     /** 站源名，详情页头部标签用 */
     fun sourceNameOf(key: String): String = ApiConfig.get().getSource(key)?.name.orEmpty()
+
+    /**
+     * VPM 模块 PageHost.play(url, title) 直链播放：合成单线路单集详情，
+     * 地址直接交内嵌原生播放器（倍速/弹幕/字幕走详情页同一套），不按片名搜索。
+     */
+    fun openDirect(url: String, title: String) {
+        val name = title.ifBlank { "VPM 播放" }
+        ++detailRequestId
+        ++playRequestId
+        detailJob?.cancel(); playJob?.cancel(); recommendJob?.cancel()
+        endQuickSearch()
+        _openingItem.value = null
+        val info = DetailInfo(
+            id = url, tid = "", name = name, pic = "", year = 0, area = "",
+            type = "", remarks = "", actor = "", director = "", content = "",
+            sourceKey = DIRECT_SOURCE_KEY, sourceName = "VPM",
+        )
+        _state.value = DetailUiState(
+            phase = LoadPhase.Ready,
+            info = info,
+            sources = listOf(PlaySource(flag = "VPM", episodes = listOf(Episode(name = name, url = url)))),
+            sourceIndex = 0, episodeIndex = 0,
+            playingSourceIndex = 0, playingEpisodeIndex = 0,
+            episodeDisplayMode = _state.value.episodeDisplayMode,
+            inlinePlay = PlayRequest(
+                title = name, url = url, headers = emptyMap(),
+                autoplay = true, requestId = playRequestId,
+            ),
+        )
+    }
+
+    companion object {
+        const val DIRECT_SOURCE_KEY = "vpm_direct"
+    }
 
     // ---- 收藏 / 播放历史（RoomDataManger） ----
 

@@ -17,7 +17,13 @@ import android.util.Log
 import com.fongmi.vodplus.module.HostServices
 import com.fongmi.vodplus.module.ModuleEntry
 import com.fongmi.vodplus.module.ModuleEnvironment
+import com.fongmi.vodplus.module.CrawlerEngine
 import com.fongmi.vodplus.module.ModuleSource
+import com.fongmi.vodplus.module.SourceRequest
+import com.github.catvod.crawler.Spider
+import com.github.catvod.crawler.SpiderApi
+import com.github.tvbox.osc.api.ApiConfig
+import com.github.tvbox.osc.bean.SourceBean
 import com.fongmi.vodplus.module.ModuleTab
 import com.fongmi.vodplus.module.ModuleTasks
 import com.fongmi.vodplus.module.NativeLibraries
@@ -48,8 +54,10 @@ import java.util.function.Consumer
  * 接通：安装验签（VpmPackage）、DexClassLoader+assets+native、入口与生命周期、
  * ModuleTasks、页面/Tab/PageHost（VpmPageHost）、VPN（VpmVpnService）、ProxyHost、
  * HostServices log/request/registerSource/showModulePage。
- * 二期未接（supports 返回 false，不写 stub 冒充）：CrawlerEngine 引擎站源、
- * Detail/Content/Catalog/Music/Font/Settings/Config 宿主、slots、BrowserProvider、字体包。
+ * 二期核心已接：PageHost.play 直链进原生播放器（MobileRoot）、registerSource
+ * 注入站源系统（vpm_ 前缀 SourceBean + CrawlerEngine.create 分发，停用/卸载同步移除）。
+ * 仍未接（supports 返回 false，不写 stub 冒充）：Detail/Content/Catalog/Music/Font/
+ * Settings/Config 宿主、slots、BrowserProvider、字体包。
  */
 object VpmRuntime {
     private const val TAG = "VpmRuntime"
@@ -107,8 +115,85 @@ object VpmRuntime {
                     .apply()
             }
         }
+        // 模块站源引擎桥：core getCSP 按 vpm_ 前缀路由到模块 CrawlerEngine
+        ApiConfig.get().setModuleSpiderFactory(object : ApiConfig.ModuleSpiderFactory {
+            override fun create(sourceBean: SourceBean): Spider? = createModuleSpider(sourceBean)
+            override fun onConfigLoaded() = syncSourcesToApiConfig()
+        })
         loadInstalled()
         bump()
+    }
+
+    // ---------- 模块站源注入站源系统 ----------
+
+    /** ModuleSource 落站源体系的稳定 key（照 PR #23 VpmEngines.sourceKey）。 */
+    fun sourceKey(source: ModuleSource): String =
+        "vpm_" + sanitize(source.moduleId) + "_" + sanitize(source.instanceId)
+
+    private fun sanitize(value: String): String =
+        value.replace(Regex("[^A-Za-z0-9_]"), "_")
+
+    private fun toSourceBean(source: ModuleSource): SourceBean = SourceBean().apply {
+        key = sourceKey(source)
+        name = source.name.ifBlank { source.instanceId }
+        api = source.api
+        ext = source.extension
+        type = 3
+        setSearchable(1)
+        setQuickSearch(1)
+        setFilterable(1)
+        setChangeable(1)
+    }
+
+    /** 已启用模块的注册站源同步进 ApiConfig；停用/卸载的同步移除不留僵尸源。 */
+    fun syncSourcesToApiConfig() {
+        val active = sources.values.filter { modules[it.moduleId]?.enabled == true }
+        val activeKeys = active.map { sourceKey(it) }.toSet()
+        ApiConfig.get().getSourceBeanList()
+            .filter { it.key.startsWith("vpm_") && it.key != "vpm_direct" && it.key !in activeKeys }
+            .forEach { ApiConfig.get().removeSource(it.key) }
+        active.forEach { ApiConfig.get().upsertSource(toSourceBean(it)) }
+    }
+
+    /** openDetail 传的 sourceKey 可能是 instanceId，映射到注入站源的 vpm_ key。 */
+    fun resolveSourceKey(key: String): String {
+        if (key.startsWith("vpm_")) return key
+        val source = sources.values.firstOrNull {
+            it.instanceId == key || "${it.moduleId}/${it.instanceId}" == key
+        } ?: return key
+        return sourceKey(source)
+    }
+
+    /** vpm_ 站源 spider：按注册来源模块的 CrawlerEngine supports→create 分发。 */
+    private fun createModuleSpider(sourceBean: SourceBean): Spider? {
+        val source = sources.values.firstOrNull { sourceKey(it) == sourceBean.key } ?: return null
+        val module = modules[source.moduleId]?.takeIf { it.enabled } ?: return null
+        runCatching { ensureEntry(module) }
+            .onFailure { Log.e(TAG, "engine ensureEntry ${module.manifest.id}", it) }
+        val engine: CrawlerEngine = runCatching { module.entry?.engine() }
+            .onFailure { Log.e(TAG, "engine() ${module.manifest.id}", it) }
+            .getOrNull() ?: return null
+        val request = SourceRequest(
+            sourceBean.key, sourceBean.api, sourceBean.ext, sourceBean.jar,
+            when {
+                sourceBean.api.contains(".js") -> "js"
+                sourceBean.api.contains(".py") -> "py"
+                else -> ""
+            },
+        )
+        val supported = runCatching { engine.supports(request) }
+            .onFailure { Log.e(TAG, "engine supports ${module.manifest.id}", it) }
+            .getOrDefault(false)
+        if (!supported) return null
+        val spider = runCatching { engine.create(request) }
+            .onFailure { Log.e(TAG, "engine create ${module.manifest.id}", it) }
+            .getOrNull() ?: return null
+        spider.siteKey = sourceBean.key
+        runCatching {
+            spider.initApi(SpiderApi())
+            appContext?.let { spider.init(it, sourceBean.ext) }
+        }.onFailure { Log.e(TAG, "spider init ${module.manifest.id}", it) }
+        return spider
     }
 
     private fun moduleForCaller(): VpmModule? {
@@ -310,6 +395,7 @@ object VpmRuntime {
         } else {
             deactivate(module, uninstall = false)
         }
+        syncSourcesToApiConfig()
         bump()
     }
 
@@ -323,6 +409,7 @@ object VpmRuntime {
         File(module.dir, "staged").deleteRecursively()
         File(module.dir, "staged.vpm").delete()
         sources.keys.removeAll { it.startsWith("$moduleId/") }
+        syncSourcesToApiConfig()
         bump()
     }
 
@@ -610,7 +697,9 @@ object VpmRuntime {
 
         override fun supports(capability: String): Boolean = when (capability) {
             "lifecycle", "lifecycle.visibility", "tasks", "network.events",
-            "vpn.restore", "page.toolbar", "page.edgeToEdge", "dialogs", "menus" -> true
+            "vpn.restore", "page.toolbar", "page.edgeToEdge", "dialogs", "menus",
+            // 二期核心真接：引擎站源注入 + PageHost.play 直链原生播放器
+            "engine", "detail.playback" -> true
             else -> false
         }
 
@@ -675,11 +764,13 @@ object VpmRuntime {
 
         override fun registerSource(source: ModuleSource) {
             VpmRuntime.sources["${source.moduleId}/${source.instanceId}"] = source
+            VpmRuntime.syncSourcesToApiConfig()
             VpmRuntime.bump()
         }
 
         override fun removeSource(moduleId: String, instanceId: String) {
             VpmRuntime.sources.remove("$moduleId/$instanceId")
+            VpmRuntime.syncSourcesToApiConfig()
             VpmRuntime.bump()
         }
 

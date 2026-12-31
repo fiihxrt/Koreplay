@@ -859,6 +859,10 @@ public class ApiConfig {
             else
                 setSourceBean(sh);
         }
+        // 配置重载清了站点表：VPM 模块站源重新注入（模块停用/卸载时已同步移除）
+        if (moduleSpiderFactory != null) {
+            try { moduleSpiderFactory.onConfigLoaded(); } catch (Throwable ignored) {}
+        }
         // 需要使用vip解析的flag
         vipParseFlags = DefaultConfig.safeJsonStringList(infoJson, "flags");
         // 解析地址
@@ -1583,6 +1587,14 @@ public class ApiConfig {
     }
 
     public Spider getCSP(SourceBean sourceBean) {
+        if (moduleSpiderFactory != null && sourceBean != null
+                && sourceBean.getKey().startsWith("vpm_")) {
+            Spider spider = moduleSpiderFactory.create(sourceBean);
+            if (spider != null) {
+                currentPyKey = "";
+                return spider;
+            }
+        }
         if (nodeSpiderFactory != null && isNodeJsSource(sourceBean)) {
             currentPyKey = "";
             return nodeSpiderFactory.create(sourceBean);
@@ -1620,6 +1632,31 @@ public class ApiConfig {
 
     public void setNodeSpiderFactory(NodeSpiderFactory factory) {
         this.nodeSpiderFactory = factory;
+    }
+
+    /**
+     * app-mobile 注入的 VPM 模块引擎工厂（core 不依赖 mobile，反向桥接，
+     * 照 NodeSpiderFactory 写法）：key 以 vpm_ 开头的模块站源由模块
+     * CrawlerEngine.create 出 Spider；配置重载清站点表后回调重注入。
+     */
+    public interface ModuleSpiderFactory {
+        Spider create(SourceBean sourceBean);
+        default void onConfigLoaded() {}
+    }
+
+    private volatile ModuleSpiderFactory moduleSpiderFactory;
+
+    public void setModuleSpiderFactory(ModuleSpiderFactory factory) {
+        this.moduleSpiderFactory = factory;
+    }
+
+    /** 注入/更新单个站源（VPM 模块 registerSource 落站源系统用）。 */
+    public void upsertSource(SourceBean source) {
+        if (source == null || source.getKey().isEmpty()) return;
+        synchronized (this) {
+            sourceBeanList.put(source.getKey(), source);
+            searchSourceBeanList = new ArrayList<>();
+        }
     }
 
     /**
