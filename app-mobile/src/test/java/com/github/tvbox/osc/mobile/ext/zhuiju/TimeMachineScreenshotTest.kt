@@ -146,7 +146,7 @@ class TimeMachineScreenshotTest {
     @Config(sdk = [35], qualifiers = "w915dp-h412dp-land-xxhdpi", application = android.app.Application::class)
     fun landscapeMale() {
         setGender("male")
-        compose.setContent { Box(Modifier.fillMaxSize().testTag("shot")) { Page(showGuoman = false, scrollInit = 100000) } }
+        compose.setContent { Box(Modifier.fillMaxSize().testTag("shot")) { Page(showGuoman = false, scrollInit = 900) } }
         capture("tm-landscape-male.png")
     }
 
