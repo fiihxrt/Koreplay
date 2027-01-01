@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "GDriplay 插件市场",
   "description": "GDriplay 本体插件",
-  "updatedAt": "2027-01-01 08:56",
+  "updatedAt": "2027-01-01 09:31",
   "entries": [
     {
       "id": "host",
@@ -11,12 +11,12 @@
       "description": "GDriplay 正式版本体，下载后调起系统安装器覆盖安装",
       "versions": [
         {
-          "version": "1.0.81",
+          "version": "1.0.82",
           "abi": "universal",
-          "versionCode": 1006080,
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.81-bd6e336dfec0.apk",
+          "versionCode": 1006081,
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/GDriplay-release-universal-1.0.82-b660cbe8969a.apk",
           "size": 19578218,
-          "sha256": "bd6e336dfec0cbf3399c064942af973d1d8c19c9dbecd22d6fac9997f6e77f4d"
+          "sha256": "b660cbe8969afe1bd458569a181836596c8ef9d99bf9b61f775f01c79aee585f"
         }
       ]
     },
@@ -27,20 +27,20 @@
       "description": "首页、设置与播放界面",
       "versions": [
         {
-          "version": "1.0.85",
+          "version": "1.0.86",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.85-b9859180f645.koreplugin",
-          "size": 6960664,
-          "sha256": "b9859180f645efb27a76c6e8701475ccae49316f50d0cd9be3c373824d10793f",
-          "minHostVersion": "1.0.81"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-arm64-v8a-1.0.86-bd1c482b3377.koreplugin",
+          "size": 6961008,
+          "sha256": "bd1c482b3377c510fbdc2292e5dcf66a97047700d36f9394d7b9e7766b4627e6",
+          "minHostVersion": "1.0.82"
         },
         {
-          "version": "1.0.85",
+          "version": "1.0.86",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.85-63e4e5de164a.koreplugin",
-          "size": 6960352,
-          "sha256": "63e4e5de164a1ce13030ca53a5c00df81f8b16f37a8fa6d37c50e4592ff79280",
-          "minHostVersion": "1.0.81"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ui-armeabi-v7a-1.0.86-5d638804b5eb.koreplugin",
+          "size": 6960696,
+          "sha256": "5d638804b5ebd3a58d381b8f2f99a29f9b11a31ca7c052ba4136958378a9eb85",
+          "minHostVersion": "1.0.82"
         }
       ]
     },
@@ -53,16 +53,16 @@
         {
           "version": "1.0.2",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/media3-arm64-v8a-1.0.2-524baca07b72.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/media3-arm64-v8a-1.0.2-069499130ef9.koreplugin",
           "size": 14076837,
-          "sha256": "524baca07b721a20debeda6d5c4c98852b76c562c8d8d853cd309478b95274b4"
+          "sha256": "069499130ef949d7c0db6144c5c72a28e7d995a44331392839bf32fe720747ec"
         },
         {
           "version": "1.0.2",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/media3-armeabi-v7a-1.0.2-837431b7e199.koreplugin",
-          "size": 13451002,
-          "sha256": "837431b7e199d1efeedc71a4848f2909315980caecd294986895956f7e2183a8"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/media3-armeabi-v7a-1.0.2-1fd75a6d1f91.koreplugin",
+          "size": 13451001,
+          "sha256": "1fd75a6d1f917577af73ce874a234f449eaf6374ef44de56bc9097151bd0c5f4"
         }
       ]
     },
@@ -75,16 +75,16 @@
         {
           "version": "1.0.0",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ijk-arm64-v8a-1.0.0-5967c51bd57b.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ijk-arm64-v8a-1.0.0-e309959191b2.koreplugin",
           "size": 6252248,
-          "sha256": "5967c51bd57b6f6ac3428592a623c3b62c289528f078a705480c2597f6c9998c"
+          "sha256": "e309959191b2f4fd8020c9fe341f4ecfd7a8d425d2edefa5ab64c8d57fac305a"
         },
         {
           "version": "1.0.0",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ijk-armeabi-v7a-1.0.0-8a1820ff4d34.koreplugin",
-          "size": 5843734,
-          "sha256": "8a1820ff4d345c40ae1a9becd63e94d3ac5e3972378f637679f2831e6a537115"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/ijk-armeabi-v7a-1.0.0-a413b772ee8b.koreplugin",
+          "size": 5843733,
+          "sha256": "a413b772ee8b96bc228cd0ac542dd422adbfbbcfd749df1975d95e82a30cc31b"
         }
       ]
     },
@@ -97,16 +97,16 @@
         {
           "version": "1.0.8",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/node-arm64-v8a-1.0.8-ccec2a127b7a.koreplugin",
-          "size": 37266846,
-          "sha256": "ccec2a127b7a5a7b19d1086ff566cc17bccbf6db0455218bc32b1975df583144"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/node-arm64-v8a-1.0.8-081d6faaa0c8.koreplugin",
+          "size": 37266847,
+          "sha256": "081d6faaa0c83f7fcb6cacf4963f39d87ebf6c01297fef5033e7b32cd099dbd0"
         },
         {
           "version": "1.0.8",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/node-armeabi-v7a-1.0.8-7a7e27dd1ef7.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/node-armeabi-v7a-1.0.8-908a39da4665.koreplugin",
           "size": 36293841,
-          "sha256": "7a7e27dd1ef73817a8ee407a3f1198b72496eec34bb19a82f1260de2c13ec924"
+          "sha256": "908a39da46652aaf4fa176204b59abf32187f85e67789f17254814c0b2346e65"
         }
       ]
     },
@@ -119,16 +119,16 @@
         {
           "version": "1.0.1",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/python-arm64-v8a-1.0.1-fb3880194cf6.koreplugin",
-          "size": 12948976,
-          "sha256": "fb3880194cf664074e71974e99eb1db812422f1536775536a0202d0b00e4c0c5"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/python-arm64-v8a-1.0.1-1c48a1920334.koreplugin",
+          "size": 12948974,
+          "sha256": "1c48a1920334d8515612dae8ddb3432e3f87aae976937c355f4fc9fbd94b159b"
         },
         {
           "version": "1.0.1",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/python-armeabi-v7a-1.0.1-a978545ab1b1.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/python-armeabi-v7a-1.0.1-320f51fa3500.koreplugin",
           "size": 12298829,
-          "sha256": "a978545ab1b1192541d94410775a3af08c5bfced76b4e02ec64287bf30b42828"
+          "sha256": "320f51fa35009aa5321c7d45c9f99121089520365933b4a2e2e55a6584ad74c1"
         }
       ]
     },
@@ -141,16 +141,16 @@
         {
           "version": "1.0.0",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/java-arm64-v8a-1.0.0-5411d8a255f8.koreplugin",
-          "size": 15313,
-          "sha256": "5411d8a255f8e9cde1a307bdcbf428f066e7b9709f96c3e0f7159b43780df8da"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/java-arm64-v8a-1.0.0-9138dc7be4b3.koreplugin",
+          "size": 15308,
+          "sha256": "9138dc7be4b33d332115cfb1161957aa3e7c1746704e78b6932282bfeaa6992b"
         },
         {
           "version": "1.0.0",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/java-armeabi-v7a-1.0.0-251baadc7840.koreplugin",
-          "size": 15312,
-          "sha256": "251baadc78401b5b74be4dc02ad4d400df2c151c8d144d5a24a994dafd2b5187"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/java-armeabi-v7a-1.0.0-13b65d05f534.koreplugin",
+          "size": 15310,
+          "sha256": "13b65d05f53436f281f41244d5938fa99613de05e527f0fa584c5958d40c75b8"
         }
       ]
     },
@@ -163,16 +163,16 @@
         {
           "version": "1.0.1",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/quickjs-arm64-v8a-1.0.1-681282d99a65.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/quickjs-arm64-v8a-1.0.1-2c29b79b9156.koreplugin",
           "size": 928846,
-          "sha256": "681282d99a65c9b8224c35760314e6c3af30f7944276f854b3809eb7b20fa87a"
+          "sha256": "2c29b79b9156a6cb022ca7202d7a06cd8b379c3ffe23e9b5191f3107847e56dd"
         },
         {
           "version": "1.0.1",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/quickjs-armeabi-v7a-1.0.1-5ee8b9bd8e27.koreplugin",
-          "size": 880048,
-          "sha256": "5ee8b9bd8e279f1a11876fdfb8b9fcc8d1ade4dc29640be34626271dfb64d4dc"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/quickjs-armeabi-v7a-1.0.1-2968eadcbc65.koreplugin",
+          "size": 880047,
+          "sha256": "2968eadcbc65ca211a788ae1bddaf8cbd7fffdbf9de65dfc372ea92f55b1d85f"
         }
       ]
     },
@@ -185,16 +185,16 @@
         {
           "version": "1.0.27",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-arm64-v8a-1.0.27-4bfc485fd47e.koreplugin",
-          "size": 678521,
-          "sha256": "4bfc485fd47e24c4c6ff22a49d979e95b2b04b6e58390e95a25d7d39e7e167ac"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-arm64-v8a-1.0.27-e406b2922b20.koreplugin",
+          "size": 678522,
+          "sha256": "e406b2922b20f1335a75efaefa18a1281dc1109f649e0367f5a2908d9939cadb"
         },
         {
           "version": "1.0.27",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-armeabi-v7a-1.0.27-4c5cf845c438.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/zhuiju-armeabi-v7a-1.0.27-818d91a738f2.koreplugin",
           "size": 678520,
-          "sha256": "4c5cf845c438ea4c45e802841ef768a744fec811d167cdf91a2a0b8b5730bb20"
+          "sha256": "818d91a738f20ecd5627f4cf461441628183e56e79ccadfd9cb51e0217baaea2"
         }
       ]
     },
@@ -207,16 +207,16 @@
         {
           "version": "1.0.5",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/nodeprojects-arm64-v8a-1.0.5-c09ba774be0c.koreplugin",
-          "size": 229571,
-          "sha256": "c09ba774be0c526021778f2e1f555010d998fb9b6c9bbabbaaed159bbb824ee6"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/nodeprojects-arm64-v8a-1.0.5-f16671f053bd.koreplugin",
+          "size": 229572,
+          "sha256": "f16671f053bd06dbfde00455cedbd3983af48937eca01a652920099b50458aa5"
         },
         {
           "version": "1.0.5",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/nodeprojects-armeabi-v7a-1.0.5-e8770a81a90d.koreplugin",
-          "size": 229571,
-          "sha256": "e8770a81a90d4373b626500532811cc5cb35773ba1c1977efe7f08fb47f0f810"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/nodeprojects-armeabi-v7a-1.0.5-9c5c12fdbfc7.koreplugin",
+          "size": 229570,
+          "sha256": "9c5c12fdbfc78813e626c26b3dbe9dc7dcf147871032f13dd90828ae39ff7b9f"
         }
       ]
     },
@@ -229,18 +229,18 @@
         {
           "version": "1.0.33",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-arm64-v8a-1.0.33-e618bb332eb2.koreplugin",
-          "size": 775563,
-          "sha256": "e618bb332eb256b3dbb95c1be227b1e4f9f503beb6b5de57ba1c37eb153a56cb",
-          "minHostVersion": "1.0.81"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-arm64-v8a-1.0.33-a239ab2bcc6a.koreplugin",
+          "size": 775562,
+          "sha256": "a239ab2bcc6a9828d09cb20f93fc84ebb1ff276408d1fb36b448d61b526cd37c",
+          "minHostVersion": "1.0.82"
         },
         {
           "version": "1.0.33",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-armeabi-v7a-1.0.33-390e9d35dd35.koreplugin",
-          "size": 775565,
-          "sha256": "390e9d35dd356af83c12d84644a650c46b734f979e1c80fc051071d7d15b4020",
-          "minHostVersion": "1.0.81"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdmusic-armeabi-v7a-1.0.33-9881bc031d17.koreplugin",
+          "size": 775563,
+          "sha256": "9881bc031d17520900703774339a243378c1108f35f79ff84edcbf3be5624916",
+          "minHostVersion": "1.0.82"
         }
       ]
     },
@@ -253,18 +253,18 @@
         {
           "version": "1.0.22",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdcomic-arm64-v8a-1.0.22-04ed55607e2a.koreplugin",
-          "size": 113454,
-          "sha256": "04ed55607e2acb9fa16e0e4203f7a36fa48cd1aa9aa25cca5f0c4ac85affbd8e",
-          "minHostVersion": "1.0.81"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdcomic-arm64-v8a-1.0.22-e2a1755892b9.koreplugin",
+          "size": 113453,
+          "sha256": "e2a1755892b994ba35b063cfb07870896c6209d78a7e67da129bff0295e5aa82",
+          "minHostVersion": "1.0.82"
         },
         {
           "version": "1.0.22",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdcomic-armeabi-v7a-1.0.22-8f7fc096ffca.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdcomic-armeabi-v7a-1.0.22-542a159af671.koreplugin",
           "size": 113454,
-          "sha256": "8f7fc096ffca439f0271db362c8e32c60676fc0517a02b3f58c9759f3bcd41c6",
-          "minHostVersion": "1.0.81"
+          "sha256": "542a159af671c93c10a53d6274ffe3dfc31f31da2d181ed2dcf261645ce6a475",
+          "minHostVersion": "1.0.82"
         }
       ]
     },
@@ -277,18 +277,18 @@
         {
           "version": "1.0.13",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdnovel-arm64-v8a-1.0.13-3d4496b6fc63.koreplugin",
-          "size": 80433,
-          "sha256": "3d4496b6fc63fa7004fe9e1de64a049e7e217b165f38d5035bb319cf6df9589f",
-          "minHostVersion": "1.0.81"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdnovel-arm64-v8a-1.0.13-4c9da2352f50.koreplugin",
+          "size": 80432,
+          "sha256": "4c9da2352f507d5459fa1f053c089dfe307641066c7ab9dbee0cefc54014ca35",
+          "minHostVersion": "1.0.82"
         },
         {
           "version": "1.0.13",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdnovel-armeabi-v7a-1.0.13-3581a985960b.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdnovel-armeabi-v7a-1.0.13-fad1f951530c.koreplugin",
           "size": 80432,
-          "sha256": "3581a985960bd8c3e64824bfd3d1929a706718576ffa6bf95b495c90d4b226ec",
-          "minHostVersion": "1.0.81"
+          "sha256": "fad1f951530c766321d6d2e5202c4a1701b65854f63edfb2622d5dc76f1401d3",
+          "minHostVersion": "1.0.82"
         }
       ]
     },
@@ -301,18 +301,18 @@
         {
           "version": "1.0.15",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdting-arm64-v8a-1.0.15-ca58f2df07ec.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdting-arm64-v8a-1.0.15-b2faf05eb642.koreplugin",
           "size": 79489,
-          "sha256": "ca58f2df07ec61df39863c43bb056b79c7afbd29fc6c101651166e072a4bb760",
-          "minHostVersion": "1.0.81"
+          "sha256": "b2faf05eb6427bece02259cd233d2a6df67548a198234a578fe757c203725d48",
+          "minHostVersion": "1.0.82"
         },
         {
           "version": "1.0.15",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdting-armeabi-v7a-1.0.15-b35671e4cdc1.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdting-armeabi-v7a-1.0.15-f31c5f91f64d.koreplugin",
           "size": 79489,
-          "sha256": "b35671e4cdc19425ec3db09328c3e3807912fd05909c7b6ca62ab90ed21084df",
-          "minHostVersion": "1.0.81"
+          "sha256": "f31c5f91f64d5bf02778d937885d92f2238253501c016d81f8877cf89b422458",
+          "minHostVersion": "1.0.82"
         }
       ]
     },
@@ -325,18 +325,18 @@
         {
           "version": "1.0.22",
           "abi": "arm64-v8a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-arm64-v8a-1.0.22-edd81523bb33.koreplugin",
-          "size": 9936964,
-          "sha256": "edd81523bb330bc742690dfc9ea149ba6082294099fdd3a80ec2316595b53a5c",
-          "minHostVersion": "1.0.81"
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-arm64-v8a-1.0.22-384381512cfb.koreplugin",
+          "size": 9936963,
+          "sha256": "384381512cfbed2335ce31f64fa7162b0186b72fb54f70f0a9c62840880e171a",
+          "minHostVersion": "1.0.82"
         },
         {
           "version": "1.0.22",
           "abi": "armeabi-v7a",
-          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-armeabi-v7a-1.0.22-ccdae91b803e.koreplugin",
+          "url": "https://raw.githubusercontent.com/fiihxrt/Koreplay/main/plugins-dist/gdshua-armeabi-v7a-1.0.22-6b7eaaa30141.koreplugin",
           "size": 9936964,
-          "sha256": "ccdae91b803ec9f3300c56636e086efc326b7061a045c80304c0fb219071b217",
-          "minHostVersion": "1.0.81"
+          "sha256": "6b7eaaa301415605f2eea103ae61bfb846818c2523f298800df0fb2d19c3ccb8",
+          "minHostVersion": "1.0.82"
         }
       ]
     }
