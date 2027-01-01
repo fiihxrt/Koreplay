@@ -368,7 +368,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.35"
+private const val PLUGIN_CACHE_VERSION = "1.0.36"
 
 /**
  * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
@@ -649,6 +649,7 @@ private object AmWebServer {
             path == "/Music/jsplay" -> jsPlay(out, rawPath)
             path == "/spider/panpl/3/stream" && jsStreamFileId(rawPath) != null ->
                 jsStream(out, rawPath, headers)
+            path == "/website/guangyapan/acct360" -> acctForward360(out, body)
             path.startsWith("/website/guangyapan/") -> forwardOrDirect(out, rawPath)
             // 网盘歌单/歌词缓存/封面预取都在猫包本地服务上，原样转发。
             path.startsWith("/spider/panpl/") -> forwardCat(out, method, rawPath, headers, body)
@@ -867,6 +868,56 @@ private object AmWebServer {
                 out, 502, "text/plain",
                 ("站源取链失败：" + (it.message ?: "")).toByteArray(),
             )
+        }
+    }
+
+    /** 账号与会员：带本机 Cookie 转发官方域名白名单，不存服务端。 */
+    private fun acctForward360(out: OutputStream, body: ByteArray) {
+        val allow = setOf(
+            "u.y.qq.com", "music.163.com", "antiserver.kuwo.cn", "www.kuwo.cn",
+            "wwwapi.kugou.com", "kugouvip.kugou.com", "app.c.nf.migu.cn",
+            "music.migu.cn", "api.qishui.com",
+        )
+        runCatching {
+            val req = JSONObject(String(body, Charsets.UTF_8))
+            val target = req.optString("url")
+            val u = URL(target)
+            if (u.protocol != "https" || u.host !in allow) {
+                respond(out, 400, "application/json; charset=utf-8",
+                    JSONObject().put("status", 400).put("body", "bad host").toString().toByteArray())
+                return
+            }
+            val conn = u.openConnection() as HttpURLConnection
+            conn.connectTimeout = 8_000
+            conn.readTimeout = 15_000
+            conn.requestMethod = req.optString("method", "GET")
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            conn.setRequestProperty("Accept", "application/json")
+            val extra = req.optJSONObject("headers")
+            if (extra != null) {
+                val keys = extra.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (k.equals("referer", true) || k.equals("content-type", true)) {
+                        conn.setRequestProperty(k, extra.optString(k))
+                    }
+                }
+            }
+            val cookie = req.optString("cookie")
+            if (cookie.isNotEmpty()) conn.setRequestProperty("Cookie", cookie)
+            val payload = req.optString("body")
+            if (payload.isNotEmpty()) {
+                conn.doOutput = true
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..399) conn.inputStream else conn.errorStream
+            val text = stream?.readBytes()?.toString(Charsets.UTF_8) ?: ""
+            respond(out, 200, "application/json; charset=utf-8",
+                JSONObject().put("status", code).put("body", text).toString().toByteArray())
+        }.onFailure {
+            respond(out, 502, "application/json; charset=utf-8",
+                JSONObject().put("status", 502).put("body", it.message ?: "forward failed").toString().toByteArray())
         }
     }
 
