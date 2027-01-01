@@ -29,6 +29,7 @@ import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.tmdb.TmdbStore
 import com.github.tvbox.osc.mobile.tmdb.DoubanDetailFallbackStore
 import com.github.tvbox.osc.mobile.tmdb.DoubanFallbackSeed
+import com.github.tvbox.osc.mobile.tmdb.SourceDetailFallbackStore
 import com.github.tvbox.osc.mobile.extension.MobileExtensions
 import com.github.tvbox.osc.mobile.tmdb.TmdbAggregateCredits
 import com.github.tvbox.osc.mobile.tmdb.TmdbCastMember
@@ -230,7 +231,27 @@ class TmdbDetailViewModel : ViewModel() {
         val id = tmdbId
         if (id == 0) return
         if (id < 0) {
-            loadFromDoubanFallback(id)
+            val sourceSeed = SourceDetailFallbackStore.get(id)
+            if (sourceSeed != null) {
+                // 站源兜底：海报/片名/简介合成沉浸详情，评分团队留空隐藏不编假数
+                applySyntheticState(
+                    syntheticId = id,
+                    title = sourceSeed.title,
+                    overview = sourceSeed.intro,
+                    poster = sourceSeed.poster,
+                    date = sourceSeed.year,
+                    vote = null,
+                    voteCount = null,
+                    runtime = null,
+                    episodesCount = null,
+                    genres = sourceSeed.genres,
+                    tagline = sourceSeed.note.takeIf { it.isNotBlank() },
+                    directors = emptyList(),
+                    actors = emptyList(),
+                )
+            } else {
+                loadFromDoubanFallback(id)
+            }
             return
         }
         _state.update { TmdbDetailUiState(loading = true) }
@@ -263,9 +284,8 @@ class TmdbDetailViewModel : ViewModel() {
             return
         }
         // 先用已知的豆瓣海报/片名/评分立即首屏渲染，避免闪烁
-        applyDoubanState(
+        applySyntheticState(
             syntheticId = syntheticId,
-            seed = seed,
             title = seed.title,
             overview = seed.intro,
             poster = seed.poster,
@@ -307,10 +327,9 @@ class TmdbDetailViewModel : ViewModel() {
             val directors = jsonList(subj.optJSONArray("directors"))
             val actors = jsonList(subj.optJSONArray("actors"))
 
-            applyDoubanState(
+            applySyntheticState(
                 syntheticId = syntheticId,
-                seed = seed,
-                title = subj.optString("title").trim().ifEmpty { seed.title },
+                    title = subj.optString("title").trim().ifEmpty { seed.title },
                 overview = intro,
                 poster = poster,
                 date = relDate,
@@ -326,9 +345,8 @@ class TmdbDetailViewModel : ViewModel() {
         }
     }
 
-    private fun applyDoubanState(
+    private fun applySyntheticState(
         syntheticId: Int,
-        seed: DoubanFallbackSeed,
         title: String,
         overview: String,
         poster: String,

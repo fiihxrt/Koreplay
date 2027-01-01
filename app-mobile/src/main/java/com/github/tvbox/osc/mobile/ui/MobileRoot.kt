@@ -157,6 +157,8 @@ import com.github.tvbox.osc.mobile.tmdb.TmdbAutoScraper
 import com.github.tvbox.osc.mobile.tmdb.TmdbNavAction
 import com.github.tvbox.osc.mobile.tmdb.TmdbNavigator
 import com.github.tvbox.osc.mobile.tmdb.TmdbStore
+import com.github.tvbox.osc.mobile.tmdb.SourceDetailFallbackStore
+import com.github.tvbox.osc.mobile.tmdb.SourceFallbackSeed
 import com.github.tvbox.osc.mobile.ui.tmdb.TmdbConfigScreen
 import com.github.tvbox.osc.mobile.ui.tmdb.TmdbDetailScreen
 import com.github.tvbox.osc.mobile.ui.tmdb.TmdbDetailViewModel
@@ -959,7 +961,27 @@ fun MobileRoot() {
                         when (val action = TmdbNavigator.resolve(item.name, item.sourceKey, item.id)) {
                             is TmdbNavAction.OpenVod -> openVodDetail(item)
                             is TmdbNavAction.OpenTmdb -> openTmdbDetail(action.tmdbId, action.isMovie, vodRef)
-                            is TmdbNavAction.MatchFailed -> tmdbMatchFailed = action
+                            is TmdbNavAction.MatchFailed -> {
+                                // TMDB 无数据兜底（Kimura 2027-01-01 确认）：站源海报/片名/简介
+                                // 合成负 ID 直进沉浸式详情，评分团队隐藏不编假数，播放走原站源。
+                                // 手动匹配仍可从详情页编辑匹配进入。
+                                val syntheticId = SourceDetailFallbackStore.register(
+                                    item.sourceKey, item.id,
+                                    SourceFallbackSeed(
+                                        title = item.name,
+                                        poster = item.pic,
+                                        intro = item.des,
+                                        year = item.year.takeIf { it > 0 }?.toString() ?: item.yearText,
+                                        genres = item.type.split("/", " ", "·", ",")
+                                            .map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+                                        note = item.note,
+                                    ),
+                                )
+                                val looksTv = listOf("剧", "动漫", "动画", "综艺", "纪录")
+                                    .any { item.type.contains(it) } ||
+                                    item.note.contains("集") || item.note.contains("更新")
+                                openTmdbDetail(syntheticId, !looksTv, vodRef)
+                            }
                             is TmdbNavAction.NetworkError -> tmdbNetworkError = action
                         }
                         tmdbMatchLoading = null
