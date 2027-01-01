@@ -55,9 +55,12 @@ sealed class ShelfSource {
         val secondaryForm: String = "综艺",
     ) : ShelfSource()
 
+    /** 时光机年份全部电影：有 TMDB 走 discover 年份，有豆瓣走年份标签（实测 2026 标签出真数据） */
+    data class YearMovies(val year: Int) : ShelfSource()
+
     val needsTmdb: Boolean
         get() = when (this) {
-            is Douban, is DoubanDoulist, is DoubanRecommend, is DomesticPlatform -> false
+            is Douban, is DoubanDoulist, is DoubanRecommend, is DomesticPlatform, is YearMovies -> false
             is Company -> doubanFallbackTag == null
             is Trending, is Discover -> true
         }
@@ -615,6 +618,20 @@ object RecommendCatalog {
         domesticSpotlight.copy(key = "nd_guoju", title = "国剧"),
     ).map { it.copy(style = ShelfStyle.FAN_DECK) }
 
+    /** 时光机年份：2027→2000 倒叙（定版） */
+    val timeMachineYears: List<Int> = (2027 downTo 2000).toList()
+
+    fun yearShelf(year: Int) = ShelfDef(
+        key = "tm_year_$year",
+        title = "${year}年",
+        subtitle = "全部电影",
+        accent = 0xFFFFD83D,
+        style = ShelfStyle.PURE_POSTER,
+        archetype = ShelfArchetype.DOUBAN_GALLERY,
+        source = ShelfSource.YearMovies(year),
+        tag = "时光机",
+    )
+
     fun visibleCompanies(): List<EntryDef> =
         if (tmdbReady) companies else companies.filter { (it.shelf.source as? ShelfSource.Company)?.doubanFallbackTag != null }
 
@@ -693,12 +710,40 @@ object RecommendCatalog {
             }
             is ShelfSource.Company -> loadCompany(src, page, pageSize, withLogo, logoLimit)
             is ShelfSource.DomesticPlatform -> loadDomesticPlatform(src, page, pageSize, withLogo)
+            is ShelfSource.YearMovies -> loadYearMovies(src.year, page, pageSize)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "${shelf.key} 加载失败: ${e.message}")
         null
+    }
+
+    /** 时光机某年全部电影：TMDB discover 按上映年份；无 Key 走豆瓣年份标签并只留该年条目 */
+    private suspend fun loadYearMovies(year: Int, page: Int, pageSize: Int): ShelfPage? {
+        if (tmdbReady) {
+            val r = TmdbApi.discover(
+                isMovie = true,
+                filters = mapOf(
+                    "primary_release_year" to year.toString(),
+                    "sort_by" to "popularity.desc",
+                ),
+                page = page + 1,
+            )
+            val items = r.results
+                .filter { !it.posterPath.isNullOrBlank() }
+                .map { fromTmdb(it, true) }
+            return ShelfPage(items, page + 1 < minOf(r.totalPages, TMDB_MAX_PAGE))
+        }
+        val p = DoubanHotApi.fetchRecommend(
+            kind = "movie",
+            tags = year.toString(),
+            sort = "T",
+            start = page * pageSize,
+            count = pageSize,
+        ) ?: return null
+        val mapped = DoubanHotMapper.mapAll(p.items.filter { it.year == year.toString() })
+        return ShelfPage(mapped, p.hasMore)
     }
 
     /** 影音公司 / 动画制作社双端聚合（电影 + 剧集按人气穿插呈现，无 TMDB Key 时走豆瓣标签兜底） */

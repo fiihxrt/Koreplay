@@ -86,9 +86,10 @@ fun RecommendScreen(
     LaunchedEffect(Unit) { vm.loadAll() }
 
     var activeShelf by remember { mutableStateOf<Pair<ShelfDef, String?>?>(null) }
+    var activeYear by remember { mutableStateOf<Int?>(null) }
     val setAppNavigationHidden = LocalSetAppNavigationHidden.current
-    LaunchedEffect(activeShelf != null, setAppNavigationHidden) {
-        setAppNavigationHidden(activeShelf != null)
+    LaunchedEffect(activeShelf != null || activeYear != null, setAppNavigationHidden) {
+        setAppNavigationHidden(activeShelf != null || activeYear != null)
     }
 
     val openItem: (RecommendItem) -> Unit = { item ->
@@ -129,6 +130,8 @@ fun RecommendScreen(
         // 保留最近一次打开的二级页引用，退出淡出动画期间不闪白
         var lastShelf by remember { mutableStateOf<Pair<ShelfDef, String?>?>(null) }
         if (activeShelf != null) lastShelf = activeShelf
+        var lastYear by remember { mutableStateOf<Int?>(null) }
+        if (activeYear != null) lastYear = activeYear
 
         SystemBarIconClaim(lightIcons = c.isDark)
         val motionFactor = LocalThemeConfig.current.motion.factor
@@ -284,6 +287,20 @@ fun RecommendScreen(
                                     )
                                 }
                             }
+
+                            // 定版：时光机光盘 + 观影人格放国漫热番下面
+                            if (def.key == RecommendCatalog.hotDonghua.key) {
+                                item(key = "time_machine") {
+                                    TimeMachineSection(
+                                        horizontalPad = horizontalPad,
+                                        repPosters = vm.yearReps,
+                                        onOpenYear = { activeYear = it },
+                                    )
+                                }
+                                item(key = "persona") {
+                                    PersonaSection(horizontalPad = horizontalPad)
+                                }
+                            }
                         }
 
                         if (vm.mainModules.size <= 4 && vm.collectorDecks.isNotEmpty()) {
@@ -334,6 +351,21 @@ fun RecommendScreen(
                         studioBackdrop = backdrop,
                         bottomInset = bottomInset,
                         onBack = { activeShelf = null },
+                        onOpen = openItem,
+                    )
+                }
+            }
+            BackHandler(enabled = activeYear != null) { activeYear = null }
+            AnimatedVisibility(
+                visible = activeYear != null,
+                enter = if (motionFactor > 0f) fadeIn(tween((180f * motionFactor).toInt().coerceAtLeast(1))) else EnterTransition.None,
+                exit = if (motionFactor > 0f) fadeOut(tween((160f * motionFactor).toInt().coerceAtLeast(1))) else ExitTransition.None,
+            ) {
+                lastYear?.let { year ->
+                    YearMoviesScreen(
+                        year = year,
+                        bottomInset = bottomInset,
+                        onBack = { activeYear = null },
                         onOpen = openItem,
                     )
                 }

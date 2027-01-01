@@ -51,7 +51,32 @@ class RecommendViewModel : ViewModel() {
         private set
     var moodItems by mutableStateOf<Map<String, List<RecommendItem>>>(emptyMap())
         private set
+
+    /** 时光机年份卡代表海报（该年第一部真海报，逐批出不空等） */
+    var yearReps by mutableStateOf<Map<Int, String>>(emptyMap())
+        private set
     private var extrasJob: Job? = null
+
+    private fun loadYearReps() {
+        if (yearReps.isNotEmpty()) return
+        viewModelScope.launch {
+            for (batch in RecommendCatalog.timeMachineYears.chunked(7)) {
+                val results = batch.map { year ->
+                    async {
+                        val page = RecommendCatalog.load(
+                            RecommendCatalog.yearShelf(year), page = 0, pageSize = 3,
+                        )
+                        year to page?.items?.firstOrNull()
+                            ?.let { it.fullPosterPath.ifEmpty { it.fullBackdropPath } }
+                            .orEmpty()
+                    }
+                }.awaitAll()
+                val next = yearReps.toMutableMap()
+                results.forEach { (y, url) -> if (url.isNotEmpty()) next[y] = url }
+                yearReps = next
+            }
+        }
+    }
 
     fun loadMood(name: String) {
         if (moodItems.containsKey(name)) return
@@ -88,6 +113,7 @@ class RecommendViewModel : ViewModel() {
             }
             // 新剧速递八组海报（招牌剧场卡叠三张 + 点开网格复用分区数据）
             loadBatch(decks, emptySet())
+            loadYearReps()
             blindJob.await()
         }
     }
