@@ -37,7 +37,7 @@ import com.github.tvbox.osc.mobile.ext.zhuiju.recommend.ui.PrismThemeScope
 import com.github.tvbox.osc.mobile.ext.zhuiju.recommend.ui.TimeMachineSection
 import com.github.tvbox.osc.mobile.ext.zhuiju.recommend.ui.YearMoviesScreen
 import com.orhanobut.hawk.Hawk
-import io.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import org.junit.Rule
 import org.junit.Test

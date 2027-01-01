@@ -47,6 +47,7 @@ jobs:
       - name: Render native screenshots
         run: |
           chmod +x gradlew
+          rm -rf app-mobile/src/test/java/com/github/tvbox/osc/mobile/ext/demo app-mobile/src/test/java/com/github/tvbox/osc/mobile/node
           for i in 1 2; do
             ./gradlew :app-mobile:testUniversalDebugUnitTest --no-daemon --stacktrace \
               --tests 'com.github.tvbox.osc.mobile.ext.zhuiju.TimeMachineScreenshotTest' \
