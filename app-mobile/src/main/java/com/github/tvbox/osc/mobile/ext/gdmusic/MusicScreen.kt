@@ -16,10 +16,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
@@ -27,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -35,8 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.orhanobut.hawk.Hawk
 import org.json.JSONObject
@@ -98,6 +107,9 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 改为轮询页面真实层级状态决定 BackHandler 是否启用。
     var layerOpen by remember { mutableStateOf(false) }
     var shelfItems by remember { mutableStateOf<List<GdShelfItem>?>(null) }
+    // 原生登录页：账号与会员卡片点「网页登录」经 GdMusicAcct 桥打开，
+    // 不跳外部网页；登录成功自动抓 cookie 回写 gd_acct_v1 并检测。
+    var loginPlat by remember { mutableStateOf<GdAcctPlat?>(null) }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -119,6 +131,11 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         }
         // 保活 WebView 的 GdShelf 桥闭包经 holder 转发到当前组合（照听书）
         GdMusicKeepAlive.onShelfShow = { shelfItems = it }
+        GdMusicKeepAlive.onAcctLogin = { platId ->
+            Handler(Looper.getMainLooper()).post {
+                loginPlat = GD_ACCT_PLATS.firstOrNull { it.id == platId }
+            }
+        }
     }
     // [音] 站源 pending：保留 WebView 切回时再触发（读后清，不重复消费）。
     // 直达遮盖：pending 在时先盖详情加载层，不露 GD音乐主页；
@@ -172,7 +189,12 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     // 子页回插件主页，只有插件主页才交壳子。
     // 页面 popstate 已实现逐级关闭，history.back() 触发它；
     // 层级开着但历史里没有对应条目时 BACK_JS 直接关最上层。
-    BackHandler(enabled = layerOpen || canGoBack || onBack != null) {
+    BackHandler(enabled = loginPlat != null || layerOpen || canGoBack || onBack != null) {
+        // 返回逐级关：原生登录页 → 账号卡片页 → 设置页 → 插件主页。
+        if (loginPlat != null) {
+            loginPlat = null
+            return@BackHandler
+        }
         val view = webView
         if (view == null) {
             onBack?.invoke()
@@ -189,9 +211,9 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(bottom = bottomPadding)) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(bottom = bottomPadding),
             factory = { ctx ->
                 GdMusicKeepAlive.retained?.let { old ->
                     (old.parent as? android.view.ViewGroup)?.removeView(old)
@@ -203,6 +225,7 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                         GdShelfBridge { GdMusicKeepAlive.onShelfShow?.invoke(it) }, "GdShelf",
                     )
                     old.addJavascriptInterface(GdMusicNavBridge(), "GdMusicNav")
+                    old.addJavascriptInterface(GdMusicAcctBridge(), "GdMusicAcct")
                     webView = old
                     canGoBack = old.canGoBack()
                     // 切回插件：WebView 保留但页面迷你条可能被藏/尺寸残留，恢复显示
@@ -235,6 +258,7 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                         GdShelfBridge { GdMusicKeepAlive.onShelfShow?.invoke(it) }, "GdShelf",
                     )
                     view.addJavascriptInterface(GdMusicNavBridge(), "GdMusicNav")
+                    view.addJavascriptInterface(GdMusicAcctBridge(), "GdMusicAcct")
                     GdMusicKeepAlive.attach(ctx.applicationContext, view)
                     view.loadUrl("http://127.0.0.1:$port/Music/")
                 }
@@ -274,6 +298,22 @@ fun MusicScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     shelfItems = items.filter { it.key != item.key }
                     webView?.evaluateJavascript(
                         "window.__gdShelfRemove&&__gdShelfRemove(" + JSONObject.quote(item.key) + ")",
+                        null,
+                    )
+                },
+            )
+        }
+        // 原生登录页铺满（含导航栏区），背景与设置页同色；
+        // 抓到 cookie 后回写页面 gd_acct_v1 并自动点该卡「检测」。
+        loginPlat?.let { plat ->
+            GdAcctLoginScreen(
+                plat = plat,
+                onClose = { loginPlat = null },
+                onCaptured = { cookie ->
+                    loginPlat = null
+                    webView?.evaluateJavascript(
+                        "window.__gdAcctFromNative&&__gdAcctFromNative(" +
+                            JSONObject.quote(plat.id) + "," + JSONObject.quote(cookie) + ")",
                         null,
                     )
                 },
@@ -368,7 +408,7 @@ private fun createAmWebView(
     }
 }
 
-private const val PLUGIN_CACHE_VERSION = "1.0.36"
+private const val PLUGIN_CACHE_VERSION = "1.0.37"
 
 /**
  * 页面层级状态：播放页/详情/sheet/音质定时弹窗/平台菜单开着，
@@ -378,6 +418,7 @@ private const val BACK_STATE_JS = """
 (function () {
   function open(id) { var e = document.getElementById(id); return !!(e && e.classList.contains('open')); }
   if (open('np') || open('detailPage') || open('sheetMask') || open('qPopMask') || open('platWrap')) return '1';
+  if (open('gdAcctPage') || open('gdAcctEditor')) return '1';
   if (window.__gdJsLayer && window.__gdJsLayer() === '1') return '1';
   var tab = document.querySelector('.tab.on');
   if (tab && tab.dataset && tab.dataset.p && tab.dataset.p !== 'home') return '1';
@@ -399,6 +440,12 @@ private const val BACK_JS = """
   function open(id) { var e = el(id); return !!(e && e.classList.contains('open')); }
   if (open('platWrap')) { el('platWrap').classList.remove('open'); return 'handled'; }
   if (open('qPopMask')) { el('qPopMask').click(); return 'handled'; }
+  if (open('gdAcctEditor')) { el('gdAcctEditor').classList.remove('open'); return 'handled'; }
+  if (open('gdAcctPage')) {
+    if (window.__gdAcctClose) window.__gdAcctClose();
+    else el('gdAcctPage').classList.remove('open');
+    return 'handled';
+  }
   if (window.__gdJsBack && window.__gdJsBack() === 'handled') return 'handled';
   var layer = open('np') || open('detailPage') || open('sheetMask');
   var tab = document.querySelector('.tab.on');
@@ -768,6 +815,139 @@ private object AmWebServer {
               } catch (e) {}
             })();
 
+            ;(function () {
+              // 账号与会员折叠（1.0.37）：设置里只留一行入口（带已登录摘要），
+              // 点开才出六平台卡片子页；卡片/检测/粘贴全是 web 原件 acct360
+              // 那一套，只把 #gdAcctList 搬进子页，不改 app.js 原件。
+              // 「网页登录」在插件内拦截走原生 WebView 登录页自动抓 cookie，
+              // 没桥（猫源 web 版）时不拦截，原 window.open 行为不变。
+              if (window.__gdAcctFold) return; window.__gdAcctFold = true;
+              var PLATS = [
+                { id: "qq", name: "QQ音乐" }, { id: "kugou", name: "酷狗" },
+                { id: "kuwo", name: "酷我" }, { id: "netease", name: "网易云" },
+                { id: "migu", name: "咪咕" }, { id: "qishui", name: "汽水" }
+              ];
+              function summary() {
+                try {
+                  var a = JSON.parse(localStorage.getItem("gd_acct_v1") || "{}") || {};
+                  var logged = 0, vip = 0;
+                  PLATS.forEach(function (p) {
+                    var x = a[p.id];
+                    if (x && x.cookie) { logged++; if (x.vip) vip++; }
+                  });
+                  if (!logged) return "未登录 · 点开登录，会员走官方取流";
+                  return "已登录 " + logged + "/6" + (vip ? " · 会员 " + vip : "");
+                } catch (e) { return ""; }
+              }
+              function refreshSummary() {
+                var el = document.getElementById("gdAcctSummary");
+                if (el) el.textContent = summary();
+                document.querySelectorAll("#gdAcctList .src-meta").forEach(function (m) {
+                  if (m.textContent.indexOf("复制 Cookie 粘贴") >= 0 ||
+                      m.textContent.indexOf("复制 MUSIC_U") >= 0) {
+                    m.textContent = "点「网页登录」在插件内登录，或粘贴 Cookie";
+                  }
+                });
+              }
+              function openPage() {
+                var page = document.getElementById("gdAcctPage");
+                if (page) page.classList.add("open");
+                refreshSummary();
+              }
+              function closePage() {
+                var page = document.getElementById("gdAcctPage");
+                if (page) page.classList.remove("open");
+                refreshSummary();
+              }
+              window.__gdAcctOpen = openPage;
+              window.__gdAcctClose = closePage;
+              function build() {
+                var block = document.getElementById("gdAcctBlock");
+                if (!block) return false;
+                if (block.__gdFold) return true;
+                var list = document.getElementById("gdAcctList");
+                if (!list) return false;
+                block.__gdFold = true;
+                var style = document.createElement("style");
+                style.textContent =
+                  ".gd-acct-entry{cursor:pointer;-webkit-tap-highlight-color:transparent}" +
+                  ".gd-acct-entry .set-row{border-bottom:none}" +
+                  ".gd-acct-chev{color:var(--label-3);font-size:20px;line-height:1;flex-shrink:0}" +
+                  ".gd-acct-page{position:fixed;inset:0;z-index:45;background:var(--bg);color:var(--label);" +
+                  "overflow-y:auto;-webkit-overflow-scrolling:touch;opacity:0;pointer-events:none;" +
+                  "transform:translate3d(12%,0,0) scale(.985);" +
+                  "transition:opacity .38s cubic-bezier(.32,.72,0,1),transform .42s cubic-bezier(.32,.72,0,1);" +
+                  "font-family:var(--font)}" +
+                  ".gd-acct-page.open{opacity:1;pointer-events:auto;transform:translate3d(0,0,0) scale(1)}" +
+                  ".gd-acct-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:6px;" +
+                  "padding:calc(var(--safe-t) + 10px) 20px 10px;" +
+                  "background:linear-gradient(var(--bg) 60%,transparent)}" +
+                  ".gd-acct-back{border:none;background:none;color:var(--label);font-size:28px;line-height:1;" +
+                  "padding:0 6px 0 0;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent}" +
+                  ".gd-acct-title{font-size:28px;font-weight:700;letter-spacing:-.03em;flex:1}" +
+                  ".gd-acct-hint{padding:2px 20px 14px;font-size:13px;color:var(--label-2);line-height:1.5}" +
+                  ".gd-acct-cards{margin:0 20px calc(var(--nav) + var(--mini) + var(--safe-b) + 24px)}";
+                document.head.appendChild(style);
+                var page = document.createElement("div");
+                page.id = "gdAcctPage";
+                page.className = "gd-acct-page";
+                page.innerHTML =
+                  '<div class="gd-acct-head"><button type="button" class="gd-acct-back" aria-label="返回">‹</button>' +
+                  '<div class="gd-acct-title">账号与会员</div></div>' +
+                  '<div class="gd-acct-hint">未登录走音源取流；登录后检测会员，会员走官方取流，非会员走音源。' +
+                  '点「网页登录」在插件内打开官方页，登录成功自动收下；也可粘贴 Cookie。Cookie 只存本机不上传</div>' +
+                  '<div class="set-block gd-acct-cards"></div>';
+                page.querySelector(".gd-acct-cards").appendChild(list);
+                document.body.appendChild(page);
+                page.querySelector(".gd-acct-back").onclick = closePage;
+                block.innerHTML =
+                  '<div class="set-row gd-acct-entry" role="button">' +
+                  '<div><div class="set-label">账号与会员</div>' +
+                  '<div class="set-hint" id="gdAcctSummary"></div></div>' +
+                  '<div class="gd-acct-chev">›</div></div>';
+                block.querySelector(".gd-acct-entry").onclick = openPage;
+                refreshSummary();
+                return true;
+              }
+              // 网页登录拦截：有原生桥才拦，捕获阶段先于卡片 onclick。
+              document.addEventListener("click", function (e) {
+                var btn = e.target && e.target.closest &&
+                  e.target.closest('#gdAcctList button[data-act="web"]');
+                if (!btn) return;
+                if (!(window.GdMusicAcct && window.GdMusicAcct.openLogin)) return;
+                var cards = document.querySelectorAll("#gdAcctList .src-card");
+                var idx = Array.prototype.indexOf.call(cards, btn.closest(".src-card"));
+                var plat = PLATS[idx];
+                if (!plat) return;
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+                window.GdMusicAcct.openLogin(plat.id);
+              }, true);
+              // 原生登录页抓到 cookie 回写：存 gd_acct_v1 后自动点该卡「检测」，
+              // 会员检测与卡片状态全走 acct360 原逻辑。
+              window.__gdAcctFromNative = function (plat, cookie) {
+                try {
+                  var a = JSON.parse(localStorage.getItem("gd_acct_v1") || "{}") || {};
+                  a[plat] = { cookie: cookie, ok: false, vip: false, name: "", checkedAt: 0 };
+                  localStorage.setItem("gd_acct_v1", JSON.stringify(a));
+                } catch (e) {}
+                build();
+                openPage();
+                var idx = -1;
+                PLATS.forEach(function (p, i) { if (p.id === plat) idx = i; });
+                var cards = document.querySelectorAll("#gdAcctList .src-card");
+                var card = cards[idx];
+                var check = card && card.querySelector('button[data-act="check"]');
+                if (check) setTimeout(function () { check.click(); }, 80);
+                setTimeout(refreshSummary, 1600);
+                setTimeout(refreshSummary, 4500);
+              };
+              var timer = setInterval(function () {
+                if (build()) refreshSummary();
+              }, 800);
+              build();
+            })();
         """.trimIndent()
         return appJsBytes + "\n".toByteArray(Charsets.UTF_8) +
             extra.toByteArray(Charsets.UTF_8) +
@@ -1072,6 +1252,7 @@ object GdMusicKeepAlive {
     @Volatile var onHistoryChanged: ((Boolean) -> Unit)? = null
     @Volatile var onExitToStation: (() -> Unit)? = null
     @Volatile var onShelfShow: ((List<GdShelfItem>) -> Unit)? = null
+    @Volatile var onAcctLogin: ((String) -> Unit)? = null
     @Volatile var retained: WebView? = null
         private set
     private var appContext: Context? = null
@@ -1162,6 +1343,252 @@ object GdMusicKeepAlive {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 账号与会员原生登录桥：页面卡片点「网页登录」经此桥打开插件内
+ * WebView 登录页，不跳外部网页。照汇璟抖音官方登录
+ * （HuijingDouyinWeb.DyOfficialLogin）写法：桌面 UA 打开官方页，
+ * 短信/扫码/滑块都在官方页完成，轮询 CookieManager 检测到登录态
+ * cookie 即收下回写 gd_acct_v1 并触发会员检测。
+ */
+class GdMusicAcctBridge {
+    @android.webkit.JavascriptInterface
+    fun openLogin(plat: String) {
+        GdMusicKeepAlive.onAcctLogin?.invoke(plat)
+    }
+}
+
+class GdAcctPlat(
+    val id: String,
+    val name: String,
+    val loginUrl: String,
+    /** 合并抓 cookie 的域名（父域在前、主域在后，同名后者覆盖）。 */
+    val cookieUrls: List<String>,
+    /** 强登录态 cookie 名：任一组合命中即自动收下。 */
+    val strongKeys: List<List<String>>,
+    val hint: String,
+)
+
+val GD_ACCT_PLATS = listOf(
+    GdAcctPlat(
+        id = "qq", name = "QQ音乐",
+        loginUrl = "https://y.qq.com/",
+        cookieUrls = listOf("https://qq.com", "https://y.qq.com"),
+        strongKeys = listOf(listOf("qqmusic_key"), listOf("qm_keyst")),
+        hint = "在 QQ音乐官方页扫码或账号登录，登录成功自动收下",
+    ),
+    GdAcctPlat(
+        id = "kugou", name = "酷狗",
+        loginUrl = "https://www.kugou.com/",
+        cookieUrls = listOf("https://kugou.com", "https://www.kugou.com"),
+        strongKeys = listOf(listOf("token", "userid")),
+        hint = "在酷狗官方页扫码或账号登录，登录成功自动收下",
+    ),
+    GdAcctPlat(
+        id = "kuwo", name = "酷我",
+        loginUrl = "https://www.kuwo.cn/",
+        cookieUrls = listOf("https://kuwo.cn", "https://www.kuwo.cn"),
+        strongKeys = listOf(listOf("userid", "websid"), listOf("userid", "kw_token")),
+        hint = "在酷我官方页扫码或账号登录，登录成功自动收下；没自动收下就点右上「完成」",
+    ),
+    GdAcctPlat(
+        id = "netease", name = "网易云",
+        loginUrl = "https://music.163.com/",
+        cookieUrls = listOf("https://163.com", "https://music.163.com"),
+        strongKeys = listOf(listOf("MUSIC_U")),
+        hint = "在网易云官方页扫码或验证码登录，登录成功自动收下",
+    ),
+    GdAcctPlat(
+        id = "migu", name = "咪咕",
+        loginUrl = "https://music.migu.cn/",
+        cookieUrls = listOf("https://migu.cn", "https://music.migu.cn"),
+        strongKeys = listOf(
+            listOf("migu_music_token"), listOf("passport_token"), listOf("token", "uid"),
+        ),
+        hint = "在咪咕官方页登录，登录成功自动收下；没自动收下就点右上「完成」",
+    ),
+    GdAcctPlat(
+        // 汽水官网只有下载落地页、无网页版登录（2027-01-01 实测）；
+        // 汽水账号即抖音账号，改开抖音官方页登录收 sessionid，
+        // 回卡片由 acct360 检测接口验证，粘贴 Cookie 兜底保留。
+        id = "qishui", name = "汽水",
+        loginUrl = "https://www.douyin.com/",
+        cookieUrls = listOf(
+            "https://qishui.com", "https://www.qishui.com",
+            "https://douyin.com", "https://www.douyin.com",
+        ),
+        strongKeys = listOf(listOf("sessionid"), listOf("sessionid_ss"), listOf("sid_tt")),
+        hint = "汽水账号即抖音账号，在抖音官方页短信或扫码登录，登录成功自动收下",
+    ),
+)
+
+/** 合并多域名 cookie：同名后者覆盖，值不进日志。 */
+internal fun gdAcctMergedCookie(plat: GdAcctPlat): String {
+    val cm = CookieManager.getInstance()
+    val map = LinkedHashMap<String, String>()
+    for (url in plat.cookieUrls) {
+        val raw = runCatching { cm.getCookie(url) }.getOrNull() ?: continue
+        for (pair in raw.split(";")) {
+            val p = pair.trim()
+            val i = p.indexOf('=')
+            if (i > 0) map[p.substring(0, i).trim()] = p.substring(i + 1)
+        }
+    }
+    return map.entries.joinToString("; ") { "${it.key}=${it.value}" }
+}
+
+internal fun gdAcctHasStrongKey(plat: GdAcctPlat, cookie: String): Boolean {
+    val names = cookie.split(";").map { it.trim().substringBefore("=") }
+        .filter { it.isNotEmpty() }.toSet()
+    return plat.strongKeys.any { combo -> combo.all { it in names } }
+}
+
+private const val GD_ACCT_DESKTOP_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+/**
+ * 官方登录全屏页：铺满含导航栏区、背景与设置页同色（深色 #0B0B0D，
+ * 照 pst-page），返回逐级关回账号卡片页。检测到强登录态 cookie
+ * 自动收下；「完成」手动收下（cookie 与打开时快照不同才收，
+ * 防把游客 cookie 当登录态）。外部 App scheme 拦截留在插件内。
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun GdAcctLoginScreen(plat: GdAcctPlat, onClose: () -> Unit, onCaptured: (String) -> Unit) {
+    var status by remember(plat.id) { mutableStateOf(plat.hint) }
+    var webView by remember(plat.id) { mutableStateOf<WebView?>(null) }
+    var snapshot by remember(plat.id) { mutableStateOf<String?>(null) }
+    var done by remember(plat.id) { mutableStateOf(false) }
+    LaunchedEffect(plat.id) {
+        while (!done) {
+            delay(1500)
+            val cookie = gdAcctMergedCookie(plat)
+            if (cookie.isNotEmpty() && gdAcctHasStrongKey(plat, cookie)) {
+                done = true
+                CookieManager.getInstance().flush()
+                onCaptured(cookie)
+                break
+            }
+        }
+    }
+    DisposableEffect(plat.id) {
+        onDispose {
+            webView?.let { it.stopLoading(); it.destroy() }
+            webView = null
+        }
+    }
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0D))) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "‹", color = Color.White, fontSize = 26.sp,
+                modifier = Modifier.clickable { onClose() },
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                plat.name + "官方登录", color = Color.White, fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "完成", color = Color.White, fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(50))
+                    .background(Color(0xFFFA2D48)).clickable {
+                        if (done) return@clickable
+                        val cookie = gdAcctMergedCookie(plat)
+                        val snap = snapshot
+                        if (cookie.isNotEmpty() &&
+                            (gdAcctHasStrongKey(plat, cookie) ||
+                                (snap != null && cookie != snap && cookie.length > 40))
+                        ) {
+                            done = true
+                            CookieManager.getInstance().flush()
+                            onCaptured(cookie)
+                        } else {
+                            status = "还没检测到登录态，先在官方页完成扫码/验证码登录"
+                        }
+                    }.padding(horizontal = 18.dp, vertical = 8.dp),
+            )
+        }
+        Text(
+            status, color = Color(0xFF8E8E9A), fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.weight(1f).fillMaxWidth().background(Color.White)) {
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        webView = this
+                        layoutParams = android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.databaseEnabled = true
+                        settings.userAgentString = GD_ACCT_DESKTOP_UA
+                        settings.mixedContentMode =
+                            WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.loadWithOverviewMode = true
+                        settings.useWideViewPort = true
+                        val cm = CookieManager.getInstance()
+                        cm.setAcceptCookie(true)
+                        cm.setAcceptThirdPartyCookies(this, true)
+                        webChromeClient = WebChromeClient()
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView,
+                                request: android.webkit.WebResourceRequest,
+                            ): Boolean {
+                                val scheme = request.url?.scheme?.lowercase()
+                                // 只在插件内打开 http/https，外部 App 跳转拦截。
+                                return scheme != "http" && scheme != "https"
+                            }
+
+                            override fun onPageFinished(view: WebView, url: String?) {
+                                if (snapshot == null) {
+                                    snapshot = gdAcctMergedCookie(plat)
+                                }
+                                // 自动点官方页「登录」，弹出扫码/验证码登录框
+                                //（照 DyOfficialLogin；每页只点一次）。
+                                view.postDelayed({
+                                    view.evaluateJavascript(
+                                        "(function(){if(window.__gdAcctLoginClicked)return;" +
+                                            "var els=document.querySelectorAll('button,a,div,span,li');" +
+                                            "for(var i=0;i<els.length;i++){" +
+                                            "var t=(els[i].textContent||'').trim();" +
+                                            "if(t==='登录'||t==='登录/注册'||t==='立即登录'){" +
+                                            "window.__gdAcctLoginClicked=true;els[i].click();break;}}})()",
+                                        null,
+                                    )
+                                }, 1200)
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView,
+                                request: android.webkit.WebResourceRequest,
+                                error: android.webkit.WebResourceError,
+                            ) {
+                                if (request.isForMainFrame) {
+                                    status = plat.name + "官方页加载失败：" +
+                                        error.description + "，可返回后粘贴 Cookie"
+                                }
+                            }
+                        }
+                        loadUrl(plat.loginUrl)
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
