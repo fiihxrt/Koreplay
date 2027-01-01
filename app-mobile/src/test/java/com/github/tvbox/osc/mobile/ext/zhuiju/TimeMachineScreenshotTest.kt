@@ -72,7 +72,7 @@ class TimeMachineScreenshotTest {
     )
 
     @Composable
-    private fun Page(showGuoman: Boolean = true) {
+    private fun Page(showGuoman: Boolean = true, scrollInit: Int = 0) {
         MaterialTheme(colorScheme = lightColorScheme()) {
             PrismThemeScope {
                 Column(
@@ -83,7 +83,7 @@ class TimeMachineScreenshotTest {
                                 listOf(Color(0xFFF7EEF2), Color(0xFFF3F0F5), Color(0xFFECEEF3)),
                             ),
                         )
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(rememberScrollState(scrollInit))
                         .padding(bottom = 32.dp),
                 ) {
                     if (showGuoman) Text(
@@ -121,9 +121,9 @@ class TimeMachineScreenshotTest {
         Hawk.put("zhuiju_persona_gender", gender)
     }
 
-    private fun capture(name: String) {
+    private fun capture(name: String, waitMs: Long = 4500) {
         compose.waitForIdle()
-        Thread.sleep(4500)
+        Thread.sleep(waitMs)
         compose.waitForIdle()
         compose.onNodeWithTag("shot").captureRoboImage("build/shots/$name")
     }
@@ -146,7 +146,7 @@ class TimeMachineScreenshotTest {
     @Config(sdk = [35], qualifiers = "w915dp-h412dp-land-xxhdpi", application = android.app.Application::class)
     fun landscapeMale() {
         setGender("male")
-        compose.setContent { Box(Modifier.fillMaxSize().testTag("shot")) { Page(showGuoman = false) } }
+        compose.setContent { Box(Modifier.fillMaxSize().testTag("shot")) { Page(showGuoman = false, scrollInit = 100000) } }
         capture("tm-landscape-male.png")
     }
 
@@ -186,6 +186,6 @@ class TimeMachineScreenshotTest {
                 }
             }
         }
-        capture("tm-year-2026.png")
+        capture("tm-year-2026.png", waitMs = 9000)
     }
 }
