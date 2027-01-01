@@ -402,7 +402,7 @@ internal fun PersonaSection(horizontalPad: Dp, statsOverride: PersonaStats? = nu
                     bitmap = art,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    alignment = Alignment(0.44f, -0.44f),
+                    alignment = androidx.compose.ui.BiasAlignment(0.44f, -0.44f),
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .width(maxWidth * 0.52f)

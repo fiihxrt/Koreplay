@@ -47,14 +47,14 @@ jobs:
       - name: Render native screenshots
         run: |
           chmod +x gradlew
-          for i in 1 2 3; do
+          for i in 1 2; do
             ./gradlew :app-mobile:testUniversalDebugUnitTest --no-daemon --stacktrace \
               --tests 'com.github.tvbox.osc.mobile.ext.zhuiju.TimeMachineScreenshotTest' \
               -Proborazzi.test.record=true "-PpythonExe=$(command -v python3)" \
               "-PpyWheelDir=$GITHUB_WORKSPACE/build/pywheels" && break
             echo "attempt $i failed, retry in 60s"
             sleep 60
-            [ "$i" = 3 ] && exit 1
+            [ "$i" = 2 ] && exit 1
           done
           find app-mobile/build -name 'tm-*.png' -print
       - name: Upload screenshots
