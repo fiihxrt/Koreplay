@@ -72,7 +72,7 @@ class TimeMachineScreenshotTest {
     )
 
     @Composable
-    private fun Page() {
+    private fun Page(showGuoman: Boolean = true) {
         MaterialTheme(colorScheme = lightColorScheme()) {
             PrismThemeScope {
                 Column(
@@ -86,14 +86,14 @@ class TimeMachineScreenshotTest {
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 32.dp),
                 ) {
-                    Text(
+                    if (showGuoman) Text(
                         "国漫热番",
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF14161D),
                         modifier = Modifier.padding(start = 18.dp, top = 20.dp),
                     )
-                    Row(Modifier.padding(start = 18.dp, top = 12.dp)) {
+                    if (showGuoman) Row(Modifier.padding(start = 18.dp, top = 12.dp)) {
                         listOf("九霄剑主", "闽都侠仙传", "三体短篇集").forEach { name ->
                             Column(Modifier.width(112.dp).padding(end = 12.dp)) {
                                 Box(
@@ -146,24 +146,29 @@ class TimeMachineScreenshotTest {
     @Config(sdk = [35], qualifiers = "w915dp-h412dp-land-xxhdpi", application = android.app.Application::class)
     fun landscapeMale() {
         setGender("male")
-        compose.setContent { Box(Modifier.fillMaxSize().testTag("shot")) { Page() } }
+        compose.setContent { Box(Modifier.fillMaxSize().testTag("shot")) { Page(showGuoman = false) } }
         capture("tm-landscape-male.png")
     }
 
     @Test
     fun yearList2026() {
-        val posterBase = "https://pan.lubao88.dpdns.org/pan/poster/"
         val items = listOf(
-            "蜘蛛侠系列" to "1912246309331603504", "听银" to "hot64c67cb22d33",
-            "她的引力" to "hot8b143f9599fc", "山村怪谈" to "hot75fb7b5e5576",
-            "镇魂街 第五季" to "hot3457663c9975", "我们生活在南京" to "hot75492bfbfcab",
-            "星门" to "hot37f19179367d", "法警小队 第二季" to "hote0616f101787",
-            "士兵荣耀" to "hotbc47dec9c2fb", "绑架游戏" to "hot6a27622a2c55",
-            "地狱占星师" to "hot23413688e4d7", "直到T恤干透" to "hota2b1116e1973",
-        ).mapIndexed { i, (title, id) ->
+            "给阿嬷的情书" to "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2931851430.jpg",
+            "欢迎来龙餐馆" to "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2935109312.jpg",
+            "奥德赛" to "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2933569626.jpg",
+            "挽救计划" to "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2931370692.jpg",
+            "八仙！" to "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2934074566.jpg",
+            "飞驰人生3" to "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2929427346.jpg",
+            "镖人：风起大漠" to "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2929760596.jpg",
+            "蜘蛛侠：崭新之日" to "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2934276912.jpg",
+            "功夫女足" to "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2933860063.jpg",
+            "我，许可" to "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2932103692.jpg",
+            "惊蛰无声" to "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2929759786.jpg",
+            "空枪" to "https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2934946788.jpg",
+        ).mapIndexed { i, (title, poster) ->
             RecommendItem(
                 id = "shot_$i", type = "movie", title = title, year = "2026",
-                posterPath = posterBase + id + ".jpg", backdropPath = "",
+                posterPath = poster, backdropPath = "",
             )
         }
         compose.setContent {
