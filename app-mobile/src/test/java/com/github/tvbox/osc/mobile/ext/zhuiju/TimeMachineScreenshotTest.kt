@@ -49,7 +49,7 @@ import org.robolectric.annotation.GraphicsMode
 /** 定版对照渲染：原生组件 JVM 真渲染截图（演示统计与效果页一致，代表海报真图内嵌） */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi", application = android.app.Application::class)
 class TimeMachineScreenshotTest {
 
     @get:Rule
@@ -63,8 +63,8 @@ class TimeMachineScreenshotTest {
 
     private val reps: Map<Int, String>
         get() = mapOf(
-            2025 to "data:image/jpeg;base64," + ShotPosters.Y2025,
-            2023 to "data:image/jpeg;base64," + ShotPosters.Y2023,
+            2025 to "https://pan.lubao88.dpdns.org/pan/poster/gme5855df10585.jpg",
+            2023 to "https://pan.lubao88.dpdns.org/pan/poster/gm7877541f9e3b.jpg",
         )
 
     private val demoStats = PersonaStats(
@@ -123,7 +123,7 @@ class TimeMachineScreenshotTest {
 
     private fun capture(name: String) {
         compose.waitForIdle()
-        Thread.sleep(2500)
+        Thread.sleep(4500)
         compose.waitForIdle()
         compose.onNodeWithTag("shot").captureRoboImage("build/shots/$name")
     }
@@ -143,7 +143,7 @@ class TimeMachineScreenshotTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "land-w915dp-h412dp-xxhdpi")
+    @Config(sdk = [35], qualifiers = "w915dp-h412dp-land-xxhdpi", application = android.app.Application::class)
     fun landscapeMale() {
         setGender("male")
         compose.setContent { Box(Modifier.fillMaxSize().testTag("shot")) { Page() } }

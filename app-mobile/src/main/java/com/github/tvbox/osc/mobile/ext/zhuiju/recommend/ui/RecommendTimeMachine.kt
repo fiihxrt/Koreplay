@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -216,6 +218,7 @@ private fun YearDiscCard(
                     year.toString(),
                     color = Color(0xFF14101F),
                     fontSize = 20.sp,
+                    lineHeight = 24.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 0.8.sp,
                 )
@@ -227,6 +230,7 @@ private fun YearDiscCard(
                 era,
                 color = Color.White,
                 fontSize = 12.sp,
+                lineHeight = 15.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
@@ -234,6 +238,7 @@ private fun YearDiscCard(
                 "SIDE A · 电影",
                 color = Color.White.copy(alpha = 0.85f),
                 fontSize = 8.sp,
+                lineHeight = 10.sp,
                 letterSpacing = 1.sp,
                 maxLines = 1,
                 modifier = Modifier.padding(top = 2.dp),
@@ -406,21 +411,20 @@ internal fun PersonaSection(horizontalPad: Dp, statsOverride: PersonaStats? = nu
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .width(maxWidth * 0.52f)
-                        .fillMaxHeight(),
-                )
-                // 左缘渐隐进卡底（照效果页 mask linear 90deg transparent→black 26%）
-                Box(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .width(maxWidth * 0.52f)
                         .fillMaxHeight()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xF22C1A4E), Color(0x992C1A4E), Color.Transparent),
-                                startX = 0f,
-                                endX = 460f,
-                            ),
-                        ),
+                        // 左缘渐隐进卡底（照效果页 mask linear 90deg transparent→black 26%）
+                        .graphicsLayer { alpha = 0.99f }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    listOf(Color.Transparent, Color.Black),
+                                    startX = 0f,
+                                    endX = size.width * 0.30f,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
                 )
             }
         }
@@ -430,21 +434,21 @@ internal fun PersonaSection(horizontalPad: Dp, statsOverride: PersonaStats? = nu
                 .fillMaxHeight()
                 .padding(start = 22.dp, top = 20.dp, end = 8.dp, bottom = 16.dp),
         ) {
-            Text("我的观影人格", color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, letterSpacing = 0.8.sp)
+            Text("我的观影人格", color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.8.sp)
             Text(
                 level.name,
                 color = Color(0xFFFFD21F),
-                fontSize = if (landscape) 50.sp else 40.sp,
+                fontSize = if (landscape) 50.sp else 38.sp,
                 fontWeight = FontWeight.Black,
-                lineHeight = if (landscape) 54.sp else 46.sp,
+                lineHeight = if (landscape) 54.sp else 44.sp,
                 modifier = Modifier.padding(top = 5.dp, bottom = 7.dp),
             )
-            Text(level.line, color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, maxLines = 1)
+            Text(level.line, color = Color.White.copy(alpha = 0.95f), fontSize = 14.5.sp, lineHeight = 20.sp, maxLines = 1)
             Text(
                 personaStatText(stats),
                 color = Color.White.copy(alpha = 0.78f),
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 10.dp),
@@ -467,14 +471,15 @@ internal fun PersonaSection(horizontalPad: Dp, statsOverride: PersonaStats? = nu
             }
             Row(Modifier.padding(top = 8.dp)) {
                 if (next == null) {
-                    Text("已达最高等级", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
+                    Text("已达最高等级", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp)
                 } else {
-                    Text("距 ", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
-                    Text(next.name, color = Color(0xFFFFD21F), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("距 ", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp)
+                    Text(next.name, color = Color(0xFFFFD21F), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
                     Text(
                         " 还差 ${next.start - stats.watched} 部",
                         color = Color.White.copy(alpha = 0.9f),
                         fontSize = 13.sp,
+                        lineHeight = 18.sp,
                     )
                 }
             }
