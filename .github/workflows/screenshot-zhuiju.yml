@@ -41,7 +41,8 @@ jobs:
           for i in 1 2 3; do
             ./gradlew :app-mobile:testUniversalDebugUnitTest --no-daemon --stacktrace \
               --tests 'com.github.tvbox.osc.mobile.ext.zhuiju.TimeMachineScreenshotTest' \
-              -Proborazzi.test.record=true "-PpythonExe=$(command -v python3)" && break
+              -Proborazzi.test.record=true "-PpythonExe=$(command -v python3)" \
+              "-PpyWheelDir=$GITHUB_WORKSPACE/build/pywheels" && break
             echo "attempt $i failed, retry in 60s"
             sleep 60
             [ "$i" = 3 ] && exit 1
