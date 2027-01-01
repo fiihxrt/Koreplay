@@ -3,6 +3,7 @@ buildscript {
     repositories {
         gradlePluginPortal()
         google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
         mavenCentral()
         maven { url "https://jitpack.io" }
         maven { url "https://maven.aliyun.com/repository/public" }
@@ -29,6 +30,7 @@ buildscript {
 allprojects {
     repositories {
         google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
         mavenCentral()
         maven {
             url "http://4thline.org/m2"
