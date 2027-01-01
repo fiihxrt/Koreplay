@@ -203,7 +203,7 @@ private fun YearDiscCard(
                 ),
             )
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 7.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 6.dp)) {
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -220,8 +220,8 @@ private fun YearDiscCard(
                     letterSpacing = 0.8.sp,
                 )
             }
-            Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-                Disc(poster = poster, spinning = selected, size = minOf(50f, width.value * 0.4f).dp)
+            Box(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 3.dp), contentAlignment = Alignment.Center) {
+                Disc(poster = poster, spinning = selected, size = minOf(50f, width.value * 0.36f).dp)
             }
             Text(
                 era,
@@ -416,9 +416,9 @@ internal fun PersonaSection(horizontalPad: Dp, statsOverride: PersonaStats? = nu
                         .fillMaxHeight()
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF2C1A4E), Color.Transparent),
+                                listOf(Color(0xF22C1A4E), Color(0x992C1A4E), Color.Transparent),
                                 startX = 0f,
-                                endX = 260f,
+                                endX = 460f,
                             ),
                         ),
                 )
@@ -426,30 +426,33 @@ internal fun PersonaSection(horizontalPad: Dp, statsOverride: PersonaStats? = nu
         }
         Column(
             Modifier
-                .fillMaxWidth(0.64f)
-                .padding(start = 22.dp, top = 22.dp, end = 8.dp, bottom = 18.dp),
+                .fillMaxWidth(0.68f)
+                .fillMaxHeight()
+                .padding(start = 22.dp, top = 20.dp, end = 8.dp, bottom = 16.dp),
         ) {
             Text("我的观影人格", color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, letterSpacing = 0.8.sp)
             Text(
                 level.name,
                 color = Color(0xFFFFD21F),
-                fontSize = if (landscape) 50.sp else 42.sp,
+                fontSize = if (landscape) 50.sp else 40.sp,
                 fontWeight = FontWeight.Black,
-                lineHeight = 48.sp,
-                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
+                lineHeight = if (landscape) 54.sp else 46.sp,
+                modifier = Modifier.padding(top = 5.dp, bottom = 7.dp),
             )
             Text(level.line, color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, maxLines = 1)
             Text(
                 personaStatText(stats),
                 color = Color.White.copy(alpha = 0.78f),
-                fontSize = 12.5.sp,
-                lineHeight = 19.sp,
-                modifier = Modifier.padding(top = 12.dp),
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 10.dp),
             )
             Box(
                 Modifier
-                    .padding(top = 14.dp)
-                    .width(212.dp)
+                    .padding(top = 12.dp)
+                    .width(if (landscape) 212.dp else 186.dp)
                     .height(6.dp)
                     .clip(RoundedCornerShape(99.dp))
                     .background(Color.White.copy(alpha = 0.22f)),
@@ -462,7 +465,7 @@ internal fun PersonaSection(horizontalPad: Dp, statsOverride: PersonaStats? = nu
                         .background(Brush.horizontalGradient(listOf(Color(0xFFFFB400), Color(0xFFFFD21F)))),
                 )
             }
-            Row(Modifier.padding(top = 9.dp)) {
+            Row(Modifier.padding(top = 8.dp)) {
                 if (next == null) {
                     Text("已达最高等级", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
                 } else {

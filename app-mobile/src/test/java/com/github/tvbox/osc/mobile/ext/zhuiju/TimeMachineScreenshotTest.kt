@@ -63,8 +63,8 @@ class TimeMachineScreenshotTest {
 
     private val reps: Map<Int, String>
         get() = mapOf(
-            2025 to posterFile("shot-2025.jpg", ShotPosters.Y2025),
-            2023 to posterFile("shot-2023.jpg", ShotPosters.Y2023),
+            2025 to "data:image/jpeg;base64," + ShotPosters.Y2025,
+            2023 to "data:image/jpeg;base64," + ShotPosters.Y2023,
         )
 
     private val demoStats = PersonaStats(
@@ -143,7 +143,7 @@ class TimeMachineScreenshotTest {
     }
 
     @Test
-    @Config(sdk = [35], qualifiers = "w915dp-h412dp-xxhdpi-land")
+    @Config(sdk = [35], qualifiers = "land-w915dp-h412dp-xxhdpi")
     fun landscapeMale() {
         setGender("male")
         compose.setContent { Box(Modifier.fillMaxSize().testTag("shot")) { Page() } }
