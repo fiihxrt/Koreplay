@@ -8,7 +8,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -177,14 +176,15 @@ private fun YearDiscCard(
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                 alpha = if (selected) 1f else 0.92f
             }
-            .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.linearGradient(
                     listOf(Color(0xFF2C2A55), Color(0xFF1D1B3D), Color(0xFF26224E)),
                     start = Offset(0f, 0f),
                     end = Offset(width.value * 2f, width.value * 3f),
                 ),
+                RoundedCornerShape(16.dp),
             )
+            .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() },
     ) {
         if (poster.isNotEmpty()) {
@@ -271,7 +271,7 @@ private fun Disc(poster: String, spinning: Boolean, size: Dp) {
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        // 彩虹反光 + 同心刻纹 + 斜向高光
+        // 彩虹反光 + 斜向高光（光滑盘面，无刻纹）
         Box(
             Modifier.fillMaxSize().background(
                 Brush.sweepGradient(
@@ -282,18 +282,6 @@ private fun Disc(poster: String, spinning: Boolean, size: Dp) {
                 ),
             ),
         )
-        Canvas(Modifier.fillMaxSize()) {
-            val r = this.size.minDimension / 2f
-            var ring = r * 0.35f
-            while (ring < r) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.13f),
-                    radius = ring,
-                    style = Stroke(width = 1f),
-                )
-                ring += 4f
-            }
-        }
         Box(
             Modifier.fillMaxSize().background(
                 Brush.linearGradient(
