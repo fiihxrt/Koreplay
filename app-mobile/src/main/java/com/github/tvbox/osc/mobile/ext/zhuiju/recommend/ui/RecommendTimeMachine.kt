@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -170,11 +171,12 @@ private fun YearDiscCard(
         Modifier
             .width(width)
             .aspectRatio(20f / 21f)
-            .graphicsLayer {
-                rotationZ = rotation
-                translationY = lift * density
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                alpha = if (selected) 1f else 0.92f
+            .offset(y = lift.dp)
+            .drawWithContent {
+                // 画布旋转带抗锯齿，避免整卡图层旋转的齿轮阶梯边
+                withTransform({ rotate(rotation, Offset(size.width / 2f, size.height)) }) {
+                    this@drawWithContent.drawContent()
+                }
             }
             .background(
                 Brush.linearGradient(
