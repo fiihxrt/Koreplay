@@ -250,18 +250,45 @@ internal sealed interface TmdbRoute {
     data class Season(val tvId: Int, val seasonNumber: Int, val tvName: String?) : TmdbRoute
 }
 
+/** TMDB 无数据兜底路由：站源海报/片名/简介合成负 ID 进沉浸式详情。 */
+internal fun VodItem.sourceFallbackRoute(historyResume: HistoryResume? = null): TmdbRoute.Detail {
+    val syntheticId = SourceDetailFallbackStore.register(
+        sourceKey, id,
+        SourceFallbackSeed(
+            title = name,
+            poster = pic,
+            intro = des,
+            year = year.takeIf { it > 0 }?.toString() ?: yearText,
+            genres = type.split("/", " ", "·", ",")
+                .map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+            note = note,
+        ),
+    )
+    val looksTv = listOf("剧", "动漫", "动画", "综艺", "纪录")
+        .any { type.contains(it) } || note.contains("集") || note.contains("更新")
+    return TmdbRoute.Detail(
+        syntheticId, !looksTv, TmdbVodRef(sourceKey, id, name, pic),
+        historyResume = historyResume,
+    )
+}
+
 internal suspend fun HistoryItem.inlineResumeRoute(item: VodItem): TmdbRoute.Detail? {
     if (!TmdbStore.inlinePlaybackActive || item.id.isBlank() || item.id.contains("msearch:")) return null
     if (historyApi != RoomDataManger.currentHistoryApi()) return null
     val source = com.github.tvbox.osc.api.ApiConfig.get().getSource(item.sourceKey) ?: return null
     if (source.isPush || source.key == "push_fallback") return null
-    val match = TmdbNavigator.resolve(item.name, item.sourceKey, item.id) as? TmdbNavAction.OpenTmdb ?: return null
-    return TmdbRoute.Detail(
-        match.tmdbId, match.isMovie, TmdbVodRef(item.sourceKey, item.id, item.name, item.pic),
-        historyResume = HistoryResume(historyApi,
-            com.github.tvbox.osc.mobile.data.PlaybackHistory.read(historyApi, item.sourceKey, item.id) ?: vodInfo
-        ),
+    val resume = HistoryResume(historyApi,
+        com.github.tvbox.osc.mobile.data.PlaybackHistory.read(historyApi, item.sourceKey, item.id) ?: vodInfo
     )
+    return when (val action = TmdbNavigator.resolve(item.name, item.sourceKey, item.id)) {
+        is TmdbNavAction.OpenTmdb -> TmdbRoute.Detail(
+            action.tmdbId, action.isMovie, TmdbVodRef(item.sourceKey, item.id, item.name, item.pic),
+            historyResume = resume,
+        )
+        // 继续观看无 TMDB 数据也走兜底沉浸式详情，不掉白底（静默开关不堵）。
+        is TmdbNavAction.MatchFailed -> item.sourceFallbackRoute(resume)
+        else -> null
+    }
 }
 
 @Composable
@@ -726,7 +753,29 @@ fun MobileRoot() {
             ensureActive()
             if (stillOnEntry()) {
                 if (route == null) {
-                    openLibraryDetail(fixed, history?.let { HistoryResume(it.historyApi, it.vodInfo) })
+                    // 收藏/历史无 TMDB 数据：集成开着就走兜底沉浸式详情，不掉白底。
+                    val tmdbActive = TmdbApi.isConfigured && TmdbStore.integrationEnabled &&
+                        TmdbStore.isSourceMatchEnabled(fixed.sourceKey) &&
+                        fixed.id.isNotBlank() && !fixed.id.contains("msearch:")
+                    val fallback = if (tmdbActive) {
+                        when (val action = TmdbNavigator.resolve(fixed.name, fixed.sourceKey, fixed.id)) {
+                            is TmdbNavAction.OpenTmdb -> TmdbRoute.Detail(
+                                action.tmdbId, action.isMovie,
+                                TmdbVodRef(fixed.sourceKey, fixed.id, fixed.name, fixed.pic),
+                                historyResume = history?.let { HistoryResume(it.historyApi, it.vodInfo) },
+                            )
+                            is TmdbNavAction.MatchFailed -> fixed.sourceFallbackRoute(
+                                history?.let { HistoryResume(it.historyApi, it.vodInfo) },
+                            )
+                            else -> null
+                        }
+                    } else null
+                    if (fallback != null && stillOnEntry()) {
+                        navForward = true
+                        tmdbStack = tmdbStack + fallback
+                    } else {
+                        openLibraryDetail(fixed, history?.let { HistoryResume(it.historyApi, it.vodInfo) })
+                    }
                 } else {
                     navForward = true
                     tmdbStack = tmdbStack + route
@@ -962,25 +1011,10 @@ fun MobileRoot() {
                             is TmdbNavAction.OpenVod -> openVodDetail(item)
                             is TmdbNavAction.OpenTmdb -> openTmdbDetail(action.tmdbId, action.isMovie, vodRef)
                             is TmdbNavAction.MatchFailed -> {
-                                // TMDB 无数据兜底（Kimura 2027-01-01 确认）：站源海报/片名/简介
-                                // 合成负 ID 直进沉浸式详情，评分团队隐藏不编假数，播放走原站源。
-                                // 手动匹配仍可从详情页编辑匹配进入。
-                                val syntheticId = SourceDetailFallbackStore.register(
-                                    item.sourceKey, item.id,
-                                    SourceFallbackSeed(
-                                        title = item.name,
-                                        poster = item.pic,
-                                        intro = item.des,
-                                        year = item.year.takeIf { it > 0 }?.toString() ?: item.yearText,
-                                        genres = item.type.split("/", " ", "·", ",")
-                                            .map { it.trim() }.filter { it.isNotEmpty() }.take(3),
-                                        note = item.note,
-                                    ),
-                                )
-                                val looksTv = listOf("剧", "动漫", "动画", "综艺", "纪录")
-                                    .any { item.type.contains(it) } ||
-                                    item.note.contains("集") || item.note.contains("更新")
-                                openTmdbDetail(syntheticId, !looksTv, vodRef)
+                                // TMDB 无数据兜底：合成负 ID 直进沉浸式详情，评分团队隐藏
+                                // 不编假数，播放走原站源；静默开关开也走这里（1.0.82）。
+                                val route = item.sourceFallbackRoute()
+                                openTmdbDetail(route.tmdbId, route.isMovie, vodRef)
                             }
                             is TmdbNavAction.NetworkError -> tmdbNetworkError = action
                         }
@@ -2448,7 +2482,11 @@ fun MobileRoot() {
             dismissButton = {
                 TextButton(onClick = {
                     tmdbNetworkError = null
-                    tmdbPendingItem?.let { openVodDetail(it) }
+                    // 网络错误进详情也走兜底沉浸式，不掉白底。
+                    tmdbPendingItem?.let { item ->
+                        val route = item.sourceFallbackRoute()
+                        openTmdbDetail(route.tmdbId, route.isMovie, TmdbVodRef(item.sourceKey, item.id, item.name, item.pic))
+                    }
                 }) { Text("进入详情页") }
             },
         )

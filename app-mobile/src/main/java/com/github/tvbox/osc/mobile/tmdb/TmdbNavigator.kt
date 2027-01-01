@@ -38,13 +38,11 @@ object TmdbNavigator {
         val saved = TmdbStore.getSavedMatch(sourceKey, vodId)
         if (saved != null) return TmdbNavAction.OpenTmdb(saved.tmdbId, saved.isMovie)
 
-        // 2. 自动刮削已判定未匹配：不重复请求
+        // 2. 自动刮削已判定未匹配：不重复请求。
+        // 匹配失败统一走 MatchFailed 兜底（合成负 ID 进沉浸式详情）：
+        // 「失败静默跳过」只决定不弹窗，不得再掉回原生白底详情（1.0.82 修复）。
         if (TmdbAutoScraper.enabled && TmdbAutoScraper.isConfirmedUnmatched(sourceKey, vodId)) {
-            return if (TmdbStore.silentSkipEnabled || !TmdbStore.isSourceMatchPromptEnabled(sourceKey)) {
-                TmdbNavAction.OpenVod
-            } else {
-                TmdbNavAction.MatchFailed(title, sourceKey)
-            }
+            return TmdbNavAction.MatchFailed(title, sourceKey)
         }
 
         // 3. 自动匹配（8 秒超时）
@@ -54,11 +52,8 @@ object TmdbNavigator {
             return TmdbNavAction.NetworkError(title)
         }
         return if (match == null) {
-            if (TmdbStore.silentSkipEnabled || !TmdbStore.isSourceMatchPromptEnabled(sourceKey)) {
-                TmdbNavAction.OpenVod
-            } else {
-                TmdbNavAction.MatchFailed(title, sourceKey)
-            }
+            // 同上：静默开也走兜底沉浸式详情，不掉白底。
+            TmdbNavAction.MatchFailed(title, sourceKey)
         } else {
             TmdbStore.saveMatch(sourceKey, vodId, TmdbStore.SavedMatch(match.id, match.isMovie, match.title, match.posterPath, null))
             TmdbNavAction.OpenTmdb(match.id, match.isMovie)
