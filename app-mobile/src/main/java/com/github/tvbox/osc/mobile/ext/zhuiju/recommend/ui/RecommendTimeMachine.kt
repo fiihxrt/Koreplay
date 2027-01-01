@@ -177,7 +177,6 @@ private fun YearDiscCard(
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                 alpha = if (selected) 1f else 0.92f
             }
-            .shadow(16.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.linearGradient(
@@ -260,7 +259,6 @@ private fun Disc(poster: String, spinning: Boolean, size: Dp) {
         Modifier
             .size(size)
             .graphicsLayer { if (spinning) rotationZ = angle }
-            .shadow(18.dp, CircleShape)
             .clip(CircleShape)
             .background(Brush.linearGradient(listOf(Color(0xFF5A4A9E), Color(0xFF2C2A55)))),
         contentAlignment = Alignment.Center,
