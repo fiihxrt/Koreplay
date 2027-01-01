@@ -3,19 +3,46 @@ package com.github.tvbox.osc.mobile.ui.home
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +51,23 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.compose.SubcomposeAsyncImage
+import com.github.tvbox.osc.mobile.tmdb.TmdbApi
+import com.github.tvbox.osc.mobile.ui.image.rememberPicModel
+import com.github.tvbox.osc.mobile.ui.tmdb.normalizeAutoBindName
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.orhanobut.hawk.Hawk
@@ -242,7 +285,7 @@ internal fun parseHubAiPicks(content: String): List<HubAiPick> {
     return if (plain.isEmpty()) emptyList() else listOf(HubAiPick(plain.lineSequence().first().take(60), ""))
 }
 
-private suspend fun fetchHubAiPicks(historyTitles: List<String>, favoriteTitles: List<String>): List<HubAiPick> =
+private suspend fun fetchHubAiPicks(historyTitles: List<String>, favoriteTitles: List<String>, excludeTitles: List<String> = emptyList()): List<HubAiPick> =
     withContext(Dispatchers.IO) {
         val prompt = buildString {
             append("根据我最近看的和收藏的片子，推荐 6 部今天适合看的影视。")
@@ -250,6 +293,7 @@ private suspend fun fetchHubAiPicks(historyTitles: List<String>, favoriteTitles:
             if (historyTitles.isNotEmpty()) append("\n最近观看：").append(historyTitles.joinToString("、"))
             if (favoriteTitles.isNotEmpty()) append("\n收藏：").append(favoriteTitles.joinToString("、"))
             if (historyTitles.isEmpty() && favoriteTitles.isEmpty()) append("\n没有观看记录，按口碑热门推荐。")
+            if (excludeTitles.isNotEmpty()) append("\n不要再推荐这些：").append(excludeTitles.joinToString("、"))
         }
         val body = JSONObject()
             .put("model", HubAiStore.model)
@@ -436,7 +480,81 @@ fun HubAiConfigDialog(onDismiss: () -> Unit) {
     )
 }
 
-/** 今天看什么：真调配置好的接口推荐，点片名进详情聚合搜索（查不到退搜索页）；没配置先去配置 */
+/** 今天看什么（2027-01-01 定版优化）：深色毛玻璃弹窗 + 海报卡 + 骨架屏。
+ * 推荐仍真调现有 AI 接口；海报/评分/年份/类型用 TMDB 同名精确命中补齐
+ * （归一完全一致且唯一才用，查不到留空不编、不挂错剧）。点卡走原 onPick
+ * 进详情聚合（查不到退搜索）；「就看第一部」直达第一部同一链路；「换一批」
+ * 重新请求并排除上一批片名。弹窗是壳子原生页，主题只发 openAiToday 事件。 */
+private data class HubAiCard(
+    val pick: HubAiPick,
+    val poster: String = "",
+    val rating: Double? = null,
+    val year: String = "",
+    val mediaType: String = "",
+    val genres: List<String> = emptyList(),
+    val genreIds: List<Int> = emptyList(),
+)
+
+private val HUB_AI_GENRES = mapOf(
+    12 to "冒险", 14 to "奇幻", 16 to "动画", 18 to "剧情", 27 to "恐怖",
+    28 to "动作", 35 to "喜剧", 36 to "历史", 37 to "西部", 53 to "惊悚",
+    80 to "犯罪", 99 to "纪录", 878 to "科幻", 9648 to "悬疑", 10402 to "音乐",
+    10749 to "爱情", 10751 to "家庭", 10752 to "战争", 10759 to "动作冒险",
+    10762 to "儿童", 10763 to "新闻", 10764 to "真人秀", 10765 to "科幻奇幻",
+    10766 to "肥皂剧", 10767 to "脱口秀", 10768 to "战争政治",
+)
+
+private suspend fun enrichHubAiPicks(picks: List<HubAiPick>): List<HubAiCard> = coroutineScope {
+    picks.map { pick ->
+        async {
+            val wanted = normalizeAutoBindName(pick.title)
+            val base = wanted.replace(Regex("""(第[一二三四五六七八九十0-9]+季|s[0-9]+)$"""), "")
+            val hit = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(8_000L) { TmdbApi.searchMulti(pick.title) }
+            }.getOrNull()?.results.orEmpty()
+                .filter { it.id > 0 && (it.mediaType == "movie" || it.mediaType == "tv") }
+                .distinctBy { it.mediaType to it.id }
+                .filter { item ->
+                    listOfNotNull(item.title, item.name, item.originalTitle, item.originalName)
+                        .map { normalizeAutoBindName(it) }
+                        .any { it == wanted || (base.isNotEmpty() && base != wanted && it == base) }
+                }
+                .singleOrNull()
+            if (hit == null) HubAiCard(pick) else HubAiCard(
+                pick = pick,
+                poster = TmdbApi.getImageUrl(hit.posterPath, "w342"),
+                rating = hit.voteAverage?.takeIf { it > 0 },
+                year = hit.date?.take(4).orEmpty(),
+                mediaType = hit.mediaType.orEmpty(),
+                genres = hit.genreIds.orEmpty().mapNotNull { HUB_AI_GENRES[it] }.take(2),
+                genreIds = hit.genreIds.orEmpty(),
+            )
+        }
+    }.awaitAll()
+}
+
+@Composable
+private fun HubAiSkeletonCard(alpha: Float) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.06f)).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(width = 62.dp, height = 92.dp).clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.14f * alpha)),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.fillMaxWidth(0.55f).height(16.dp).clip(RoundedCornerShape(6.dp))
+                .background(Color.White.copy(alpha = 0.16f * alpha)))
+            Box(Modifier.fillMaxWidth(0.4f).height(12.dp).clip(RoundedCornerShape(6.dp))
+                .background(Color.White.copy(alpha = 0.12f * alpha)))
+            Box(Modifier.fillMaxWidth(0.85f).height(12.dp).clip(RoundedCornerShape(6.dp))
+                .background(Color.White.copy(alpha = 0.10f * alpha)))
+        }
+    }
+}
+
 @Composable
 fun HubAiTodayDialog(
     historyTitles: List<String>,
@@ -447,69 +565,235 @@ fun HubAiTodayDialog(
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
-    var picks by remember { mutableStateOf<List<HubAiPick>>(emptyList()) }
+    var cards by remember { mutableStateOf<List<HubAiCard>>(emptyList()) }
     var error by remember { mutableStateOf("") }
     var picking by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("全部") }
     val configured = HubAiStore.configured
     LaunchedEffect(attempt, configured) {
         if (!configured) return@LaunchedEffect
         loading = true
         error = ""
-        runCatching { fetchHubAiPicks(historyTitles, favoriteTitles) }
-            .onSuccess { picks = it }
+        val exclude = if (attempt == 0) emptyList() else cards.map { it.pick.title }
+        runCatching { enrichHubAiPicks(fetchHubAiPicks(historyTitles, favoriteTitles, exclude)) }
+            .onSuccess { cards = it; filter = "全部" }
             .onFailure { error = it.message ?: "请求失败" }
         loading = false
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("今天看什么 · AI 找片") },
-        text = {
-            Column(
-                Modifier
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+    val shown = cards.filter { card ->
+        when (filter) {
+            "电影" -> card.mediaType == "movie"
+            "剧集" -> card.mediaType == "tv"
+            "动画" -> 16 in card.genreIds
+            "高分" -> (card.rating ?: 0.0) >= 8.0
+            else -> true
+        }
+    }
+    val gold = Color(0xFFE8B84B)
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp)),
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xF21B1B24),
+            contentColor = Color.White,
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("今天看什么", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "按你的最近观看和收藏挑的 · AI 找片",
+                            color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp,
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Color.White)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf("全部", "电影", "剧集", "动画", "高分").forEach { name ->
+                        val selected = filter == name
+                        Box(
+                            Modifier.clip(CircleShape)
+                                .background(if (selected) gold else Color.White.copy(alpha = 0.10f))
+                                .clickable { filter = name }
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                name, fontSize = 14.sp,
+                                color = if (selected) Color(0xFF1A1408) else Color.White,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Column(
+                    Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when {
+                        !configured -> Text(
+                            "AI 接口还没配置。填好接口地址、模型和密钥后，这里按本机最近观看和收藏片单推荐（只传片名）。",
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                        loading -> {
+                            val transition = rememberInfiniteTransition(label = "hubAiSkeleton")
+                            val alpha by transition.animateFloat(
+                                initialValue = 0.45f, targetValue = 1f,
+                                animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+                                label = "hubAiSkeletonAlpha",
+                            )
+                            repeat(3) { HubAiSkeletonCard(alpha) }
+                            Text("正在按你的片单挑片…", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp)
+                        }
+                        error.isNotEmpty() -> Text("推荐失败：$error", color = Color(0xFFFF9D8A))
+                        cards.isEmpty() -> Text("接口没有给出推荐，换个模型或再试一次。")
+                        shown.isEmpty() -> Text("这一类暂时没有，换个分类或换一批。", color = Color.White.copy(alpha = 0.75f))
+                        else -> shown.forEach { card ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                    .clickable(enabled = picking.isEmpty()) {
+                                        picking = card.pick.title
+                                        onPick(card.pick.title)
+                                    }
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (card.poster.isNotBlank()) {
+                                    SubcomposeAsyncImage(
+                                        model = rememberPicModel(card.poster),
+                                        contentDescription = card.pick.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(width = 62.dp, height = 92.dp)
+                                            .clip(RoundedCornerShape(10.dp)),
+                                        loading = {
+                                            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.10f)))
+                                        },
+                                        error = {
+                                            Box(
+                                                Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.10f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(Icons.Rounded.Movie, contentDescription = null, tint = Color.White.copy(alpha = 0.5f))
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.size(width = 62.dp, height = 92.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color.White.copy(alpha = 0.10f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = Color.White.copy(alpha = 0.5f))
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(
+                                        if (picking == card.pick.title) "${card.pick.title}（正在找…）" else card.pick.title,
+                                        fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val meta = buildList {
+                                        card.rating?.let { add("TMDB %.1f".format(it)) }
+                                        when (card.mediaType) {
+                                            "movie" -> add("电影")
+                                            "tv" -> add("剧集")
+                                        }
+                                        if (card.year.isNotBlank()) add(card.year)
+                                        addAll(card.genres)
+                                    }
+                                    if (meta.isNotEmpty()) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (card.rating != null) {
+                                                Icon(
+                                                    Icons.Rounded.Star, contentDescription = null,
+                                                    tint = gold, modifier = Modifier.size(14.dp),
+                                                )
+                                                Spacer(Modifier.width(3.dp))
+                                            }
+                                            Text(
+                                                meta.joinToString(" · "),
+                                                color = Color.White.copy(alpha = 0.68f), fontSize = 13.sp,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (card.pick.reason.isNotEmpty()) {
+                                        Text(
+                                            "推荐理由：${card.pick.reason}",
+                                            color = gold, fontSize = 13.sp, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                Box(
+                                    Modifier.size(42.dp).clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "播放", tint = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
                 when {
-                    !configured -> Text("AI 接口还没配置。填好接口地址、模型和密钥后，这里按本机最近观看和收藏片单推荐（只传片名）。")
-                    loading -> Row(
-                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    !configured -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消", color = Color.White) }
+                        Button(
+                            onClick = onOpenConfig, modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF1A1408)),
+                        ) { Text("去配置", fontWeight = FontWeight.Bold) }
+                    }
+                    error.isNotEmpty() || (!loading && cards.isEmpty()) -> Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator()
-                        Text("正在按你的片单挑片…")
+                        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消", color = Color.White) }
+                        Button(
+                            onClick = { attempt++ }, modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF1A1408)),
+                        ) { Text("重试", fontWeight = FontWeight.Bold) }
                     }
-                    error.isNotEmpty() -> Text("推荐失败：$error")
-                    picks.isEmpty() -> Text("接口没有给出推荐，换个模型或再试一次。")
-                    else -> picks.forEach { pick ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = picking.isEmpty()) {
-                                    picking = pick.title
-                                    onPick(pick.title)
-                                }
-                                .padding(vertical = 6.dp),
+                    else -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(
+                            onClick = { if (!loading) attempt++ },
+                            enabled = !loading && picking.isEmpty(),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Text(if (picking == pick.title) "${pick.title}（正在找…）" else pick.title)
-                            if (pick.reason.isNotEmpty()) Text(pick.reason)
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("换一批", color = Color.White)
+                        }
+                        Button(
+                            onClick = {
+                                val first = shown.firstOrNull() ?: cards.firstOrNull()
+                                if (first != null && picking.isEmpty()) {
+                                    picking = first.pick.title
+                                    onPick(first.pick.title)
+                                }
+                            },
+                            enabled = !loading && cards.isNotEmpty() && picking.isEmpty(),
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF1A1408)),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("就看第一部", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            when {
-                !configured -> TextButton(onClick = onOpenConfig) { Text("去配置") }
-                error.isNotEmpty() || (!loading && picks.isEmpty()) ->
-                    TextButton(onClick = { attempt++ }) { Text("重试") }
-                else -> TextButton(onClick = onDismiss) { Text("知道了") }
-            }
-        },
-        dismissButton = {
-            if (!configured || error.isNotEmpty()) {
-                TextButton(onClick = onDismiss) { Text("取消") }
-            }
-        },
-    )
+        }
+    }
 }
