@@ -1699,6 +1699,7 @@ private fun NdAlbumViewer(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.93f)),
         ) {
             val landscape = maxWidth > maxHeight
+            val boxMaxHeight = maxHeight
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val bottomPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             Column(
@@ -1709,7 +1710,7 @@ private fun NdAlbumViewer(
             ) {
                 Box(
                     Modifier.fillMaxWidth()
-                        .heightIn(max = maxHeight * if (landscape) 0.58f else 0.68f)
+                        .heightIn(max = boxMaxHeight * if (landscape) 0.58f else 0.68f)
                         .aspectRatio(when (tab) { 0 -> 1.78f; 1 -> 0.67f; else -> 1.6f })
                         .clip(RoundedCornerShape(16.dp))
                         .background(if (isLogo) Color(0xFF707579) else Color.Transparent),
