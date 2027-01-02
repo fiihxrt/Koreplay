@@ -185,7 +185,7 @@ fun VpmInstallDialogs(state: VpmInstallerState) {
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "模块运行在 GDriplay 进程内，是受信任代码扩展，不是安全沙箱。" +
+                        "模块运行在 GDrile 进程内，是受信任代码扩展，不是安全沙箱。" +
                             if (pending.isUpdate) "同 ID 更新沿用发布者密钥，版本不倒退。" else "首次安装请确认指纹来源可信。",
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -265,7 +265,7 @@ fun VpmManagerScreen(
                 item {
                     Text(
                         "还没有装 VPM 模块。点右上角「导入 .vpm」选本地文件安装，" +
-                            "也可以在插件市场顶部导入，或在文件管理器里点 .vpm 用 GDriplay 打开。",
+                            "也可以在插件市场顶部导入，或在文件管理器里点 .vpm 用 GDrile 打开。",
                         modifier = Modifier.padding(20.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

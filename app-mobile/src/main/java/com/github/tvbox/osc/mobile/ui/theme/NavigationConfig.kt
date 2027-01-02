@@ -207,9 +207,26 @@ fun normalizeNavigation(config: NavigationConfig): NavigationConfig {
 }
 
 /** Missing navigation data must preserve the user's pre-customization appearance. */
+/** 浅色定版原皮的默认滑动底栏：前四项常驻，左滑解锁其余七项，搜索圆分体。 */
+val DefaultSlidingNavigationOrder = listOf(
+    "home", "ext:zhuiju.weekly", "resource", "settings", "channel", "shortDrama",
+    "ext:gdmusic.home", "ext:gdshua.home", "ext:gdting.home", "ext:gdcomic.home", "ext:gdnovel.home",
+)
+val DefaultSlidingNavigationHidden = setOf(
+    "ext:zhuiju.recommend", "vpm", "ext:huijing.home", "ext:gdvpn.home",
+)
+
+fun defaultSlidingNavigationConfig(): NavigationConfig = NavigationConfig(
+    order = DefaultSlidingNavigationOrder,
+    hidden = DefaultSlidingNavigationHidden,
+    itemOverrides = mapOf(
+        "home" to NavItemOverride(label = "发现"),
+        "ext:zhuiju.weekly" to NavItemOverride(label = "追剧"),
+    ),
+).withPreset(NavigationPreset.DEFAULT_SLIDING)
+
 internal fun legacyNavigationConfig(style: UiStyle, labels: Boolean): NavigationConfig =
-    NavigationConfig().withPreset(if (style == UiStyle.MODERN) NavigationPreset.LIQUID else NavigationPreset.CLASSIC)
-        .copy(enabled = false, labels = if (labels) NavLabels.ALWAYS else NavLabels.NEVER)
+    defaultSlidingNavigationConfig().copy(labels = if (labels) NavLabels.ALWAYS else NavLabels.NEVER)
 
 internal fun normalizeNavigationPresets(presets: List<SavedNavigationPreset>): List<SavedNavigationPreset> =
     presets.asSequence().mapNotNull { preset ->
@@ -243,6 +260,7 @@ enum class NavigationPreset(val label: String, val description: String) {
     ISLANDS("滑动导航", "默认五个，左滑查看其他"),
     SLIDING_FROSTED("滑动磨砂", "磨砂外观，默认五个，左滑查看其他"),
     SPLIT("分体导航", "主导航与独立快捷操作"),
+    DEFAULT_SLIDING("默认滑动", "默认四个，左滑解锁其他"),
 }
 
 /** Applying an appearance preset retains the user's destinations and startup preference. */
@@ -265,5 +283,39 @@ fun NavigationConfig.withPreset(preset: NavigationPreset): NavigationConfig {
             glass = NavGlass(frost = 0.65f), slidingVisibleItems = 5)
         NavigationPreset.SPLIT -> base.copy(layout = NavLayout.SPLIT, labels = NavLabels.NEVER,
             heightDp = 56, indicator = NavIndicator.PILL, slidingVisibleItems = 5)
+        NavigationPreset.DEFAULT_SLIDING -> base.copy(
+            layout = NavLayout.SPLIT,
+            material = NavMaterial.SOLID,
+            labels = NavLabels.ALWAYS,
+            iconStyle = NavIconStyle.ADAPTIVE,
+            indicator = NavIndicator.PILL,
+            position = NavPosition.BOTTOM,
+            heightDp = 61,
+            sideMarginDp = 12,
+            bottomGapDp = 10,
+            maxWidthDp = 560,
+            cornerDp = 32,
+            iconSizeDp = 24,
+            labelSizeSp = 12,
+            labelGapDp = 1,
+            itemGapDp = 2,
+            indicatorOpacity = 1f,
+            indicatorInsetDp = 3,
+            indicatorBorder = 0f,
+            slidingVisibleItems = 4,
+            hideOnScroll = true,
+            swipeToSwitch = false,
+            quickAction = NavQuickAction.SEARCH,
+            lightColors = NavColors(
+                background = 0xFFFFFFFF.toInt(),
+                selected = 0xFF2F6BFF.toInt(),
+                inactive = 0xFF3A3F4A.toInt(),
+                selectedLabel = 0xFF2F6BFF.toInt(),
+                label = 0xFF3A3F4A.toInt(),
+                indicator = 0xFFB7BBAC.toInt(),
+                border = 0xFFE3E7EF.toInt(),
+            ),
+            colorMode = NavColorMode.CUSTOM,
+        )
     }
 }

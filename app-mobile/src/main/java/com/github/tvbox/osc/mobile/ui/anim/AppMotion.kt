@@ -50,10 +50,15 @@ object AppMotion {
         (slideInHorizontally(spec()) { -it / 4 } + fadeIn(spec())) togetherWith
             slideOutHorizontally(spec()) { it }
 
-    /** 底部 tab 切换：淡出后淡入（Material fadeThrough），不左右滑 */
-    fun tabSwitch(): ContentTransform =
-        fadeIn(tween(durationMillis = Duration, delayMillis = Duration / 3, easing = Easing)) togetherWith
-            fadeOut(tween(durationMillis = Duration * 2 / 3, easing = Easing))
+    /**
+     * 默认滑动底栏切换：整页横向 pager。选后面的页时旧页左移、新页从右进；
+     * 选前面的页反向。只滑出发页与目标页，不扫中间页，统一 320ms。
+     */
+    fun tabSwitch(forward: Boolean = true): ContentTransform {
+        val enterFrom = if (forward) 1 else -1
+        return slideInHorizontally(spec()) { it * enterFrom } togetherWith
+            slideOutHorizontally(spec()) { -it * enterFrom }
+    }
 
     /** 底部升起的面板（播放器竖屏弹层、底部选集面板） */
     fun sheetEnter(): EnterTransition = slideInVertically(spec()) { it } + fadeIn(spec())

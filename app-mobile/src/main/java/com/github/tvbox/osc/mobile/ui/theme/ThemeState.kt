@@ -70,7 +70,7 @@ data class ThemeConfig(
     val motion: MotionSpeed = MotionSpeed.NORMAL,
     val haptics: Boolean = true,
     val navLabels: Boolean = true,
-    val navigation: NavigationConfig = NavigationConfig(),
+    val navigation: NavigationConfig = defaultSlidingNavigationConfig(),
     val navigationPresets: List<SavedNavigationPreset> = emptyList(),
     /** 短剧（红橙）与直播全屏面板（蓝）保留各自品牌色；关闭后统一用强调色 */
     val brandColors: Boolean = true,
@@ -92,6 +92,7 @@ object ThemeState {
     private const val ACCENT_MIGRATION_KEY = "themeAccentMigratedCobalt"
     /** GDriplay 黑底影院风默认恢复原版后的一次性迁移标记 */
     private const val GD_DEFAULT_MIGRATION_KEY = "themeGdriplayDefaultRestored"
+    private const val LIGHT_ORIGINAL_MIGRATION_KEY = "themeLightOriginalDefaultSliding"
     const val MAX_CUSTOM_COLORS = 8
 
     private val _config = MutableStateFlow(load())
@@ -171,10 +172,13 @@ object ThemeState {
     }
 
     private fun load(): ThemeConfig {
-        Hawk.get<String>(KEY, null)?.let { saved -> ThemeCodec.decode(saved)?.let { return migrateGdriplayDefaultOnce(migrateAccentOnce(it)) } }
+        Hawk.get<String>(KEY, null)?.let { saved ->
+            ThemeCodec.decode(saved)?.let { return migrateLightOriginalOnce(migrateGdriplayDefaultOnce(migrateAccentOnce(it))) }
+        }
         // 新装用户直接用新默认色，标记为已迁移，以后手动选琥珀不会被改掉
         Hawk.put(ACCENT_MIGRATION_KEY, true)
         Hawk.put(GD_DEFAULT_MIGRATION_KEY, true)
+        Hawk.put(LIGHT_ORIGINAL_MIGRATION_KEY, true)
         val legacyDark = Hawk.get<Boolean>(LEGACY_DARK_KEY, false) ?: false
         return ThemeConfig(mode = if (legacyDark) ThemeMode.DARK else ThemeMode.LIGHT)
     }
@@ -194,6 +198,26 @@ object ThemeState {
      * 完全一致的存档一次性恢复原版默认，其余设置（字号/导航/自定义色等）保留；
      * 之后用户自己再选回深色青碧照常保留。
      */
+    /**
+     * 浅色定版成为原皮后，老存档只迁移一次：界面回到经典原皮位置（内容已换成浅色定版）、
+     * 浅色、钴蓝和默认滑动底栏；用户之后再改外观/底栏照常保留。
+     */
+    private fun migrateLightOriginalOnce(config: ThemeConfig): ThemeConfig {
+        if (Hawk.get<Boolean>(LIGHT_ORIGINAL_MIGRATION_KEY, false) == true) return config
+        Hawk.put(LIGHT_ORIGINAL_MIGRATION_KEY, true)
+        val migrated = config.copy(
+            uiStyle = UiStyle.CLASSIC,
+            mode = ThemeMode.LIGHT,
+            accent = AccentPresets.Default.argb,
+            dynamicColor = false,
+            darkStyle = DarkStyle.STANDARD,
+            tint = 0f,
+            navigation = defaultSlidingNavigationConfig(),
+        )
+        Hawk.put(KEY, ThemeCodec.encode(migrated))
+        return migrated
+    }
+
     private fun migrateGdriplayDefaultOnce(config: ThemeConfig): ThemeConfig {
         if (Hawk.get<Boolean>(GD_DEFAULT_MIGRATION_KEY, false) == true) return config
         Hawk.put(GD_DEFAULT_MIGRATION_KEY, true)

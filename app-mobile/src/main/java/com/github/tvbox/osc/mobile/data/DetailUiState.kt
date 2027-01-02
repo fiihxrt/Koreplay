@@ -205,7 +205,14 @@ data class DetailTmdbInfo(
 }
 
 /** 播放器左下角演员头像条的一枚头像，取前 12 位演员 */
-data class DetailTmdbCast(val id: Int, val name: String, val profilePath: String?)
+data class DetailTmdbCast(val id: Int, val name: String, val profilePath: String?, val character: String = "")
+
+/** 相册三页签真图（TMDB images 全量去重后的直链） */
+data class DetailTmdbAlbum(
+    val backdrops: List<String> = emptyList(),
+    val posters: List<String> = emptyList(),
+    val logos: List<String> = emptyList(),
+) { val isEmpty get() = backdrops.isEmpty() && posters.isEmpty() && logos.isEmpty() }
 
 /** 刮削对齐后的每集 TMDB 元数据 */
 data class EpisodeMeta(
@@ -249,6 +256,9 @@ data class DetailUiState(
     /** 实际已经交给播放器播放的线路与集；切换线路时只在该线路恢复选中态。 */
     val playingSourceIndex: Int = -1,
     val playingEpisodeIndex: Int = -1,
+    /** 历史续播集与位置（毫秒），详情播放按钮显示「继续播放 S1:E2 · 1:41」 */
+    val resumeEpisodeIndex: Int = -1,
+    val resumePositionMs: Long = 0L,
     /** 当前集的多画质列表：playerContent url 为偶数长度且 ≥4 的成对数组 */
     val qualities: List<QualityItem> = emptyList(),
     val qualityIndex: Int = 0,
@@ -270,6 +280,8 @@ data class DetailUiState(
     val tmdb: DetailTmdbInfo? = null,
     /** 有匹配时播放器左下角显示的演员头像条 */
     val tmdbCast: List<DetailTmdbCast> = emptyList(),
+    /** 相册：背景/海报/Logo 三页签，无 TMDB 匹配为空整块隐藏 */
+    val tmdbAlbum: DetailTmdbAlbum = DetailTmdbAlbum(),
     /** 有匹配时详情页的沉浸背景图（TMDB 剧照 w1280，12s 轮换） */
     val tmdbAmbient: List<String> = emptyList(),
     /** 横屏用的横版剧照（backdrops），沉浸背景按窗口方向二选一 */

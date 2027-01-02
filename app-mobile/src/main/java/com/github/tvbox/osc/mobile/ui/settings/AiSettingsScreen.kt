@@ -153,7 +153,7 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                 SettingsRadioRow(
                     title = "3D精灵 · ${elf.label}",
                     subtitle = when (elf) {
-                        com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.Sheep -> "照 GDriplay 图标的小羊，悬浮可拖动"
+                        com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.Sheep -> "照 GDrile 图标的小羊，悬浮可拖动"
                         com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.Girl -> "小女孩精灵，悬浮可拖动"
                         com.github.tvbox.osc.mobile.ui.aisleep.ElfKind.Off -> "不显示精灵"
                     },

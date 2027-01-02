@@ -7,6 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,6 +57,8 @@ fun KoreplayApp(onDecline: () -> Unit = {}) {
 
     KoreplayTheme(config) {
         var accepted by remember { mutableStateOf(Disclaimer.isAccepted()) }
+        var splashDone by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxSize()) {
         if (accepted) {
             MobileRoot()
             if (activity != null && pluginManagerVisible) {
@@ -67,6 +72,8 @@ fun KoreplayApp(onDecline: () -> Unit = {}) {
                 },
                 onDecline = onDecline,
             )
+        }
+        if (!splashDone) SplashScreen { splashDone = true }
         }
     }
 }

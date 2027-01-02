@@ -537,20 +537,20 @@ private suspend fun enrichHubAiPicks(picks: List<HubAiPick>): List<HubAiCard> = 
 private fun HubAiSkeletonCard(alpha: Float) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.06f)).padding(12.dp),
+            .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             Modifier.size(width = 62.dp, height = 92.dp).clip(RoundedCornerShape(10.dp))
-                .background(Color.White.copy(alpha = 0.14f * alpha)),
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.fillMaxWidth(0.55f).height(16.dp).clip(RoundedCornerShape(6.dp))
-                .background(Color.White.copy(alpha = 0.16f * alpha)))
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
             Box(Modifier.fillMaxWidth(0.4f).height(12.dp).clip(RoundedCornerShape(6.dp))
-                .background(Color.White.copy(alpha = 0.12f * alpha)))
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
             Box(Modifier.fillMaxWidth(0.85f).height(12.dp).clip(RoundedCornerShape(6.dp))
-                .background(Color.White.copy(alpha = 0.10f * alpha)))
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)))
         }
     }
 }
@@ -589,14 +589,15 @@ fun HubAiTodayDialog(
             else -> true
         }
     }
-    val gold = Color(0xFFE8B84B)
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val gold = scheme.primary
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp)
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp)),
+                .border(1.dp, scheme.outlineVariant, RoundedCornerShape(28.dp)),
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xF21B1B24),
-            contentColor = Color.White,
+            color = scheme.surface,
+            contentColor = scheme.onSurface,
         ) {
             Column(Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -604,11 +605,11 @@ fun HubAiTodayDialog(
                         Text("今天看什么", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text(
                             "按你的最近观看和收藏挑的 · AI 找片",
-                            color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp,
+                            color = scheme.onSurfaceVariant, fontSize = 13.sp,
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Color.White)
+                        Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = scheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -620,13 +621,13 @@ fun HubAiTodayDialog(
                         val selected = filter == name
                         Box(
                             Modifier.clip(CircleShape)
-                                .background(if (selected) gold else Color.White.copy(alpha = 0.10f))
+                                .background(if (selected) gold else scheme.surfaceVariant)
                                 .clickable { filter = name }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 name, fontSize = 14.sp,
-                                color = if (selected) Color(0xFF1A1408) else Color.White,
+                                color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             )
                         }
@@ -640,7 +641,7 @@ fun HubAiTodayDialog(
                     when {
                         !configured -> Text(
                             "AI 接口还没配置。填好接口地址、模型和密钥后，这里按本机最近观看和收藏片单推荐（只传片名）。",
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = scheme.onSurfaceVariant,
                         )
                         loading -> {
                             val transition = rememberInfiniteTransition(label = "hubAiSkeleton")
@@ -650,16 +651,16 @@ fun HubAiTodayDialog(
                                 label = "hubAiSkeletonAlpha",
                             )
                             repeat(3) { HubAiSkeletonCard(alpha) }
-                            Text("正在按你的片单挑片…", color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp)
+                            Text("正在按你的片单挑片…", color = scheme.onSurfaceVariant, fontSize = 13.sp)
                         }
-                        error.isNotEmpty() -> Text("推荐失败：$error", color = Color(0xFFFF9D8A))
+                        error.isNotEmpty() -> Text("推荐失败：$error", color = scheme.error)
                         cards.isEmpty() -> Text("接口没有给出推荐，换个模型或再试一次。")
-                        shown.isEmpty() -> Text("这一类暂时没有，换个分类或换一批。", color = Color.White.copy(alpha = 0.75f))
+                        shown.isEmpty() -> Text("这一类暂时没有，换个分类或换一批。", color = scheme.onSurfaceVariant)
                         else -> shown.forEach { card ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                    .background(Color.White.copy(alpha = 0.06f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                    .background(scheme.surfaceVariant.copy(alpha = 0.55f))
+                                    .border(1.dp, scheme.outlineVariant, RoundedCornerShape(18.dp))
                                     .clickable(enabled = picking.isEmpty()) {
                                         picking = card.pick.title
                                         onPick(card.pick.title)
@@ -676,14 +677,14 @@ fun HubAiTodayDialog(
                                         modifier = Modifier.size(width = 62.dp, height = 92.dp)
                                             .clip(RoundedCornerShape(10.dp)),
                                         loading = {
-                                            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.10f)))
+                                            Box(Modifier.fillMaxSize().background(scheme.surfaceVariant))
                                         },
                                         error = {
                                             Box(
-                                                Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.10f)),
+                                                Modifier.fillMaxSize().background(scheme.surfaceVariant),
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                Icon(Icons.Rounded.Movie, contentDescription = null, tint = Color.White.copy(alpha = 0.5f))
+                                                Icon(Icons.Rounded.Movie, contentDescription = null, tint = scheme.onSurfaceVariant.copy(alpha = 0.5f))
                                             }
                                         },
                                     )
@@ -691,10 +692,10 @@ fun HubAiTodayDialog(
                                     Box(
                                         Modifier.size(width = 62.dp, height = 92.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(Color.White.copy(alpha = 0.10f)),
+                                            .background(scheme.surfaceVariant),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = Color.White.copy(alpha = 0.5f))
+                                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = scheme.onSurfaceVariant.copy(alpha = 0.5f))
                                     }
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -723,7 +724,7 @@ fun HubAiTodayDialog(
                                             }
                                             Text(
                                                 meta.joinToString(" · "),
-                                                color = Color.White.copy(alpha = 0.68f), fontSize = 13.sp,
+                                                color = scheme.onSurfaceVariant, fontSize = 13.sp,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                             )
                                         }
@@ -738,10 +739,10 @@ fun HubAiTodayDialog(
                                 }
                                 Box(
                                     Modifier.size(42.dp).clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.12f)),
+                                        .background(scheme.primaryContainer),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "播放", tint = Color.White)
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "播放", tint = scheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -750,19 +751,19 @@ fun HubAiTodayDialog(
                 Spacer(Modifier.height(16.dp))
                 when {
                     !configured -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消", color = Color.White) }
+                        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消", color = scheme.onSurfaceVariant) }
                         Button(
                             onClick = onOpenConfig, modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF1A1408)),
+                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = scheme.onPrimary),
                         ) { Text("去配置", fontWeight = FontWeight.Bold) }
                     }
                     error.isNotEmpty() || (!loading && cards.isEmpty()) -> Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消", color = Color.White) }
+                        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消", color = scheme.onSurfaceVariant) }
                         Button(
                             onClick = { attempt++ }, modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF1A1408)),
+                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = scheme.onPrimary),
                         ) { Text("重试", fontWeight = FontWeight.Bold) }
                     }
                     else -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -771,9 +772,9 @@ fun HubAiTodayDialog(
                             enabled = !loading && picking.isEmpty(),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("换一批", color = Color.White)
+                            Text("换一批", color = scheme.onSurfaceVariant)
                         }
                         Button(
                             onClick = {
@@ -785,7 +786,7 @@ fun HubAiTodayDialog(
                             },
                             enabled = !loading && cards.isNotEmpty() && picking.isEmpty(),
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color(0xFF1A1408)),
+                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = scheme.onPrimary),
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))

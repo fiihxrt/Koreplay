@@ -306,6 +306,45 @@ class HomeViewModel : ViewModel() {
         viewModelScope.launch { loadList(refresh = true) }
     }
 
+    /**
+     * 真检测一个站源：实际请求它的 homeContent，成功且有分类/推荐才算可用，返回耗时毫秒。
+     * 切换站点弹窗逐个调用；失败或 8 秒超时返回 null，不编延迟。
+     */
+    suspend fun probeSite(key: String): Long? {
+        val bean = ApiConfig.get().getSource(key) ?: return null
+        if (bean.isWebPage || bean.isPush) return null
+        val started = System.currentTimeMillis()
+        val probe = SourceViewModel()
+        return try {
+            withTimeoutOrNull(8_000L) {
+                suspendCancellableCoroutine { continuation ->
+                    val observer = object : androidx.lifecycle.Observer<AbsSortXml> {
+                        override fun onChanged(value: AbsSortXml?) {
+                            probe.sortResult.removeObserver(this)
+                            val ok = value != null && (
+                                (value.classes?.sortList?.isNotEmpty() == true) ||
+                                    (value.videoList?.isNotEmpty() == true) ||
+                                    (value.list?.videoList?.isNotEmpty() == true)
+                                )
+                            if (continuation.isActive) {
+                                continuation.resume(if (ok) System.currentTimeMillis() - started else null)
+                            }
+                        }
+                    }
+                    continuation.invokeOnCancellation {
+                        probe.sortResult.removeObserver(observer)
+                        probe.cancelSort(key)
+                    }
+                    probe.sortResult.observeForever(observer)
+                    probe.getSort(key)
+                }
+            }
+        } catch (_: CancellationException) {
+            probe.cancelSort(key)
+            throw CancellationException("site probe cancelled")
+        }
+    }
+
     /** 按 key 换首页站源。网页站源（type=7）由界面拦截开 WebView，不切成首页源。 */
     fun switchSiteByKey(key: String) {
         if (key == _state.value.sourceKey) return
@@ -1335,8 +1374,10 @@ class HomeViewModel : ViewModel() {
     /** 接口里给源配了 hide:1 的不进首页源列表；正在用的那个例外，不然弹窗里选不中当前源 */
     private fun sitesOf(): List<SiteItem> {
         val activeKey = ApiConfig.get().homeSourceBean.key
+        val disabled = com.github.tvbox.osc.mobile.data.resource.ResourceLibraryStore
+            .disabledSiteKeys(Hawk.get(HawkConfig.API_URL, ""))
         return ApiConfig.get().getSwitchSourceBeanList()
-            .filter { it.hide != 1 || it.key == activeKey }
+            .filter { (it.hide != 1 && (it.isPush || it.key !in disabled)) || it.key == activeKey }
             .map { SiteItem(it.key, it.name, it.isSearchable()) }
     }
 

@@ -2,7 +2,14 @@ package com.github.tvbox.osc.mobile.ui.settings
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +51,13 @@ import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.ViewWeek
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,7 +71,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -131,6 +149,9 @@ fun SettingsScreen(
     var onlineSubTick by remember { mutableIntStateOf(0) }
     val tmdbConfigured = remember { com.github.tvbox.osc.mobile.tmdb.TmdbApi.isConfigured }
     var installedPluginCount by remember { mutableStateOf<Int?>(null) }
+    var settingsQuery by remember { mutableStateOf("") }
+    var showAvatarPicker by remember { mutableStateOf(false) }
+    var avatarId by remember { mutableStateOf(Hawk.get<String>("gd_settings_avatar", "default") ?: "default") }
 
     LaunchedEffect(Unit) {
         // 和「存储与缓存」页同一份统计（同样的目录归类、同样的单位换算），两边数字对得上
@@ -150,8 +171,10 @@ fun SettingsScreen(
     // 推荐/周历等非自写 tab 不进；插件卸载后 tab 不登记，行自然不出现）
     fun isSelfWrittenPlugin(id: String) = id.startsWith("gd") || id.startsWith("huijing")
     val pluginTabs = remember {
+        val order = listOf("gdmusic", "gdcomic", "gdnovel", "gdting", "gdshua")
         com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.navTabs
-            .filter { isSelfWrittenPlugin(it.id) }
+            .filter { tab -> order.any { tab.id.startsWith(it) } }
+            .sortedBy { tab -> order.indexOfFirst { tab.id.startsWith(it) } }
     }
     // 自写插件在「插件」分类已有 tab 行，它登记的设置行（如个性化组里的 GD漫画/GD音乐…）不再重复显示
     fun extensionRows(group: String, before: Boolean) = extensionEntries.filter {
@@ -165,6 +188,7 @@ fun SettingsScreen(
         entries.forEachIndexed { index, entry ->
             SettingsRow(
                 icon = entry.icon,
+                emoji = settingsEmoji(entry.title),
                 iconColor = entry.iconColor,
                 title = entry.title,
                 value = entry.value(),
@@ -195,22 +219,55 @@ fun SettingsScreen(
             )
             .then(if (twoColumns) Modifier else Modifier.readableWidth()),
     ) {
-        Text(
-            "设置",
-            fontSize = 30.sp,
-            fontWeight = FontWeight.Bold,
-            color = scheme.onSurface,
-            modifier = Modifier.padding(start = 4.dp, top = 12.dp),
+        Row(
+            Modifier.fillMaxWidth().padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SettingsAvatar(
+                avatarId = avatarId,
+                size = 58.dp,
+                modifier = Modifier.clickable { showAvatarPicker = true },
+            )
+            Column(Modifier.padding(start = 14.dp)) {
+                Text(
+                    "GDrile",
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = scheme.onSurface,
+                )
+                Text(
+                    "你的私人影院",
+                    fontSize = 14.sp,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        OutlinedTextField(
+            value = settingsQuery,
+            onValueChange = { settingsQuery = it },
+            placeholder = { Text("搜索设置") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = scheme.onSurfaceVariant) },
+            trailingIcon = if (settingsQuery.isNotEmpty()) {
+                {
+                    androidx.compose.material3.IconButton(onClick = { settingsQuery = "" }) {
+                        Icon(Icons.Rounded.Close, "清空", tint = scheme.onSurfaceVariant)
+                    }
+                }
+            } else null,
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
         )
 
         val contentGroups: @Composable () -> Unit = {
-            SettingsGroup("内容源") {
+            SettingsGroup("内容源", searchTitles = listOf("接口配置", "直播配置", "特殊源归类", "TMDB 配置")) {
                 ExtensionRows("内容源", before = true)
-                SettingsRow(icon = Icons.Rounded.Link, iconColor = SettingsTint.Blue, title = "接口配置", onClick = onEditApi)
-                SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", onClick = onLiveConfig)
-                SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "特殊源归类",
+                SettingsRow(icon = Icons.Rounded.Link, iconColor = SettingsTint.Blue, title = "接口配置", emoji = "🔗", onClick = onEditApi)
+                SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", emoji = "📺", onClick = onLiveConfig)
+                SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "特殊源归类", emoji = "🗂️",
                     subtitle = "短剧、小说、漫画、听书、音乐", onClick = onSpecialSources)
-                SettingsRow(icon = Icons.Rounded.Movie, iconColor = SettingsTint.Teal, title = "TMDB 配置",
+                SettingsRow(icon = Icons.Rounded.Movie, iconColor = SettingsTint.Teal, title = "TMDB 配置", emoji = "🎬",
                     value = if (tmdbConfigured) "已配置" else "未配置",
                     onClick = onTmdbConfig,
                     divider = hasTrailing("内容源"),
@@ -218,19 +275,19 @@ fun SettingsScreen(
                 ExtensionRows("内容源", before = false)
             }
 
-            SettingsGroup("播放") {
+            SettingsGroup("播放", searchTitles = listOf("播放设置", "弹幕外观", "AI 大模型", "徽章包")) {
                 ExtensionRows("播放", before = true)
-                SettingsRow(icon = Icons.Rounded.SmartDisplay, iconColor = SettingsTint.Green, title = "播放设置", value = playbackSubtitle(), onClick = onPlaybackSetting)
-                SettingsRow(icon = Icons.Rounded.Subtitles, iconColor = SettingsTint.Pink, title = "弹幕外观",
+                SettingsRow(icon = Icons.Rounded.SmartDisplay, iconColor = SettingsTint.Green, title = "播放设置", emoji = "▶️", value = playbackSubtitle(), onClick = onPlaybackSetting)
+                SettingsRow(icon = Icons.Rounded.Subtitles, iconColor = SettingsTint.Pink, title = "弹幕外观", emoji = "💬",
                     value = remember(danmakuStyleVersion) { com.github.tvbox.osc.mobile.ui.danmaku.danmakuStyleSubtitle() },
                     onClick = onDanmakuStyleSetting,
                     divider = hasTrailing("播放"),
                 )
-                SettingsRow(icon = Icons.Rounded.AutoAwesome, iconColor = SettingsTint.Purple, title = "AI 大模型",
+                SettingsRow(icon = Icons.Rounded.AutoAwesome, iconColor = SettingsTint.Purple, title = "AI 大模型", emoji = "🤖",
                     value = if (com.github.tvbox.osc.mobile.ui.home.HubAiStore.configured)
                         "已配置 · ${com.github.tvbox.osc.mobile.ui.home.HubAiStore.model}" else "未配置",
                     onClick = onAiSetting)
-                SettingsRow(icon = Icons.Rounded.Star, iconColor = SettingsTint.Purple, title = "徽章包",
+                SettingsRow(icon = Icons.Rounded.Star, iconColor = SettingsTint.Purple, title = "徽章包", emoji = "🏅",
                     value = com.github.tvbox.osc.mobile.ui.badges.BadgeStore.currentName(context),
                     onClick = onBadgePack)
                 ExtensionRows("播放", before = false)
@@ -240,27 +297,28 @@ fun SettingsScreen(
             // 单列时排在「播放」之后、「个性化」之前；宽屏双栏时在右栏顶部，和左栏高度更接近
             SettingsGroup(
                 "字幕",
+                searchTitles = listOf("字幕样式与预览调校", "字幕延迟", "在线字幕搜刮凭据", "字幕描边"),
                 footer = "与播放器字幕设置同一份，改一处另一处即时一致。AI 翻译在播放器字幕面板里一键开关。",
             ) {
                 ExtensionRows("字幕", before = true)
                 SettingsRow(
                     icon = Icons.Rounded.Tune,
                     iconColor = SettingsTint.Purple,
-                    title = "字幕样式与预览调校",
+                    title = "字幕样式与预览调校", emoji = "🔤",
                     value = "${subStore.size} / ${subStore.bottomDp}dp",
                     onClick = { showSubtitleCalibrator = true },
                 )
                 SettingsRow(
                     icon = Icons.Rounded.Subtitles,
                     iconColor = SettingsTint.Green,
-                    title = "字幕延迟",
+                    title = "字幕延迟", emoji = "⏱️",
                     value = if (subStore.delayMs == 0L) "0" else "+${subStore.delayMs / 1000.0}秒".replace(".0秒", "秒"),
                     onClick = { showSubtitleDelay = true },
                 )
                 SettingsRow(
                     icon = Icons.Rounded.Subtitles,
                     iconColor = SettingsTint.Blue,
-                    title = "在线字幕搜刮凭据",
+                    title = "在线字幕搜刮凭据", emoji = "🔐",
                     value = onlineSubTick.let {
                         if (com.github.tvbox.osc.mobile.ui.player.OnlineSubtitleStore.configured)
                             "已配置" else "未配置"
@@ -269,7 +327,7 @@ fun SettingsScreen(
                     divider = hasTrailing("字幕"),
                 )
                 SettingsSwitchRow(
-                    title = "字幕描边",
+                    title = "字幕描边", emoji = "✏️",
                     subtitle = "给字幕加描边，亮背景下更清楚",
                     checked = subStore.stroke,
                     onCheckedChange = { on -> subStore.stroke = on },
@@ -277,13 +335,13 @@ fun SettingsScreen(
                 ExtensionRows("字幕", before = false)
             }
 
-            SettingsGroup("个性化") {
+            SettingsGroup("个性化", searchTitles = listOf("主题与外观", "首页DIY", "底部导航栏", "壁纸背景", "追剧推荐")) {
                 ExtensionRows("个性化", before = true)
-                SettingsRow(icon = Icons.Rounded.Palette, iconColor = SettingsTint.Purple, title = "主题与外观", value = themeSubtitle(themeConfig), onClick = onThemeSetting)
-                SettingsRow(icon = Icons.Rounded.DashboardCustomize, iconColor = SettingsTint.Pink, title = "首页DIY",
+                SettingsRow(icon = Icons.Rounded.Palette, iconColor = SettingsTint.Purple, title = "主题与外观", emoji = "🎨", value = themeSubtitle(themeConfig), onClick = onThemeSetting)
+                SettingsRow(icon = Icons.Rounded.DashboardCustomize, iconColor = SettingsTint.Pink, title = "首页DIY", emoji = "🧩",
                     onClick = onRfwTheme,
                 )
-                SettingsRow(icon = Icons.Rounded.ViewWeek, iconColor = SettingsTint.Teal, title = "底部导航栏",
+                SettingsRow(icon = Icons.Rounded.ViewWeek, iconColor = SettingsTint.Teal, title = "底部导航栏", emoji = "🧭",
                     value = if (themeConfig.navigation.enabled) {
                         "${themeConfig.navigation.layout.label} · ${themeConfig.navigation.material.label}"
                     } else {
@@ -291,28 +349,36 @@ fun SettingsScreen(
                     },
                     onClick = onNavigationSetting,
                 )
-                SettingsRow(icon = Icons.Rounded.Wallpaper, iconColor = SettingsTint.Indigo, title = "壁纸背景", value = wallpaperSubtitle(wallpaperState), onClick = onWallpaperSetting,
+                SettingsRow(icon = Icons.Rounded.Wallpaper, iconColor = SettingsTint.Indigo, title = "壁纸背景", emoji = "🖼️", value = wallpaperSubtitle(wallpaperState), onClick = onWallpaperSetting,
                     divider = hasTrailing("个性化"),
                 )
                 ExtensionRows("个性化", before = false)
             }
 
-            SettingsGroup("插件") {
+            SettingsGroup("插件", searchTitles = listOf("GD音乐", "GD漫画", "GD小说", "GD听书", "GD刷刷", "VPM 模块", "插件管理")) {
                 ExtensionRows("插件", before = true)
                 pluginTabs.forEach { tab ->
                     SettingsRow(
                         icon = tab.icon,
+                        emoji = when {
+                            tab.id.startsWith("gdmusic") -> "🎵"
+                            tab.id.startsWith("gdcomic") -> "🖼️"
+                            tab.id.startsWith("gdnovel") -> "📖"
+                            tab.id.startsWith("gdting") -> "🎧"
+                            tab.id.startsWith("gdshua") -> "🎞️"
+                            else -> "🧩"
+                        },
                         iconColor = SettingsTint.Purple,
                         title = pluginDisplayName(tab.id, tab.label),
                         value = pluginDescription(tab.id),
                         onClick = { onOpenPluginTab("ext:" + tab.id) },
                     )
                 }
-                SettingsRow(icon = Icons.Rounded.Extension, iconColor = SettingsTint.Purple, title = "VPM 模块",
+                SettingsRow(icon = Icons.Rounded.Extension, iconColor = SettingsTint.Purple, title = "VPM 模块", emoji = "🧱",
                     value = "影视＋ .vpm 插件导入与管理",
                     onClick = onVpmManager,
                 )
-                SettingsRow(icon = Icons.Rounded.Extension, iconColor = SettingsTint.Green, title = "插件管理",
+                SettingsRow(icon = Icons.Rounded.Extension, iconColor = SettingsTint.Green, title = "插件管理", emoji = "🧰",
                     value = installedPluginCount?.let { "$it 个已安装 · 独立更新" } ?: "读取中…",
                     onClick = onPluginManager,
                     divider = hasTrailing("插件"),
@@ -320,17 +386,17 @@ fun SettingsScreen(
                 ExtensionRows("插件", before = false)
             }
 
-            SettingsGroup("服务与存储") {
+            SettingsGroup("服务与存储", searchTitles = listOf("追更与剧评", "备份与同步", "离线下载", "存储与缓存", "日志与诊断", "Node.js 项目")) {
                 ExtensionRows("服务与存储", before = true)
-                SettingsRow(icon = Icons.Rounded.Backup, iconColor = SettingsTint.Blue, title = "备份与同步",
+                SettingsRow(icon = Icons.Rounded.Backup, iconColor = SettingsTint.Blue, title = "备份与同步", emoji = "☁️",
                     value = "本地备份 · WebDAV", onClick = onBackupSync)
-                SettingsRow(icon = Icons.Rounded.Download, iconColor = SettingsTint.Green, title = "离线下载",
+                SettingsRow(icon = Icons.Rounded.Download, iconColor = SettingsTint.Green, title = "离线下载", emoji = "⬇️",
                     value = "已完成 · 进度 · 自定义存储位置", onClick = onOfflineDownloads)
-                SettingsRow(icon = Icons.Rounded.CleaningServices, iconColor = SettingsTint.Teal, title = "存储与缓存",
+                SettingsRow(icon = Icons.Rounded.CleaningServices, iconColor = SettingsTint.Teal, title = "存储与缓存", emoji = "🗄️",
                     value = cacheSize ?: "计算中…",
                     onClick = onCacheManage,
                 )
-                SettingsRow(icon = Icons.Rounded.BugReport, iconColor = SettingsTint.Red, title = "日志与诊断",
+                SettingsRow(icon = Icons.Rounded.BugReport, iconColor = SettingsTint.Red, title = "日志与诊断", emoji = "🩺",
                     value = "崩溃日志 · 问题排查",
                     onClick = onLogSettings,
                     divider = hasTrailing("服务与存储"),
@@ -345,6 +411,7 @@ fun SettingsScreen(
                     entries.forEachIndexed { index, entry ->
                         SettingsRow(
                             icon = entry.icon,
+                            emoji = settingsEmoji(entry.title),
                             iconColor = entry.iconColor,
                             title = entry.title,
                             value = entry.value(),
@@ -356,14 +423,14 @@ fun SettingsScreen(
             }
         }
         val tailGroups: @Composable () -> Unit = {
-            SettingsGroup("其他") {
+            SettingsGroup("其他", searchTitles = listOf("更新日志", "免责声明", "关于 GDrile")) {
                 ExtensionRows("其他", before = true)
-                SettingsRow(icon = Icons.Rounded.History, iconColor = SettingsTint.Cyan, title = "更新日志",
+                SettingsRow(icon = Icons.Rounded.History, iconColor = SettingsTint.Cyan, title = "更新日志", emoji = "📝",
                     value = "v${versionName(context)}",
                     onClick = onChangelog,
                 )
-                SettingsRow(icon = Icons.Rounded.Gavel, iconColor = SettingsTint.Brown, title = "免责声明", onClick = { showDisclaimer = true })
-                SettingsRow(icon = Icons.Rounded.Info, iconColor = SettingsTint.Blue, title = "关于 Koreplay",
+                SettingsRow(icon = Icons.Rounded.Gavel, iconColor = SettingsTint.Brown, title = "免责声明", emoji = "⚖️", onClick = { showDisclaimer = true })
+                SettingsRow(icon = Icons.Rounded.Info, iconColor = SettingsTint.Blue, title = "关于 GDrile", emoji = "ℹ️",
                     value = "v${versionName(context)}",
                     onClick = onAbout,
                     divider = hasTrailing("其他"),
@@ -372,22 +439,56 @@ fun SettingsScreen(
             }
         }
 
-        if (twoColumns) {
-            // 右栏本来就比左栏长，「其他」挪到左边，两栏高度差不多
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Column(Modifier.weight(1f)) {
+        val allSettingTitles = listOf(
+            "接口配置", "直播配置", "特殊源归类", "TMDB 配置",
+            "播放设置", "弹幕外观", "AI 大模型", "徽章包",
+            "字幕样式与预览调校", "字幕延迟", "在线字幕搜刮凭据", "字幕描边",
+            "主题与外观", "首页DIY", "底部导航栏", "壁纸背景", "追剧推荐",
+            "GD音乐", "GD漫画", "GD小说", "GD听书", "GD刷刷", "VPM 模块", "插件管理",
+            "追更与剧评", "备份与同步", "离线下载", "存储与缓存", "日志与诊断", "Node.js 项目",
+            "更新日志", "免责声明", "关于 GDrile",
+        ) + extensionEntries.map { it.title }
+        val query = settingsQuery.trim()
+        if (query.isNotEmpty() && allSettingTitles.none { it.contains(query, ignoreCase = true) }) {
+            Text(
+                "没有找到设置项",
+                color = scheme.onSurfaceVariant,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = 36.dp).align(Alignment.CenterHorizontally),
+            )
+        } else {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalSettingsSearchQuery provides settingsQuery,
+            ) {
+                if (twoColumns && query.isEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            contentGroups()
+                            tailGroups()
+                        }
+                        Column(Modifier.weight(1f)) { otherGroups() }
+                    }
+                } else {
                     contentGroups()
+                    otherGroups()
                     tailGroups()
                 }
-                Column(Modifier.weight(1f)) { otherGroups() }
             }
-        } else {
-            contentGroups()
-            otherGroups()
-            tailGroups()
         }
     }
 
+    if (showAvatarPicker) {
+        AvatarPickerSheet(
+            current = avatarId,
+            landscape = layout.widthDp > layout.heightDp,
+            onDismiss = { showAvatarPicker = false },
+            onPick = { id ->
+                avatarId = id
+                Hawk.put("gd_settings_avatar", id)
+                showAvatarPicker = false
+            },
+        )
+    }
     if (showDisclaimer) {
         DisclaimerDialog(onDismiss = { showDisclaimer = false })
     }
@@ -486,4 +587,114 @@ private fun pluginDisplayName(id: String, label: String): String = when {
     id.startsWith("gdting") -> "GD听书"
     id.startsWith("huijing") -> "汇璟"
     else -> label
+}
+
+
+private fun settingsEmoji(title: String): String = when {
+    title.contains("追剧") -> "📅"
+    title.contains("追更") || title.contains("剧评") -> "⭐"
+    title.contains("Node") -> "🟢"
+    title.contains("音乐") -> "🎵"
+    title.contains("漫画") -> "🖼️"
+    title.contains("小说") -> "📖"
+    title.contains("听书") -> "🎧"
+    title.contains("刷刷") -> "🎞️"
+    else -> "🧩"
+}
+
+@Composable
+private fun SettingsAvatar(
+    avatarId: String,
+    size: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val res = when (avatarId) {
+        "panda" -> com.github.tvbox.osc.mobile.R.drawable.gd_avatar_red_panda
+        "cinema" -> com.github.tvbox.osc.mobile.R.drawable.gd_avatar_cinema
+        "planet" -> com.github.tvbox.osc.mobile.R.drawable.gd_avatar_planet
+        "minimal" -> com.github.tvbox.osc.mobile.R.drawable.gd_avatar_minimal_m
+        else -> null
+    }
+    Box(
+        modifier.size(size).clip(CircleShape)
+            .background(if (res == null) Color(0xFFFFC53D) else scheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (res != null) {
+            Image(
+                painter = painterResource(res),
+                contentDescription = "头像",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text("✿", color = Color.White, fontSize = (size.value * 0.52f).sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun AvatarPickerSheet(
+    current: String,
+    landscape: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val options = listOf(
+        "default" to "金盏花",
+        "panda" to "红熊猫",
+        "cinema" to "影院",
+        "planet" to "星球",
+        "minimal" to "极简 M",
+    )
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = scheme.surface) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 8.dp)
+                .padding(bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                "设置头像",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = scheme.onSurface,
+                modifier = Modifier.align(Alignment.Start),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 22.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                options.forEach { (id, label) ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { onPick(id) }.padding(horizontal = 2.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            SettingsAvatar(id, if (landscape) 72.dp else 58.dp)
+                            if (id == current) {
+                                Box(
+                                    Modifier.size(22.dp).clip(CircleShape)
+                                        .background(scheme.primary)
+                                        .border(2.dp, scheme.surface, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.Check, null, tint = scheme.onPrimary, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                        Text(
+                            label,
+                            fontSize = 13.sp,
+                            color = scheme.onSurface,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

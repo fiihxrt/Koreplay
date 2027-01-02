@@ -123,6 +123,12 @@ fun HomeScreen(
     onOpenPage: (String) -> Unit = {},
     pageEntries: List<com.github.tvbox.osc.mobile.ui.home.rfw.HubQuickEntry> =
         com.github.tvbox.osc.mobile.ui.home.rfw.HubQuickEntries.BUILTIN_PAGES,
+    /** 左上彩豆菜单里的猫源接口行：名字 to 地址，当前地址单独给 */
+    apiLines: List<Pair<String, String>> = emptyList(),
+    activeApiUrl: String = "",
+    onSwitchApiLine: (String) -> Unit = {},
+    /** 切换站点弹窗真检测：实际请求站源 homeContent，返回耗时毫秒，失败 null */
+    onProbeSite: suspend (String) -> Long? = { null },
 ) {
     // 自定义 .rfwtxt 主题优先：按 DIY 里的规则（接口/站源/分类/横竖屏/设备/深浅色/时段）选出生效主题；
     // 首次加载中也交给主题：喂一份占位数据，画成主题自己版式的骨架（见 RfwSkeleton）；出错、没配接口、主题解析失败仍走原生首页
@@ -280,214 +286,42 @@ fun HomeScreen(
         )
         return
     }
-    val scheme = MaterialTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
-    var showSites by remember { mutableStateOf(false) }
-    var showCategories by remember { mutableStateOf(false) }
-    var showTopBar by remember { mutableStateOf(true) }
-    val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
-    // 顶栏整块高度：展开是状态栏 + 56dp，收起只剩状态栏高度，和页签栏之间不留缝
-    val topAreaHeight by animateDpAsState(
-        targetValue = if (showTopBar) statusTop + TopBarHeight else statusTop,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "topArea",
+    // 浅色定版就是原皮：旧经典主页（顶栏+分类条+列表）已删除，不再保留旧形态。
+    LightHomeScreen(
+        state = state,
+        onRetry = onRetry,
+        onGoSettings = onGoSettings,
+        onOpenApi = onOpenApi,
+        onRefreshApi = onRefreshApi,
+        onOpenFolder = onOpenFolder,
+        onFolderBack = onFolderBack,
+        onOpenDetail = onOpenDetail,
+        onItemLongPress = onItemLongPress,
+        onSelectCategory = onSelectCategory,
+        onSelectFilter = onSelectFilter,
+        onToggleFilters = onToggleFilters,
+        onLoadMore = onLoadMore,
+        onRefresh = onRefresh,
+        onSwitchSite = onSwitchSite,
+        onReorderSites = onReorderSites,
+        onPinSite = onPinSite,
+        onDeleteSite = onDeleteSite,
+        onSearch = onSearch,
+        onPush = onPush,
+        onHistory = onHistory,
+        continueWatching = continueWatching,
+        onOpenHistoryItem = onOpenHistoryItem,
+        onFavorite = onFavorite,
+        onEnsureSections = onEnsureSections,
+        onSubPageChanged = onSubPageChanged,
+        onOpenSettings = onOpenSettings,
+        onOpenAiToday = onOpenAiToday,
+        onOpenPage = onOpenPage,
+        apiLines = apiLines,
+        activeApiUrl = activeApiUrl,
+        onSwitchApiLine = onSwitchApiLine,
+        onProbeSite = onProbeSite,
     )
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(wallpaperSurface(scheme.surface))
-            // 横屏让出左侧导航栏与挖孔，背景仍铺满
-            .tabContentPadding(ignoreVisibility = true),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(topAreaHeight)
-                .clipToBounds(),
-        ) {
-            Box(Modifier.align(Alignment.BottomCenter)) {
-                HomeTopBar(
-                    sourceName = state.sourceName,
-                    logoUrl = state.apiLogo,
-                    onLogoClick = onOpenApi,
-                    onLogoLongClick = onRefreshApi,
-                    onTitleClick = { showSites = true },
-                    onSearch = onSearch,
-                    onPush = onPush,
-                    onHistory = onHistory,
-                    onFavorite = onFavorite,
-                )
-            }
-        }
-        val bodyModifier = Modifier
-            .fillMaxWidth()
-            .weight(1f)
-        when (state.phase) {
-            LoadPhase.Loading -> Box(bodyModifier, contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = scheme.primary)
-            }
-
-            LoadPhase.NeedApi -> Box(bodyModifier, contentAlignment = Alignment.Center) {
-                StateHint(
-                    title = "还没有配置接口",
-                    detail = "去设置里填入一个 TVBox 接口地址就能开始",
-                    action = {
-                        FilledTonalButton(onClick = onGoSettings) { Text("去设置") }
-                    },
-                )
-            }
-
-            LoadPhase.Error -> ErrorBody(
-                message = state.message,
-                onRetry = onRetry,
-                onSwitchSite = { showSites = true },
-                onOpenApi = onOpenApi,
-                modifier = bodyModifier,
-            )
-
-            LoadPhase.Empty, LoadPhase.Ready -> HomeBody(
-                state = state,
-                modifier = bodyModifier,
-                onSelectCategory = onSelectCategory,
-                onSelectFilter = onSelectFilter,
-                onToggleFilters = onToggleFilters,
-                onCycleStyle = onCycleStyle,
-                onLoadMore = onLoadMore,
-                onRefresh = onRefresh,
-                onOpenCategories = { showCategories = true },
-                onOpenFolder = onOpenFolder,
-                onFolderBack = onFolderBack,
-                onOpenDetail = onOpenDetail,
-                onItemLongPress = { item ->
-                    // 长按卡片：震动 + 带片名跳搜索
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onItemLongPress(item)
-                },
-                onScroll = { _, delta ->
-                    if (delta > 5) showTopBar = false
-                    else if (delta < -5) showTopBar = true
-                },
-            )
-        }
-    }
-
-    if (showSites) {
-        SitePickerDialog(
-            sites = state.sites,
-            activeKey = state.sourceKey,
-            canManage = state.canManageSites,
-            onPick = { key ->
-                showSites = false
-                onSwitchSite(key)
-            },
-            onReorder = onReorderSites,
-            onPin = onPinSite,
-            onDelete = { key -> onDeleteSite(key) { showSites = false } },
-            onDismiss = { showSites = false },
-        )
-    }
-
-    if (showCategories) {
-        CategorySheet(
-            classes = state.classes,
-            selectedTypeId = state.selectedTypeId,
-            onPick = { typeId ->
-                showCategories = false
-                if (typeId != state.selectedTypeId) onSelectCategory(typeId)
-            },
-            onDismiss = { showCategories = false },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeBody(
-    state: HomeUiState,
-    modifier: Modifier,
-    onSelectCategory: (String) -> Unit,
-    onSelectFilter: (String, String) -> Unit,
-    onToggleFilters: () -> Unit,
-    onCycleStyle: () -> Unit,
-    onLoadMore: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenCategories: () -> Unit,
-    onScroll: (Boolean, Int) -> Unit,
-    onOpenFolder: (VodItem) -> Unit,
-    onFolderBack: () -> Unit,
-    onOpenDetail: (VodItem) -> Unit,
-    onItemLongPress: (VodItem) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-
-    Column(modifier.padding(horizontal = ContentPadding)) {
-        CategoryBar(
-            classes = state.classes,
-            selectedTypeId = state.selectedTypeId,
-            displayStyle = state.displayStyle,
-            showFilters = state.showFilters,
-            hasFilters = state.filters.isNotEmpty(),
-            canGoBack = state.canGoBack,
-            onSelect = onSelectCategory,
-            onBack = onFolderBack,
-            onCycleStyle = onCycleStyle,
-            onToggleFilters = onToggleFilters,
-            onOpenPicker = onOpenCategories,
-        )
-        if (state.showFilters && state.filters.isNotEmpty()) {
-            FilterBar(
-                groups = state.filters,
-                selected = state.selectedFilters,
-                onSelect = onSelectFilter,
-            )
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        ) {
-            // 指示器至少转一会儿，结束后列表按行淡入：数据没变也看得出刷新过
-            val refreshFeedback = rememberRefreshFeedback(state.refreshing)
-            PullToRefreshBox(
-                isRefreshing = state.refreshing || refreshFeedback.holding,
-                onRefresh = onRefresh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .swipeToSwitchCategory(state.classes, state.selectedTypeId, onSelectCategory),
-            ) {
-                androidx.compose.runtime.CompositionLocalProvider(LocalRefreshPulse provides refreshFeedback.pulse) {
-                when {
-                    state.listPhase == LoadPhase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = scheme.primary)
-                    }
-
-                    state.listPhase == LoadPhase.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = state.listMessage.ifBlank { "加载失败" },
-                                color = scheme.onSurface,
-                            )
-                            TextButton(onClick = onRefresh) { Text("重试", color = scheme.primary) }
-                        }
-                    }
-
-                    state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("暂无数据", color = scheme.onSurface)
-                    }
-
-                    else -> HomeItemList(
-                        state = state,
-                        onLoadMore = onLoadMore,
-                        onItemTap = onOpenDetail,
-                        onItemLongPress = onItemLongPress,
-                        onScroll = onScroll,
-                    )
-                }
-                }
-            }
-        }
-    }
 }
 
 /** 列表本体：按站源/用户样式排版，滚动位移回报给顶栏收起逻辑（经典与现代首页共用） */

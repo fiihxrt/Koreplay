@@ -919,8 +919,8 @@ private fun Style2SeasonEpisodes(
                 }
             }.distinctUntilChanged().collect { selectedIndex = it.coerceIn(0, (episodes.size - 1).coerceAtLeast(0)) }
         }
-        LaunchedEffect(selectedIndex / 10, episodes.size) {
-            if (episodes.size > 1) ranges.animateScrollToItem(selectedIndex / 10)
+        LaunchedEffect(selectedIndex / 20, episodes.size) {
+            if (episodes.size > 1) ranges.animateScrollToItem(selectedIndex / 20)
         }
         Column {
             Row(Modifier.fillMaxWidth().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (landscape) 14.dp else 8.dp)) {
@@ -964,17 +964,17 @@ private fun Style2SeasonEpisodes(
                     }
                 }
             }
-            // 集数分段按真实集数出（1-10/11-12 同款算法）：只要多于 1 集就出，不再 >10 才出
+            // 集数分段每 20 集（1-20/21-40）：只要多于 1 集就出
             if (episodes.size > 1) LazyRow(state = ranges, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items((episodes.size + 9) / 10) { range ->
-                    val start = range * 10
-                    val end = minOf(start + 9, episodes.lastIndex)
+                items((episodes.size + 19) / 20) { range ->
+                    val start = range * 20
+                    val end = minOf(start + 19, episodes.lastIndex)
                     val first = episodes[start].episodeNumber ?: start + 1
                     val last = episodes[end].episodeNumber ?: end + 1
                     Text(if (first == last) first.toString() else "$first-$last", color = Color.White, fontSize = 14.sp,
                         modifier = Modifier.height(28.dp).clip(CircleShape)
-                            .background(if (selectedIndex / 10 == range) Color.Black.copy(alpha = .32f) else Color.White.copy(alpha = .07f))
+                            .background(if (selectedIndex / 20 == range) Color.Black.copy(alpha = .32f) else Color.White.copy(alpha = .07f))
                             .clickable { scope.launch { list.animateScrollToItem(start, centerOffset) } }.padding(horizontal = 12.dp, vertical = 4.dp))
                 }
             }

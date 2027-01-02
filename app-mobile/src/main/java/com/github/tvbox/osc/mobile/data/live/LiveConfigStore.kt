@@ -62,6 +62,15 @@ object LiveConfigStore {
         persist()
     }
 
+    fun move(from: Int, to: Int) {
+        val list = _configs.value.toMutableList()
+        if (from !in list.indices || to !in list.indices || from == to) return
+        val item = list.removeAt(from)
+        list.add(to, item)
+        _configs.value = list
+        persist()
+    }
+
     fun delete(id: String) {
         _configs.value = _configs.value.filterNot { it.id == id }
         if (_currentId.value == id) {

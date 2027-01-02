@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -78,6 +80,8 @@ import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 data class NavigationItem(
     val key: String,
@@ -187,6 +191,8 @@ fun SharedNavigationBar(
      * 侧栏贴着屏幕边缘从顶到底一整条，和底部通栏同一个意思。其它外形忽略。
      */
     dockedRail: PaddingValues = PaddingValues(0.dp),
+    /** 默认滑动上滑收缩态：只剩当前项胶囊在左，搜索圆位置不动。 */
+    collapsed: Boolean = false,
 ) {
     val height = navigationBarHeight(config)
     val palette = navigationPalette(config)
@@ -313,7 +319,13 @@ fun SharedNavigationBar(
             (minOf(availableWidth, config.maxWidthDp.dp) * (config.widthPercent / 100f)).coerceIn(minOf(minimum, availableWidth), availableWidth)
         val showSplit = config.layout == NavLayout.SPLIT && width >= height + 64.dp
         val splitWidth = if (showSplit) height + 8.dp else 0.dp
-        val mainWidth = (width - splitWidth).coerceAtLeast(48.dp)
+        val expandedMainWidth = (width - splitWidth).coerceAtLeast(48.dp)
+        val collapsedMainWidth = minOf(expandedMainWidth, 92.dp)
+        val mainWidth by androidx.compose.animation.core.animateDpAsState(
+            if (collapsed && showSplit) collapsedMainWidth else expandedMainWidth,
+            if (animate) tween(380) else snap(),
+            label = "navigationCollapsedWidth",
+        )
         val expansion = if (config.expandSelected && config.horizontalLabels) 0.75f else 0f
         // 每项最低 40dp：和经典底栏一样能把 7 项塞进 360dp 的手机，再挤才收进“更多”
         val itemUnit = 40f
@@ -352,7 +364,7 @@ fun SharedNavigationBar(
         Row(Modifier.align(alignment).padding(horizontal = margin).width(rowWidth).height(height + extend)
             .then(if (splitScroll) Modifier else swipeModifier),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.width(mainWidth).fillMaxHeight()) {
                 NavGlassSurface(config, palette.glass, hazeState, palette.background, palette.gradientEnd,
                     palette.border, palette.light, shape, Modifier.matchParentSize())
                 val selectedIndex = entries.indexOfFirst { it.key == selectedKey }.let { if (it < 0 && menu.any { e -> e.key == selectedKey }) entries.lastIndex else it }
@@ -365,28 +377,99 @@ fun SharedNavigationBar(
                     // 第六个起在右侧外面，手指左滑整行滚动露出；选中指示由按钮自己画，随行一起滚。
                     val scrollState = rememberScrollState()
                     val density = LocalDensity.current
-                    val itemWidth = ((mainWidth - 8.dp - config.itemGapDp.dp * (slidingVisible - 1)) / slidingVisible).coerceAtLeast(36.dp)
-                    LaunchedEffect(selectedKey, entries.size) {
+                    val itemWidth = ((expandedMainWidth - 8.dp - config.itemGapDp.dp * (slidingVisible - 1)) / slidingVisible).coerceAtLeast(36.dp)
+                    val visibleCount = if (collapsed) 1 else slidingVisible
+                    LaunchedEffect(selectedKey, entries.size, collapsed) {
                         val idx = entries.indexOfFirst { it.key == selectedKey }
-                        if (idx >= slidingVisible) {
-                            val target = with(density) { ((itemWidth + config.itemGapDp.dp) * (idx - slidingVisible + 1)).roundToPx() }
+                        if (idx >= visibleCount) {
+                            val target = with(density) { ((itemWidth + config.itemGapDp.dp) * (idx - visibleCount + 1)).roundToPx() }
                             if (animate) scrollState.animateScrollTo(target) else scrollState.scrollTo(target)
-                        } else if (idx in 0 until slidingVisible && scrollState.value > 0) {
+                        } else if (idx in 0 until visibleCount && scrollState.value > 0) {
                             // 选中回到前五个时滚回开头，恢复默认五项
                             if (animate) scrollState.animateScrollTo(0) else scrollState.scrollTo(0)
                         }
                     }
-                    Row(Modifier.fillMaxSize().padding(bottom = extend)
-                        .horizontalScroll(scrollState)
-                        .padding(horizontal = 4.dp, vertical = innerVerticalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(config.itemGapDp.dp)) {
-                        entries.forEach { item ->
-                            Box(Modifier.width(itemWidth).fillMaxHeight()) {
-                                NavButton(item, item.key == selectedKey, config, palette, animate, duration,
-                                    Modifier.fillMaxSize(), sharedLens = false,
-                                    onClick = { choose(item.key) },
-                                    onLongClick = onEdit)
+                    // 按住滑动：长按选中胶囊涨成透明玻璃透镜，拖动跟手、最近项放大变蓝，松手吸附。
+                    var lensCenterPx by remember { mutableStateOf<Float?>(null) }
+                    var lensStretch by remember { mutableStateOf(1f) }
+                    val lensScope = rememberCoroutineScope()
+                    val itemStepPx = with(density) { (itemWidth + config.itemGapDp.dp).toPx() }
+                    val itemWidthPx = with(density) { itemWidth.toPx() }
+                    fun lensIndex(): Int {
+                        val center = lensCenterPx ?: return entries.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
+                        return ((center - with(density) { 4.dp.toPx() } - itemWidthPx / 2f) / itemStepPx)
+                            .roundToInt().coerceIn(0, entries.lastIndex.coerceAtLeast(0))
+                    }
+                    Box(Modifier.fillMaxSize()) {
+                        Row(Modifier.fillMaxSize().padding(bottom = extend)
+                            .pointerInput(entries.map { it.key }, collapsed) {
+                                if (collapsed) return@pointerInput
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { offset ->
+                                        lensCenterPx = offset.x + scrollState.value
+                                        lensStretch = 1f
+                                        if (!preview && config.haptics && theme.haptics) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        val idx = lensIndex()
+                                        lensCenterPx = null
+                                        lensStretch = 1f
+                                        entries.getOrNull(idx)?.let { choose(it.key) }
+                                    },
+                                    onDragCancel = { lensCenterPx = null; lensStretch = 1f },
+                                ) { change, dragAmount ->
+                                    change.consume()
+                                    val current = (lensCenterPx ?: (change.position.x + scrollState.value)) + dragAmount.x
+                                    lensCenterPx = current
+                                    lensStretch = 1f + (abs(dragAmount.x) / 90f).coerceAtMost(0.45f)
+                                    // 拖到边缘自动滑出后面七项 / 滑回前面
+                                    val viewport = size.width.toFloat()
+                                    val localX = current - scrollState.value
+                                    when {
+                                        localX > viewport - itemWidthPx * 0.6f && scrollState.value < scrollState.maxValue ->
+                                            lensScope.launch { scrollState.scrollTo((scrollState.value + itemStepPx.toInt()).coerceAtMost(scrollState.maxValue)) }
+                                        localX < itemWidthPx * 0.6f && scrollState.value > 0 ->
+                                            lensScope.launch { scrollState.scrollTo((scrollState.value - itemStepPx.toInt()).coerceAtLeast(0)) }
+                                    }
+                                }
                             }
+                            .horizontalScroll(scrollState, enabled = lensCenterPx == null)
+                            .padding(horizontal = 4.dp, vertical = innerVerticalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(config.itemGapDp.dp)) {
+                            val activeLensIndex = if (lensCenterPx != null) lensIndex() else -1
+                            entries.forEachIndexed { index, item ->
+                                Box(Modifier.width(itemWidth).fillMaxHeight()) {
+                                    val lensConfig = when {
+                                        collapsed -> config.copy(indicatorInsetDp = 6, cornerDp = 32)
+                                        index == activeLensIndex -> config.copy(iconSizeDp = 30, indicatorInsetDp = 2)
+                                        abs(index - activeLensIndex) == 1 && activeLensIndex >= 0 -> config.copy(iconSizeDp = 27)
+                                        else -> config
+                                    }
+                                    NavButton(item, if (activeLensIndex >= 0) index == activeLensIndex else item.key == selectedKey,
+                                        lensConfig, palette, animate, duration,
+                                        Modifier.fillMaxSize(), sharedLens = false,
+                                        onClick = { choose(item.key) },
+                                        onLongClick = onEdit)
+                                }
+                            }
+                        }
+                        lensCenterPx?.let { center ->
+                            val lensWidth = itemWidth * lensStretch
+                            Box(
+                                Modifier
+                                    .zIndex(2f)
+                                    .offset(
+                                        x = with(density) { (center - scrollState.value).toDp() } - lensWidth / 2,
+                                        y = (-9).dp,
+                                    )
+                                    .width(lensWidth)
+                                    .height(height + 18.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.28f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(50)),
+                            )
                         }
                     }
                 } else {
@@ -409,12 +492,16 @@ fun SharedNavigationBar(
                 }
                 }
             }
+            if (collapsed && showSplit) Spacer(Modifier.weight(1f))
             if (showSplit) {
-                Box(Modifier.size(height)) {
+                val searchDiameter = if (config.slidingVisibleItems == 4 && config.labels == NavLabels.ALWAYS) 70.dp else height
+                Box(Modifier.size(height), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(searchDiameter).offset(y = ((height - searchDiameter) / 2).coerceAtMost(0.dp))) {
                     NavGlassSurface(config, palette.glass, hazeState, palette.background, palette.gradientEnd, palette.border,
                         palette.light, RoundedCornerShape(50), Modifier.matchParentSize())
                     NavButton(quickItem(config.quickAction), false, config.copy(labels = NavLabels.NEVER), palette, animate, duration,
                         Modifier.fillMaxSize(), onClick = { quick(config.quickAction) }, onLongClick = onEdit)
+                    }
                 }
             }
         }

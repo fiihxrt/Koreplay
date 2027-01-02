@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="MobileTheme" parent="Theme.AppCompat.Light.NoActionBar" />
+    <style name="MobileTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">#F4EFE0</item>
+    </style>
     <!-- VPM 模块页专用：SDK ModuleUi 控件是 Material 组件，构造时 ThemeEnforcement
          要求 MaterialComponents/Material3 主题；只包模块页 context，不动壳子主题。 -->
     <style name="VpmModuleTheme" parent="Theme.Material3.Dark.NoActionBar" />

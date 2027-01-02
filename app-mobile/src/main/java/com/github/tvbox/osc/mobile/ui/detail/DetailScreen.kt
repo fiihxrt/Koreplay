@@ -23,6 +23,12 @@ import com.github.tvbox.osc.mobile.ui.player.EpisodeNameOverlay
 import com.github.tvbox.osc.mobile.ui.player.LocalPlayerPanelInline
 import com.github.tvbox.osc.mobile.ui.player.isPagePanel
 import com.github.tvbox.osc.mobile.ui.player.AiCompanionSheetContent
+import com.github.tvbox.osc.mobile.ext.zhuiju.review.ui.DoubanReviewDetailScreen
+import com.github.tvbox.osc.mobile.ext.zhuiju.review.ui.DoubanReviewTab
+import com.github.tvbox.osc.mobile.ext.zhuiju.ui.ZhuijuPages
+import com.github.tvbox.osc.mobile.ext.zhuiju.ui.follow.ZhuijuFollowCard
+import com.github.tvbox.osc.mobile.ext.zhuiju.ui.ZhuijuStyle
+import com.github.tvbox.osc.mobile.extension.LocalExtensionNavigator
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -128,6 +134,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -619,6 +626,17 @@ fun DetailScreen(
         state.summaryExpanded -> DetailInlineSlot.Intro
         else -> DetailInlineSlot.Page
     }
+    // 原生详情新版（浅色大图页）：没起播时整页是大图详情，起播后播放器+页签回来
+    val followTabIndex = tabs.indexOf("追更")
+    val reviewTabIndex = tabs.indexOf("剧评")
+    var nativeMoreOpen by remember { mutableStateOf(false) }
+    var nativeMatchOpen by remember { mutableStateOf(false) }
+    var nativeReviewOpen by remember { mutableStateOf(false) }
+    var nativeCompanionOpen by remember { mutableStateOf(false) }
+    var nativeFollowOpen by remember { mutableStateOf(false) }
+    val nativeHero = tab == 0 && !split && !fullscreen && !pip && article == null &&
+        state.phase == LoadPhase.Ready && state.inlinePlay == null && !state.resolving &&
+        playerSheet == PlayerSheet.None && inlineSlot == DetailInlineSlot.Page
     // 收起动画期间继续渲染最后一块面板
     var shownInlineSlot by remember { mutableStateOf<DetailInlineSlot>(DetailInlineSlot.Page) }
     if (inlineSlot != DetailInlineSlot.Page) shownInlineSlot = inlineSlot
@@ -645,12 +663,17 @@ fun DetailScreen(
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 // 状态栏留白 + 播放器占位（16:9）；分栏时播放器在左栏，这里只留状态栏
-                Spacer(Modifier.fillMaxWidth().height(statusTop))
-                if (!split) Spacer(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                // 原生大图页没起播时不留播放器占位，大图顶到状态栏
+                if (!nativeHero) {
+                    Spacer(Modifier.fillMaxWidth().height(statusTop))
+                    if (!split) Spacer(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                }
                 // 面板和页签内容是同一块区域的两种状态，面板压在页签上而不是浮在详情页上
                 Box(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxSize()) {
-                if (modern) {
+                if (nativeHero) {
+                    // 大图页不显页签行，剧情/推荐/快搜/伴看从右上更多进
+                } else if (modern) {
                     ModernDetailTabRow(
                         tabs = tabs,
                         immersive = immersive,
@@ -740,6 +763,20 @@ fun DetailScreen(
                             onShowPoster = { posterOpen = true },
                             onOpenLink = onOpenVodLink,
                             onDownload = { downloadPickerOpen = true },
+                            nativeHero = nativeHero,
+                            isFavorite = isFavorite,
+                            hasFollow = followTabIndex >= 0,
+                            hasReview = reviewTabIndex >= 0,
+                            onBack = onBack,
+                            onMore = { nativeMoreOpen = true },
+                            onToggleFavorite = onToggleFavorite,
+                            onFollow = { if (followTabIndex >= 0) nativeFollowOpen = true },
+                            onReview = { nativeReviewOpen = true },
+                            onCompanion = { nativeCompanionOpen = true },
+                            onShowAllEpisodes = { playerSheet = PlayerSheet.Episodes },
+                            onOpenPerson = onOpenPersonSheet,
+                            onOpenItem = onOpenItem,
+                            onLoadRecommend = onLoadRecommend,
                         )
 
                         plotTabIndex -> state.tmdb?.let { tmdb ->
@@ -860,7 +897,7 @@ fun DetailScreen(
             com.github.tvbox.osc.mobile.ui.danmaku.warmDanmakuAvatars(context, state.tmdbCast)
         }
 
-        PlayerHost(
+        if (!nativeHero) PlayerHost(
             session = session,
             fullscreen = fullscreen || pip,
             poster = state.tmdb?.posterPath?.takeIf { it.isNotEmpty() }
@@ -930,6 +967,21 @@ fun DetailScreen(
                     .offset(y = statusTop)
             },
         )
+        PlayLoadingOverlay(
+            visible = !pip && session.message.isBlank() && (
+                state.resolving ||
+                    (state.inlinePlay != null && !session.playing &&
+                        session.playState != xyz.doikki.videoplayer.player.VideoView.STATE_PLAYING &&
+                        session.playState != xyz.doikki.videoplayer.player.VideoView.STATE_BUFFERED &&
+                        session.playState != xyz.doikki.videoplayer.player.VideoView.STATE_PREPARED &&
+                        session.playState != xyz.doikki.videoplayer.player.VideoView.STATE_PAUSED)
+                ),
+            poster = state.tmdb?.posterPath?.takeIf { it.isNotEmpty() }
+                ?.let { com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(it, "w780") }
+                ?: state.effectiveInfo?.pic.orEmpty(),
+            title = state.effectiveInfo?.name.orEmpty(),
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 
     if (state.summaryExpanded && !pip && !inlineHost) {
@@ -945,6 +997,203 @@ fun DetailScreen(
                 // 分栏/横屏时播放器不在顶部整宽，简介面板按普通底部弹层显示
                 anchorTop = if (fullscreen || split || layout.landscape) null else playerBottom,
             )
+        }
+    }
+
+    // 原生大图页右上三点：白卡菜单两项，手动匹配 TMDB / 下载，接原生已有功能
+    if (nativeMoreOpen) {
+        Box(
+            Modifier.fillMaxSize().clickable { nativeMoreOpen = false },
+        ) {
+            Column(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = statusTop + 60.dp, end = 16.dp)
+                    .width(238.dp)
+                    .shadow(10.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.14f))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.White)
+                    .clickable { }
+                    .padding(vertical = 8.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        nativeMoreOpen = false
+                        nativeMatchOpen = true
+                    }.padding(horizontal = 20.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = Color(0xFF141414), modifier = Modifier.size(21.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Text("手动匹配 TMDB", fontSize = 16.sp, color = Color(0xFF141414))
+                }
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        nativeMoreOpen = false
+                        downloadPickerOpen = true
+                    }.padding(horizontal = 20.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, tint = Color(0xFF141414), modifier = Modifier.size(21.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Text("下载", fontSize = 16.sp, color = Color(0xFF141414))
+                }
+            }
+        }
+    }
+
+    // 手动匹配 TMDB：复用原生编辑匹配弹窗，选中保存匹配并进新 TMDB 详情
+    if (nativeMatchOpen) {
+        com.github.tvbox.osc.mobile.ui.tmdb.TmdbEditMatchSheet(
+            defaultQuery = state.info?.name.orEmpty(),
+            sourceKey = state.info?.sourceKey,
+            vodId = state.info?.id.orEmpty(),
+            onDismiss = { nativeMatchOpen = false },
+            onMatched = { tmdbId, isMovie ->
+                nativeMatchOpen = false
+                val info = state.info
+                onOpenTmdbDetail(
+                    tmdbId, isMovie,
+                    info?.let {
+                        com.github.tvbox.osc.mobile.ui.tmdb.TmdbVodRef(it.sourceKey, it.id, it.name, it.pic)
+                    },
+                )
+            },
+        )
+    }
+
+    // 原生详情圆钮：追更底部 sheet（海报/片名/年份季集类型平台/下集更新、追更按钮、
+    // 已看进度、季 chips 集数网格点标记长按到此集、接下来排期、连接 Trakt；真数据持久）
+    if (nativeFollowOpen) {
+        val followNavigator = LocalExtensionNavigator.current
+        ModalBottomSheet(
+            onDismissRequest = { nativeFollowOpen = false },
+            containerColor = Color.White,
+            contentColor = Color(0xFF141414),
+        ) {
+          MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme()) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("追更", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { nativeFollowOpen = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                    }
+                }
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 28.dp),
+                ) {
+                    ZhuijuFollowCard(
+                        title = state.info?.name.orEmpty(),
+                        year = state.info?.year?.takeIf { it > 0 }?.toString().orEmpty(),
+                        vodId = state.info?.id.orEmpty(),
+                        sourceKey = state.info?.sourceKey,
+                        isMovieHint = state.tmdb?.isMovie,
+                        knownTmdbId = state.tmdb?.tmdbId,
+                        style = ZhuijuStyle.of(false, androidx.compose.material3.lightColorScheme()),
+                        showKey = showKey,
+                        onConnectTrakt = {
+                            nativeFollowOpen = false
+                            followNavigator.openPage(ZhuijuPages.TRAKT)
+                        },
+                    )
+                }
+            }
+          }
+        }
+    }
+
+    // 原生详情圆钮：伴看底部 sheet（白底，防剧透只聊当前集及之前）
+    if (nativeCompanionOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { nativeCompanionOpen = false },
+            containerColor = Color.White,
+            contentColor = Color(0xFF141414),
+        ) {
+          MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme()) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("伴看", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("防剧透 · 只聊当前集及之前", fontSize = 13.sp, color = Color(0xFF8A8A8A))
+                    }
+                    IconButton(onClick = { nativeCompanionOpen = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                    }
+                }
+                AiCompanionSheetContent(
+                    title = state.info?.name.orEmpty(),
+                    episode = state.currentEpisode?.name.orEmpty(),
+                )
+            }
+          }
+        }
+    }
+
+    // 原生详情圆钮：剧评底部 sheet（跟详情同色：浅色详情白底、深色沉浸深底；豆瓣真数据）
+    if (nativeReviewOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { nativeReviewOpen = false },
+            containerColor = if (immersive) Color(0xFF16191E) else Color.White,
+            contentColor = if (immersive) Color.White else Color(0xFF141414),
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        ) {
+            MaterialTheme(
+                colorScheme = if (immersive) androidx.compose.material3.darkColorScheme(
+                    background = Color(0xFF16191E),
+                    surface = Color(0xFF16191E),
+                    surfaceContainer = Color(0xFF1E232A),
+                    surfaceContainerLow = Color(0xFF232932),
+                    surfaceContainerHighest = Color(0xFF2A313B),
+                    onSurface = Color.White,
+                    onSurfaceVariant = Color(0xFFA7ADB6),
+                    outlineVariant = Color.White.copy(alpha = 0.14f),
+                ) else androidx.compose.material3.lightColorScheme(
+                    background = Color.White,
+                    surface = Color.White,
+                    surfaceContainer = Color(0xFFF6F6F6),
+                    surfaceContainerLow = Color(0xFFF2F2F2),
+                    surfaceContainerHighest = Color(0xFFECECEC),
+                    onSurface = Color(0xFF141414),
+                    onSurfaceVariant = Color(0xFF666666),
+                    outlineVariant = Color.Black.copy(alpha = 0.10f),
+                ),
+            ) {
+                Column(Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("剧评", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { nativeReviewOpen = false }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = if (immersive) Color.White else Color(0xFF141414))
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        DoubanReviewTab(
+                            title = state.info?.name.orEmpty(),
+                            vodId = state.info?.id.orEmpty(),
+                            year = state.info?.year?.takeIf { it > 0 }?.toString().orEmpty(),
+                            sourceKey = state.info?.sourceKey,
+                            isMovieHint = state.tmdb?.isMovie,
+                            showKey = showKey,
+                            portraitSheet = true,
+                            onOpenReview = { review ->
+                                nativeReviewOpen = false
+                                extensionOverlay = { dismiss ->
+                                    DoubanReviewDetailScreen(reviewId = review.id, preview = review, onBack = dismiss)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -1032,7 +1281,48 @@ private fun IntroTab(
     onShowPoster: () -> Unit,
     onOpenLink: (VodLinkSpan) -> Unit = {},
     onDownload: () -> Unit = {},
+    nativeHero: Boolean = false,
+    isFavorite: Boolean = false,
+    hasFollow: Boolean = false,
+    hasReview: Boolean = false,
+    onBack: () -> Unit = {},
+    onMore: () -> Unit = {},
+    onToggleFavorite: () -> Unit = {},
+    onFollow: () -> Unit = {},
+    onReview: () -> Unit = {},
+    onCompanion: () -> Unit = {},
+    onShowAllEpisodes: () -> Unit = {},
+    onOpenPerson: (Int, String?) -> Unit = { _, _ -> },
+    onOpenItem: (com.github.tvbox.osc.mobile.data.VodItem) -> Unit = {},
+    onLoadRecommend: () -> Unit = {},
 ) {
+    // 原生详情新版：浅色大图页整页替换简介页签内容（播放器/页签在 DetailScreen 层处理）
+    if (state.effectiveInfo != null || state.info != null) {
+        NativeDetailIntro(
+            state = state,
+            showHero = nativeHero,
+            isFavorite = isFavorite,
+            hasFollow = hasFollow,
+            hasReview = hasReview,
+            onBack = onBack,
+            onMore = onMore,
+            onToggleFavorite = onToggleFavorite,
+            onFollow = onFollow,
+            onReview = onReview,
+            onCompanion = onCompanion,
+            onPlayEpisode = onPlay,
+            onSelectSource = onSelectSource,
+            onSelectQuality = onSelectQuality,
+            onShowAllEpisodes = onShowAllEpisodes,
+            onDownload = onDownload,
+            onOpenPerson = onOpenPerson,
+            onOpenLink = onOpenLink,
+            onOpenItem = onOpenItem,
+            onLoadRecommend = onLoadRecommend,
+            dark = immersive,
+        )
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     val wallpaper by com.github.tvbox.osc.mobile.ui.wallpaper.WallpaperStore.state
         .collectAsStateWithLifecycle()

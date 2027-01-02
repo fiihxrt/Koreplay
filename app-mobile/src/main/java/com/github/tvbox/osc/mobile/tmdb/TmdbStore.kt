@@ -166,6 +166,23 @@ object TmdbStore {
         return true
     }
 
+    /** 相册「设为头图」锁定：详情头图真换并持久保存，key 同 logo 的 movie/id、tv/id */
+    private const val KEY_HERO_LOCKS = "tmdbTitleHeroLocks"
+    private val heroLockState by lazy { mutableStateOf<Map<String, String>>(readTypedMap(KEY_HERO_LOCKS, String::class.java)) }
+    val heroLocks: Map<String, String> get() = heroLockState.value
+
+    fun lockedHero(id: Int?, movie: Boolean): String? = id?.takeIf { it > 0 }?.let { heroLocks[logoKey(it, movie)] }
+
+    @Synchronized
+    fun setLockedHero(id: Int, movie: Boolean, path: String?): Boolean {
+        require(id > 0)
+        val key = logoKey(id, movie)
+        val next = if (path == null) heroLocks - key else heroLocks + (key to path)
+        if (!Hawk.put(KEY_HERO_LOCKS, gson.toJson(next))) return false
+        heroLockState.value = next
+        return true
+    }
+
     // ---------- 匹配记录 ----------
 
     data class SavedMatch(

@@ -13,10 +13,26 @@ class NavigationConfigTest {
             val restored = requireNotNull(ThemeCodec.decode("""{"v":1,"accent":"#B9821A","uiStyle":"${style.name}","navLabels":false}"""))
             assertEquals(style, restored.uiStyle)
             assertFalse(restored.navLabels)
-            assertFalse(restored.navigation.enabled)
+            assertTrue(restored.navigation.enabled)
             assertEquals(NavLabels.NEVER, restored.navigation.labels)
-            assertEquals(if (style == UiStyle.MODERN) NavMaterial.LIQUID else NavMaterial.FROSTED, restored.navigation.material)
+            assertEquals(NavLayout.SPLIT, restored.navigation.layout)
+            assertEquals(4, restored.navigation.slidingVisibleItems)
         }
+    }
+
+    @Test fun defaultSlidingIsTheLightOriginalNavigation() {
+        val config = defaultSlidingNavigationConfig()
+        assertTrue(config.enabled)
+        assertEquals(DefaultSlidingNavigationOrder, config.order)
+        assertEquals(11, config.order.size)
+        assertEquals(NavLayout.SPLIT, config.layout)
+        assertEquals(4, config.slidingVisibleItems)
+        assertEquals(61, config.heightDp)
+        assertEquals(NavLabels.ALWAYS, config.labels)
+        assertEquals("发现", config.itemOverrides.getValue("home").label)
+        assertEquals("追剧", config.itemOverrides.getValue("ext:zhuiju.weekly").label)
+        assertTrue("vpm" in config.hidden)
+        assertTrue("ext:zhuiju.recommend" in config.hidden)
     }
 
     @Test fun independentShareRoundTripsEveryConfigFamilyAndDarkOverrides() {
@@ -181,7 +197,7 @@ class NavigationConfigTest {
         assertEquals(ThemeMode.DARK, result.mode)
         assertEquals(0xFFB9821A.toInt(), result.accent)
         assertEquals(imported.navigation, result.navigation)
-        assertFalse(result.navigation.enabled)
+        assertTrue(result.navigation.enabled)
         assertEquals(NavLabels.NEVER, result.navigation.labels)
     }
 

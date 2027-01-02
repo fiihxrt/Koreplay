@@ -608,7 +608,7 @@ class DownloadService : Service() {
         }
         val active = OfflineDownloads.tasks.count { it.status == DownloadStatus.Downloading }
         val notification = Notification.Builder(this, CHANNEL)
-            .setContentTitle("GDriplay 离线下载")
+            .setContentTitle("GDrile 离线下载")
             .setContentText(if (active > 0) "正在下载 $active 个" else "下载中")
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)

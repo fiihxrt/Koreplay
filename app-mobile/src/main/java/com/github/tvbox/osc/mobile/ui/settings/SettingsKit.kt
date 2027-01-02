@@ -92,6 +92,9 @@ import kotlin.math.roundToInt
  * 未选中的块用半透明的 onSurface 叠色，壁纸上和实底上都看得见。
  */
 
+/** 设置主页搜索词：非空时不匹配的行不渲染，分组显隐由主页按标题清单决定。 */
+val LocalSettingsSearchQuery = androidx.compose.runtime.staticCompositionLocalOf { "" }
+
 /** 图标块配色，浅色、深色底上都够亮 */
 object SettingsTint {
     val Blue = Color(0xFF3B82F6)
@@ -401,8 +404,13 @@ fun SettingsGroup(
     footer: String? = null,
     action: String? = null,
     onAction: () -> Unit = {},
+    searchTitles: List<String> = emptyList(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val searchQuery = LocalSettingsSearchQuery.current.trim()
+    if (searchQuery.isNotEmpty() && searchTitles.isNotEmpty() &&
+        searchTitles.none { it.contains(searchQuery, ignoreCase = true) }
+    ) return
     Column(modifier.fillMaxWidth()) {
         if (title != null) {
             SettingsGroupTitle(title, action = action, onAction = onAction)
@@ -523,6 +531,7 @@ fun SettingsRow(
     title: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    emoji: String? = null,
     iconColor: Color = SettingsTint.Blue,
     subtitle: String? = null,
     value: String? = null,
@@ -532,6 +541,12 @@ fun SettingsRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val searchQuery = LocalSettingsSearchQuery.current.trim()
+    if (searchQuery.isNotEmpty() &&
+        !title.contains(searchQuery, ignoreCase = true) &&
+        !(subtitle ?: "").contains(searchQuery, ignoreCase = true) &&
+        !(value ?: "").contains(searchQuery, ignoreCase = true)
+    ) return
     val scheme = MaterialTheme.colorScheme
     // 值不能让标题没地方：窄屏按比例收，宽屏维持 180dp
     // 横屏时行宽受限于 720dp 阅读宽度，按行宽而不是屏宽算右侧值的宽度
@@ -540,10 +555,20 @@ fun SettingsRow(
         modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
-            .padding(start = if (icon != null) 14.dp else 16.dp),
+            .padding(start = if (icon != null || emoji != null) 14.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
+        if (emoji != null) {
+            Box(
+                Modifier.size(38.dp).alpha(if (enabled) 1f else 0.45f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(iconColor.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(emoji, fontSize = 20.sp)
+            }
+            Spacer(Modifier.width(14.dp))
+        } else if (icon != null) {
             Box(Modifier.alpha(if (enabled) 1f else 0.45f)) { SettingsIconTile(icon, iconColor) }
             Spacer(Modifier.width(14.dp))
         }
@@ -621,6 +646,7 @@ fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    emoji: String? = null,
     iconColor: Color = SettingsTint.Blue,
     subtitle: String? = null,
     enabled: Boolean = true,
@@ -630,6 +656,7 @@ fun SettingsSwitchRow(
         title = title,
         modifier = modifier,
         icon = icon,
+        emoji = emoji,
         iconColor = iconColor,
         subtitle = subtitle,
         enabled = enabled,

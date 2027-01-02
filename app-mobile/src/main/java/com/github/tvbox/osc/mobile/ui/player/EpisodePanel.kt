@@ -226,58 +226,12 @@ internal fun EpisodePanel(
                 groups = panGroups,
             )
         }
-        // 播放源 chips；真三排时拆网盘组 + 组内原子线路两行
-        if (!compactControls && sources.isNotEmpty()) {
-            if (panGroups == null) {
-                PanelChipRow(
-                    label = null,
-                    chips = sources.mapIndexed { index, source ->
-                        PanelChip(source.flag.ifBlank { "线路${index + 1}" }, index == sourceIndex, source.episodes.isEmpty())
-                    },
-                    onPick = onSelectSource,
-                )
-            } else {
-                val groupIndex = panGroupIndex(panGroups, sourceIndex)
-                PanelChipRow(
-                    label = if (panGroups.firstOrNull()?.aggregate == true) "站源" else "网盘",
-                    chips = panGroups.mapIndexed { index, group -> PanelChip(group.name, index == groupIndex) },
-                    onPick = { index ->
-                        val group = panGroups[index]
-                        // 已在该组内不重复选源，避免清掉当前集与画质行
-                        if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
-                    },
-                )
-                // 聚合四排：站源与线路之间加网盘排；网盘三排不加
-                var indices = panGroups[groupIndex].sourceIndices
-                if (panGroups[groupIndex].aggregate) {
-                    val panSub = aggregatePanGroups(sources, indices)
-                    val panIndex = panGroupIndex(panSub, sourceIndex)
-                    PanelChipRow(
-                        label = "网盘",
-                        chips = panSub.mapIndexed { index, group -> PanelChip(group.name, index == panIndex) },
-                        onPick = { index ->
-                            val group = panSub[index]
-                            if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
-                        },
-                    )
-                    indices = panSub[panIndex].sourceIndices
-                }
-                PanelChipRow(
-                    label = "线路",
-                    chips = indices.map { index ->
-                        val source = sources[index]
-                        PanelChip(panLineLabel(source).ifBlank { "线路${index + 1}" }, index == sourceIndex, source.episodes.isEmpty())
-                    },
-                    onPick = { position -> onSelectSource(indices[position]) },
-                )
-            }
-        }
-
+        // 网盘/线路在详情多服务器资源里选，选集弹窗只留画质与集数（Kimura 2027-01-02）
         // 原画质行：播放源条下面的条形 chips；单档不显示。
         // 两排时这排是子线路候选，标题「线路」；真三排时是第三排，标题「画质」
         if (!compactControls && qualities.size > 1) {
             PanelChipRow(
-                label = if (panGroups != null) "画质" else "线路",
+                label = "画质",
                 chips = qualities.mapIndexed { index, quality -> PanelChip(quality.name, index == qualityIndex) },
                 onPick = onSelectQuality,
             )
@@ -506,49 +460,9 @@ private fun CompactEpisodeOptions(
 ) {
     val scheme = MaterialTheme.colorScheme
     val options = buildList {
-        if (sources.isNotEmpty() && groups == null) {
-            add(CompactEpisodeOption("sources-label", "播放源"))
-            sources.forEachIndexed { index, source ->
-                add(CompactEpisodeOption("source-" + index, source.flag.ifBlank { "线路" + (index + 1) },
-                    selected = index == sourceIndex, warning = source.episodes.isEmpty(),
-                    onClick = { onSelectSource(index) }))
-            }
-        } else if (groups != null) {
-            val groupIndex = panGroupIndex(groups, sourceIndex)
-            add(CompactEpisodeOption("pan-label", if (groups.firstOrNull()?.aggregate == true) "站源" else "网盘"))
-            groups.forEachIndexed { index, group ->
-                add(CompactEpisodeOption("pan-" + index, group.name,
-                    selected = index == groupIndex,
-                    onClick = {
-                        // 已在该组内不重复选源，避免清掉当前集与画质行
-                        if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
-                    }))
-            }
-            var lineIndices = groups[groupIndex].sourceIndices
-            if (groups[groupIndex].aggregate) {
-                val panSub = aggregatePanGroups(sources, lineIndices)
-                val panIndex = panGroupIndex(panSub, sourceIndex)
-                add(CompactEpisodeOption("agg-pan-label", "网盘"))
-                panSub.forEachIndexed { index, group ->
-                    add(CompactEpisodeOption("agg-pan-" + index, group.name,
-                        selected = index == panIndex,
-                        onClick = {
-                            if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first())
-                        }))
-                }
-                lineIndices = panSub[panIndex].sourceIndices
-            }
-            add(CompactEpisodeOption("sources-label", "线路"))
-            lineIndices.forEach { index ->
-                val source = sources[index]
-                add(CompactEpisodeOption("source-" + index, panLineLabel(source).ifBlank { "线路" + (index + 1) },
-                    selected = index == sourceIndex, warning = source.episodes.isEmpty(),
-                    onClick = { onSelectSource(index) }))
-            }
-        }
         if (qualities.size > 1) {
             // 两排时这排是子线路候选，标题「线路」；真三排时是第三排，标题「画质」
-            add(CompactEpisodeOption("qualities-label", if (groups != null) "画质" else "线路"))
+            add(CompactEpisodeOption("qualities-label", "画质"))
             qualities.forEachIndexed { index, quality ->
                 add(CompactEpisodeOption("quality-" + index, quality.name, selected = index == qualityIndex,
                     onClick = { onSelectQuality(index) }))

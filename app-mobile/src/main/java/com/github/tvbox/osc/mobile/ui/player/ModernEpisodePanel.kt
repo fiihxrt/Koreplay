@@ -117,41 +117,7 @@ internal fun ModernEpisodePanel(
             toolbarActions()
             ModernIconButton(ModernIcons.Close, "关闭", onClick = onDismiss, size = 30.dp, iconSize = 15.dp, tint = palette.secondary)
         }
-        // 真三排：网盘组行 + 组内原子线路行 + 原画质行；无网盘特征保持原两行
-        val panGroups = remember(sources) { panSourceGroups(sources) }
-        if (sources.isNotEmpty() && panGroups == null) ChipRow {
-            items(sources.size) { index -> ModernPanelSourceChip(sources, index, sourceIndex, onSelectSource) }
-        }
-        if (panGroups != null) {
-            val groupIndex = panGroupIndex(panGroups, sourceIndex)
-            ChipRow {
-                items(panGroups.size) { index ->
-                    val group = panGroups[index]
-                    ModernChip(
-                        group.name,
-                        index == groupIndex,
-                        // 已在该组内不重复选源，避免清掉当前集与画质行
-                        onClick = { if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first()) },
-                    )
-                }
-            }
-            var indices = panGroups[groupIndex].sourceIndices
-            if (panGroups[groupIndex].aggregate) {
-                val panSub = aggregatePanGroups(sources, indices)
-                val panIndex = panGroupIndex(panSub, sourceIndex)
-                ChipRow {
-                    items(panSub.size) { index ->
-                        val group = panSub[index]
-                        ModernChip(group.name, index == panIndex,
-                            onClick = { if (sourceIndex !in group.sourceIndices) onSelectSource(group.sourceIndices.first()) })
-                    }
-                }
-                indices = panSub[panIndex].sourceIndices
-            }
-            ChipRow {
-                items(indices.size) { position -> ModernPanelSourceChip(sources, indices[position], sourceIndex, onSelectSource, pureLabel = true) }
-            }
-        }
+        // 网盘/线路在详情多服务器资源里选，选集弹窗只留画质与集数（Kimura 2027-01-02）
         if (qualities.size > 1) ChipRow {
             items(qualities.size) { index -> ModernChip(qualities[index].name, index == qualityIndex, onClick = { onSelectQuality(index) }) }
         }

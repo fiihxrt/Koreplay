@@ -86,7 +86,7 @@
                 <data android:mimeType="text/javascript" />
                 <data android:mimeType="application/javascript" />
             </intent-filter>
-            <!-- .vpm 文件打开关联：文件管理器点 .vpm 可选 GDriplay，走同一安装确认流程 -->
+            <!-- .vpm 文件打开关联：文件管理器点 .vpm 可选 GDrile，走同一安装确认流程 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

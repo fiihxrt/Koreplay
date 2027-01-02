@@ -76,12 +76,28 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Settings
@@ -217,15 +233,34 @@ private class Tab private constructor(
     override fun hashCode() = key.hashCode()
 
     companion object {
-        val Home = Tab("home", "首页", Icons.Outlined.Home, Icons.Rounded.Home, 0)
+        val Home = Tab("home", "发现", Icons.Outlined.Explore, Icons.Rounded.Explore, 0)
+        val Resource = Tab("resource", "资源库", Icons.Outlined.Storage, Icons.Rounded.Storage, 15)
         val Channel = Tab("channel", "频道", Icons.Outlined.LiveTv, Icons.Rounded.LiveTv, 30)
         val ShortDrama = Tab("shortDrama", "短剧", Icons.Outlined.Movie, Icons.Rounded.Movie, 40)
         val Vpm = Tab("vpm", "扩展", Icons.Outlined.Extension, Icons.Rounded.Extension, 90)
         val Settings = Tab("settings", "设置", Icons.Outlined.Settings, Icons.Rounded.Settings, 100)
-        private val builtins = listOf(Home, Channel, ShortDrama, Vpm, Settings)
+        private val builtins = listOf(Home, Resource, Channel, ShortDrama, Vpm, Settings)
 
-        fun of(tab: com.github.tvbox.osc.mobile.extension.NavTab) =
-            Tab("ext:" + tab.id, tab.label, tab.icon, tab.activeIcon, tab.order, tab)
+        fun of(tab: com.github.tvbox.osc.mobile.extension.NavTab): Tab {
+            // 默认滑动原皮统一后七项的形状：未选中空心细线，选中蓝色实心；功能仍是各插件原生页。
+            val (label, icon, activeIcon, order) = when (tab.id) {
+                "zhuiju.weekly" -> listOf<Any>("追剧", Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth, 10)
+                "gdmusic.home" -> listOf<Any>("音乐", Icons.Outlined.MusicNote, Icons.Rounded.MusicNote, 50)
+                "gdshua.home" -> listOf<Any>("刷刷", Icons.Outlined.PlayCircleOutline, Icons.Rounded.PlayCircle, 51)
+                "gdting.home" -> listOf<Any>("听书", Icons.Outlined.Headphones, Icons.Rounded.Headphones, 52)
+                "gdcomic.home" -> listOf<Any>("漫画", Icons.Outlined.Image, Icons.Rounded.Image, 53)
+                "gdnovel.home" -> listOf<Any>("小说", Icons.Outlined.MenuBook, Icons.Rounded.MenuBook, 54)
+                else -> listOf<Any>(tab.label, tab.icon, tab.activeIcon, tab.order)
+            }
+            return Tab(
+                "ext:" + tab.id,
+                label as String,
+                icon as ImageVector,
+                activeIcon as ImageVector,
+                order as Int,
+                tab,
+            )
+        }
 
         /** 本体自带 + 已装扩展的全部 tab，按 order 排。VPM 模块不进底栏/侧栏，
          *  只从「扩展」页卡片打开（Kimura 2026-12-28 令）。 */
@@ -259,8 +294,8 @@ internal fun VodItem.sourceFallbackRoute(historyResume: HistoryResume? = null): 
             poster = pic,
             intro = des,
             year = year.takeIf { it > 0 }?.toString() ?: yearText,
-            genres = type.split("/", " ", "·", ",")
-                .map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+            genres = type.split("/", "·", ",")
+                .map { it.trim() }.filter { it.isNotEmpty() }.take(6),
             note = note,
         ),
     )
@@ -1165,9 +1200,10 @@ fun MobileRoot() {
                 // 原生逻辑：导航栏只画在 Tabs 分支里，子页/详情/播放是独立 Page 整页盖住，
                 // 转场时底栏随 Tabs 页一起滑入滑出（参考视频 1c6e97c4），不在这里按 page 藏。
                 // Tabs 页内弹层（调校/推荐货架）照原生 LocalSetAppNavigationHidden 置 hideAppNavigation。
-                val showNav = !liveFullscreen && tab != Tab.ShortDrama && !imeVisible &&
+                val defaultSlidingTab = tab.key in com.github.tvbox.osc.mobile.ui.theme.DefaultSlidingNavigationOrder
+                val showNav = !liveFullscreen && !imeVisible &&
                     !(homeSubPage && tab == Tab.Home) && !hideAppNavigation && !homeNavDoubleTapHidden &&
-                    tab.extension?.hideShellNavigation != true
+                    (defaultSlidingTab || tab.extension?.hideShellNavigation != true)
                 val endRail = customNav && navigationConfig.railOnRight
                 val railSize = if (customNav) navigationConfig.railWidthDp.dp else NavRailWidth
                 val railInset = if (shellLandscape && showNav && !endRail) railSize + safeStartInset(ignoreVisibility = true) else 0.dp
@@ -1281,7 +1317,12 @@ fun MobileRoot() {
                     Box(Modifier.weight(1f)) {
                         AnimatedContent(
                             targetState = tab,
-                            transitionSpec = { AppMotion.tabSwitch() },
+                            transitionSpec = {
+                                val order = com.github.tvbox.osc.mobile.ui.theme.DefaultSlidingNavigationOrder
+                                val from = order.indexOf(initialState.key)
+                                val to = order.indexOf(targetState.key)
+                                AppMotion.tabSwitch(forward = from < 0 || to < 0 || to >= from)
+                            },
                             label = "tab",
                         ) { current ->
                         tabStateHolder.SaveableStateProvider(current.key) {
@@ -1383,6 +1424,15 @@ fun MobileRoot() {
                                     }
                                 },
                                 // 快捷入口可添加区「页面」组：本体 tab + 已装扩展 tab（不可见/无短剧源的不出）
+                                apiLines = apiLines.map { it.name to it.url },
+                                activeApiUrl = activeApiUrl,
+                                onSwitchApiLine = { url ->
+                                    apiLines.firstOrNull { it.url == url }?.let { line ->
+                                        apiVm.apply(line)
+                                        activity?.let { homeVm.load(it, force = true) }
+                                    }
+                                },
+                                onProbeSite = { key -> homeVm.probeSite(key) },
                                 pageEntries = Tab.all.filter { entry ->
                                     (entry != Tab.ShortDrama || shortDramaAvailable) &&
                                         runCatching { entry.extension?.visible() ?: true }.getOrDefault(false)
@@ -1400,6 +1450,15 @@ fun MobileRoot() {
                                         group = com.github.tvbox.osc.mobile.ui.home.rfw.HubQuickEntries.GROUP_PAGE,
                                     )
                                 },
+                            )
+
+                            Tab.Resource -> com.github.tvbox.osc.mobile.ui.resource.ResourceLibraryScreen(
+                                apiVm = apiVm,
+                                homeState = homeState,
+                                onApplied = { activity?.let { homeVm.load(it, force = true) } },
+                                onSwitchSite = { key -> homeVm.switchSiteByKey(key) },
+                                onOpenApiConfig = { apiVm.refresh(); navForward = true; page = Page.ApiList },
+                                onOpenLiveConfig = { navForward = true; page = Page.LiveConfig },
                             )
 
                             Tab.Channel -> LiveScreen(
@@ -1531,14 +1590,18 @@ fun MobileRoot() {
                                             // 藏壳子导航的插件（汇璟/GD音乐）整页铺满：
                                             // 不加横向安全区 padding，否则横屏挖孔侧露壳子白底一条
                                             .then(
-                                                if (current.extension?.hideShellNavigation == true) Modifier
+                                                if (current.extension?.hideShellNavigation == true &&
+                                                    current.key !in com.github.tvbox.osc.mobile.ui.theme.DefaultSlidingNavigationOrder
+                                                ) Modifier
                                                 else Modifier.tabContentPadding()
                                             ),
                                     ) {
                                         androidx.compose.runtime.CompositionLocalProvider(LocalTabPaddingApplied provides true) {
                                             current.extension?.content?.invoke(
-                                                if (current.extension?.hideShellNavigation == true) systemBottom
-                                                else com.github.tvbox.osc.mobile.ui.adaptive.bottomNavClearance(48.dp),
+                                                if (current.extension?.hideShellNavigation == true &&
+                                                    current.key !in com.github.tvbox.osc.mobile.ui.theme.DefaultSlidingNavigationOrder
+                                                ) systemBottom
+                                                else com.github.tvbox.osc.mobile.ui.adaptive.bottomNavClearance(84.dp),
                                             )
                                         }
                                     }
@@ -1568,8 +1631,10 @@ fun MobileRoot() {
                         NavMotion.LIVELY -> 180
                         NavMotion.FOLLOW -> AppMotion.Duration
                     }
+                    val defaultSlidingNav = navigationConfig.layout == NavLayout.SPLIT &&
+                        navigationConfig.slidingVisibleItems == 4 && navigationConfig.labels == NavLabels.ALWAYS
                     AnimatedVisibility(
-                        visible = !navScrolledAway,
+                        visible = defaultSlidingNav || !navScrolledAway,
                         modifier = Modifier.align(if (shellLandscape) {
                             if (endRail) Alignment.CenterEnd else Alignment.CenterStart
                         } else Alignment.BottomCenter),
@@ -1583,7 +1648,11 @@ fun MobileRoot() {
                         selectedKey = tab.key,
                         config = navigationConfig,
                         hazeState = hazeState,
-                        onSelect = selectNavigation,
+                        onSelect = { key ->
+                            if (defaultSlidingNav && navScrolledAway && key == tab.key) navScrolledAway = false
+                            else selectNavigation(key)
+                        },
+                        collapsed = defaultSlidingNav && navScrolledAway,
                         vertical = shellLandscape,
                         onEdit = { navForward = true; page = Page.NavigationSetting },
                         onQuickAction = { action ->
@@ -2946,7 +3015,7 @@ internal fun TmdbDetailWithPlay(
             overview = state.overview,
             rating = state.vote,
             year = state.date?.take(4),
-            genres = (state.movie?.genres ?: state.tv?.genres).orEmpty().take(3).joinToString(" / ") { it.name },
+            genres = (state.movie?.genres ?: state.tv?.genres).orEmpty().take(6).joinToString(" / ") { it.name },
         )
         if (ref == null) {
             // 无关联站源时在根作用域搜索（实现在根作用域）

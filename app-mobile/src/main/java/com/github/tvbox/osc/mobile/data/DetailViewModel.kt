@@ -149,14 +149,14 @@ class DetailViewModel : ViewModel() {
     private val tmdbCastCache = HashMap<String, List<DetailTmdbCast>>()
 
     /** 沉浸背景缓存：movie:id / tv:id -> 剧照 url 列表 */
-    private val tmdbAmbientCache = HashMap<String, Pair<List<String>, List<String>>>()
+    private val tmdbAmbientCache = HashMap<String, Triple<List<String>, List<String>, DetailTmdbAlbum>>()
     private val linkedDetailCache = HashMap<String, DetailInfo>()
 
     /** 拉详情页沉浸背景：backdrops w1280，取 8 张轮换 */
     private fun loadTmdbAmbient(info: DetailTmdbInfo) {
         val key = "${if (info.isMovie) "movie" else "tv"}:${info.tmdbId}"
-        tmdbAmbientCache[key]?.let { (portrait, landscape) ->
-            _state.update { it.copy(tmdbAmbient = portrait, tmdbAmbientLandscape = landscape) }
+        tmdbAmbientCache[key]?.let { (portrait, landscape, album) ->
+            _state.update { it.copy(tmdbAmbient = portrait, tmdbAmbientLandscape = landscape, tmdbAlbum = album) }
             return
         }
         viewModelScope.launch {
@@ -193,9 +193,18 @@ class DetailViewModel : ViewModel() {
                     .filter { it.isNotEmpty() }
                     .toList()
                     .ifEmpty { urls }
-                tmdbAmbientCache[key] = urls to landscape
+                fun albumUrls(list: List<com.github.tvbox.osc.mobile.tmdb.TmdbImage>, size: String) =
+                    list.mapNotNull { it.filePath?.takeIf { p -> p.isNotEmpty() } }.distinct()
+                        .map { com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(it, size) }
+                        .filter { it.isNotEmpty() }
+                val album = DetailTmdbAlbum(
+                    backdrops = albumUrls(images.backdrops, "w780"),
+                    posters = albumUrls(images.posters, "w500"),
+                    logos = albumUrls(images.logos, "w500"),
+                )
+                tmdbAmbientCache[key] = Triple(urls, landscape, album)
                 if (_state.value.tmdb?.tmdbId == info.tmdbId) {
-                    _state.update { it.copy(tmdbAmbient = urls, tmdbAmbientLandscape = landscape) }
+                    _state.update { it.copy(tmdbAmbient = urls, tmdbAmbientLandscape = landscape, tmdbAlbum = album) }
                 }
             } catch (_: Exception) {
                 // 背景拉不到就保持普通底色
@@ -217,7 +226,7 @@ class DetailViewModel : ViewModel() {
                     com.github.tvbox.osc.mobile.tmdb.TmdbApi.getTvCredits(info.tmdbId)
                 }
                 val cast = credits.cast.take(12).map {
-                    DetailTmdbCast(it.id, it.name, it.profilePath)
+                    DetailTmdbCast(it.id, it.name, it.profilePath, it.character.orEmpty())
                 }
                 tmdbCastCache[key] = cast
                 if (_state.value.tmdb?.tmdbId == info.tmdbId) {
@@ -439,6 +448,8 @@ class DetailViewModel : ViewModel() {
                         sourceIndex = resumeSource,
                         // 选中态只代表已经实际交给播放器的线路/集；自动播放成功后由 play() 写入。
                         episodeIndex = -1,
+                        resumeEpisodeIndex = pendingResumeEpisode,
+                        resumePositionMs = pendingResumePosition,
                         episodeMeta = emptyList(),
                         tmdb = tmdbInfoFor(
                             resolvedSourceKey,

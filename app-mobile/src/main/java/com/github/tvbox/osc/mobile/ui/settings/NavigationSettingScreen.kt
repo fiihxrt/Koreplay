@@ -689,19 +689,19 @@ private fun PresetSketch(preset: NavigationPreset) {
     Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp))
         .background(Brush.linearGradient(listOf(accent.copy(alpha = .12f), accent.copy(alpha = .025f)))),
         contentAlignment = Alignment.Center) {
-        val sliding = preset == NavigationPreset.ISLANDS || preset == NavigationPreset.SLIDING_FROSTED
+        val sliding = preset == NavigationPreset.ISLANDS || preset == NavigationPreset.SLIDING_FROSTED || preset == NavigationPreset.DEFAULT_SLIDING
         val compact = preset == NavigationPreset.COMPACT
         Row(Modifier.fillMaxWidth(if (compact) .83f else .96f).height(29.dp)
             .then(Modifier.clip(RoundedCornerShape(if (preset == NavigationPreset.FLAT) 4.dp else 24.dp))
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = .82f))),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            icons.take(if (preset == NavigationPreset.SPLIT) 3 else if (compact) 6 else if (sliding) 5 else 4).forEachIndexed { i, icon ->
+            icons.take(if (preset == NavigationPreset.DEFAULT_SLIDING) 4 else if (preset == NavigationPreset.SPLIT) 3 else if (compact) 6 else if (sliding) 5 else 4).forEachIndexed { i, icon ->
                 Row(Modifier.clip(CircleShape).background(if (i == 0) accent.copy(alpha = .12f) else Color.Transparent)
                     .padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, null, tint = if (i == 0) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
                 }
             }
-            if (preset == NavigationPreset.SPLIT) Icon(Icons.Rounded.Search, null, tint = accent, modifier = Modifier.size(23.dp).background(accent.copy(alpha = .12f), CircleShape).padding(5.dp))
+            if (preset == NavigationPreset.SPLIT || preset == NavigationPreset.DEFAULT_SLIDING) Icon(Icons.Rounded.Search, null, tint = accent, modifier = Modifier.size(23.dp).background(accent.copy(alpha = .12f), CircleShape).padding(5.dp))
         }
     }
 }
