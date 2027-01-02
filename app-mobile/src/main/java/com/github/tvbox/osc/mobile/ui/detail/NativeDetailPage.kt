@@ -977,7 +977,7 @@ private fun NdJumpDialog(total: Int, onDismiss: () -> Unit, onJump: (Int) -> Uni
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))
                 .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, top = maxHeight * if (focused) 0.218f else 0.403f, bottom = 24.dp),
+                .padding(start = 24.dp, end = 24.dp, top = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * if (focused) 0.218f else 0.403f, bottom = 24.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
