@@ -524,13 +524,13 @@ private fun loadPersonaStats(): PersonaStats = runCatching {
     val distinct = records
         .filter { !it.name.isNullOrBlank() }
         .distinctBy { it.name.trim().lowercase() }
-    val favorite = distinct
-        .mapNotNull { it.type?.trim()?.takeIf { t -> t.isNotEmpty() } }
-        .groupingBy { it }
-        .eachCount()
-        .maxByOrNull { it.value }
-        ?.key
-        .orEmpty()
+    // 手写计数：groupingBy/eachCount 符号被已发布本体 1.0.82 R8 裁掉，契约门会拦
+    val typeCounts = LinkedHashMap<String, Int>()
+    for (record in distinct) {
+        val type = record.type?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+        typeCounts[type] = (typeCounts[type] ?: 0) + 1
+    }
+    val favorite = typeCounts.maxByOrNull { it.value }?.key.orEmpty()
     PersonaStats(
         watched = distinct.size,
         favoriteType = favorite,
