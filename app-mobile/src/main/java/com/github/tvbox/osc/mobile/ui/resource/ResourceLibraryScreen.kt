@@ -419,14 +419,15 @@ fun ResourceLibraryScreen(
                 }
             }
 
-            if (apiStatus is ApiStatus.Loading) {
+            val loadingStatus = apiStatus as? ApiStatus.Loading
+            if (loadingStatus != null) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(apiStatus.step, color = scheme.onSurfaceVariant, fontSize = 13.sp)
+                    Text(loadingStatus.step, color = scheme.onSurfaceVariant, fontSize = 13.sp)
                 }
             }
 

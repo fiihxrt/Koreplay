@@ -1429,8 +1429,9 @@ fun MobileRoot() {
                                 activeApiUrl = activeApiUrl,
                                 onSwitchApiLine = { url ->
                                     apiLines.firstOrNull { it.url == url }?.let { line ->
-                                        apiVm.apply(line)
-                                        activity?.let { homeVm.load(it, force = true) }
+                                        activity?.let { act ->
+                                            apiVm.apply(line, act) { homeVm.load(act, force = true) }
+                                        }
                                     }
                                 },
                                 onProbeSite = { key -> homeVm.probeSite(key) },

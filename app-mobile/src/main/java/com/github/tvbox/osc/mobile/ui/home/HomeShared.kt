@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.github.tvbox.osc.mobile.data.FilterGroup
 import com.github.tvbox.osc.mobile.data.FilterOption
 import com.github.tvbox.osc.mobile.ui.wallpaper.wallpaperSurface
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 
 // 旧经典主页已删除；这里只保留现代/RFW 主页仍在用的筛选弹窗与居中滚动工具。

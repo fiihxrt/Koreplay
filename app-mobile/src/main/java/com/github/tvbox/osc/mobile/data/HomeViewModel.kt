@@ -319,7 +319,7 @@ class HomeViewModel : ViewModel() {
             withTimeoutOrNull(8_000L) {
                 suspendCancellableCoroutine { continuation ->
                     val observer = object : androidx.lifecycle.Observer<AbsSortXml> {
-                        override fun onChanged(value: AbsSortXml?) {
+                        override fun onChanged(value: AbsSortXml) {
                             probe.sortResult.removeObserver(this)
                             val ok = value != null && (
                                 (value.classes?.sortList?.isNotEmpty() == true) ||
